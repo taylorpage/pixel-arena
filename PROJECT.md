@@ -2,7 +2,7 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. There is no loot yet.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. There is no loot yet.
 
 **Current focus:** dungeon generation, in small steps. Rooms, hallways and the horned beetle are built, and dungeons run on the server. See [Next session](#next-session).
 
@@ -220,7 +220,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Asking for a new dungeon reuses the `rematch` message and works at any time, but at most once a second.
 - One swing can hit several monsters, each once. Hits are checked against where the player saw the monster, as in the arena.
 
-**The horned beetle** is ported from the solo prototype with its numbers. What is different or new here:
+**The horned beetle** is ported from the solo prototype with its numbers. The developer likes how fighting it feels, so do not change that without asking. What is different or new here:
 
 - It ignores players more than 120 pixels away or behind a wall, so beetles in other rooms stay put.
 - A blocked charge costs 18 guard, like a blocked sword hit, and can break your guard. The prototype had no guard.
@@ -240,8 +240,8 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with dungeon generation, in small steps.
 
-1. Ask how the beetles felt: difficulty, one to a room, and 10 XP times their level. The developer had not given feedback on them yet.
-2. The developer is happy with the rooms for now, and wants dungeons to be much larger later. Suggested next, not confirmed: larger dungeons, or a second monster.
+1. Make dungeons much larger. The developer wants this and likes fighting the beetles, so there is now something to fill them with. Suggested as the next step; agree on a size first. The grid is `GRID` and the room count is `count`, both in `dungeon.ts`. More rooms also mean more beetles and more XP per dungeon, so check the XP amount again: 10 times the beetle's level is still a guess.
+2. After that, a second monster (suggested, not confirmed). See the step 4 notes for the two ideas.
 3. Settle open question 1 before building loot or exits.
 
 Every main page piece suggested so far is built.
