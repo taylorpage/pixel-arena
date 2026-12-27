@@ -3,7 +3,7 @@ import type { FightEvent } from '../shared/fight.js';
 import { DIRS, H, RULES, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { heroes, room } from './art.js';
-import { renderHome } from './home.js';
+import { refreshHome, renderHome } from './home.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -146,11 +146,12 @@ function hud() {
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
   if (!net || !s) return;
-  const me = net.slot, [title, text, button] =
+  const me = net.slot, result = s.winner < 0 ? 'Draw' : s.winner === me ? 'You win' : 'You lost';
+  const [title, text, button] =
     s.phase === 'wait' ? ['Waiting for an opponent', 'The fight starts when another player joins.', '']
     : s.phase !== 'over' ? ['', '', '']
-    : s.left ? ['You win', 'Your opponent left. Waiting for the next one.', '']
-    : [s.winner < 0 ? 'Draw' : s.winner === me ? 'You win' : 'You lost', s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
+    : s.left ? [result, 'Your opponent left. Waiting for the next one.', '']
+    : [result, s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
   show(title, text, button);
 }
 function show(title: string, text: string, button: string) {
@@ -193,9 +194,9 @@ setInterval(() => { $('net').textContent = net ? `Measured round trip: ${Math.ro
 function leaveArena() {
   const active = net;
   net = joining = null;
-  if (active) void active.leave().catch(error => console.error('Could not leave the arena.', error));
   held.clear();
   show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
+  return active?.leave().catch(error => console.error('Could not leave the arena.', error));
 }
 
 $('enter-arena').onclick = () => {
@@ -208,12 +209,13 @@ $('enter-arena').onclick = () => {
 $('leave-arena').onclick = () => {
   const phase = net?.snap?.phase;
   if ((phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
-  leaveArena();
+  const left = leaveArena();
   setStage('home');
+  void Promise.resolve(left).then(refreshHome); // the server saves the result before it lets go
 };
 
 setupAccountUi(character => {
   characterName = character.name;
   renderHome(character);
-  leaveArena(); // start from a clean arena, whoever was signed in before
+  void leaveArena(); // start from a clean arena, whoever was signed in before
 }, leaveArena);

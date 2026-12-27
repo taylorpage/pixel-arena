@@ -63,6 +63,17 @@ test('speed hacks and bad messages do nothing useful', () => {
   const moved = f.slots[0]!.p.x - x0;
   assert.ok(moved > 10 && moved <= (30 + 15) * RULES.walk + 0.01, `moved ${moved}`);
 });
+test('each fight reports its result once, with who fought', () => {
+  const f = new Fight(), ends: [string[], number][] = [];
+  f.onEnd = (fighters, winner) => ends.push([fighters, winner]);
+  f.join('a', { level: 1, shield: true }, 'A'); f.join('b', { level: 1, shield: true }, 'B');
+  while (f.phase === 'count') f.step();
+  for (const s of f.slots) s!.p.hp = 0;
+  f.step(); f.step();
+  assert.deepEqual(ends, [[['a', 'b'], -1]]); // a draw
+  f.rematch('a'); f.rematch('b'); f.leave('a'); f.leave('b');
+  assert.deepEqual(ends.slice(1), [[['a', 'b'], 1]]); // quitting loses, and leaving afterwards changes nothing
+});
 test('leaving a fight loses it', () => {
   const f = started(); f.leave('a'); assert.equal(f.phase, 'over'); assert.equal(f.winner, 1);
   assert.equal(f.join('c', { level: 2, shield: true }, 'C'), 0); assert.equal(f.phase, 'count');

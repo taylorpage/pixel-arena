@@ -77,10 +77,11 @@ Left out of the first version: guilds, chat, team battles and large shared world
 ## What works today
 
 - **Accounts:** sign up, sign in and out, with a seven-day session. One character per account.
-- **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
+- **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, wins and losses, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights. Leaving mid-fight asks first, because it is a loss.
+- **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning items, gold or XP by playing. Use `npm run give`.
 
 ## Tech
@@ -127,7 +128,7 @@ If something does not start:
 | File | What it does |
 | --- | --- |
 | `src/server/auth.ts` | Account signup/sign-in, cookie sessions, and the character and item API |
-| `src/server/characters.ts` | Saved characters: creating them, giving items, equipping |
+| `src/server/characters.ts` | Saved characters: creating them, giving items, equipping, saving fight results |
 | `src/server/database.ts` | PostgreSQL connection. Applies each file in `src/server/migrations/` once, at startup |
 | `src/server/give.ts` | `npm run give`: developer tool that hands out items, gold and XP |
 | `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
@@ -220,9 +221,8 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with the main page. Suggested next pieces, none confirmed, so ask which to build:
 
-1. **Win and loss record** on the main page. This needs fight results saved.
-2. **Clearer sign-in page:** in sign-in mode it still says "Sign up to save your character", and when the server is down it shows the browser's raw "NetworkError".
-3. **Gear visible in the arena,** where every fighter still looks the same.
+1. **Clearer sign-in page:** in sign-in mode it still says "Sign up to save your character", and when the server is down it shows the browser's raw "NetworkError".
+2. **Gear visible in the arena,** where every fighter still looks the same.
 
 After that come dungeons, which hand out the loot. Answer open question 1 and agree the plan above before writing any code for them.
 

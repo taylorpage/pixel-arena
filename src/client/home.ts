@@ -1,7 +1,7 @@
 // The main page: your character, their stats, what they wear and what they carry.
 import { itemKind, loadoutOf, SLOTS, slotsFor, type Character, type Item, type ItemKind, type ItemType, type Slot } from '../shared/items.js';
 import { MAX_LEVEL, stats, xpForLevel } from '../shared/rules.js';
-import { readCharacter, request } from './account.js';
+import { loadCharacter, readCharacter, request } from './account.js';
 import { itemIcon, portrait } from './art.js';
 
 const MIN_CELLS = 12, ROW = 6; // the backpack has no limit; it only never looks smaller than this
@@ -50,6 +50,27 @@ export function renderHome(c: Character) {
   render();
 }
 
+// After the arena: fights change the record. Items stay as shown, because the player may be changing them right now.
+export async function refreshHome() {
+  const owner = character.id;
+  try {
+    const updated = await loadCharacter();
+    if (character.id !== owner) return; // someone else signed in meanwhile
+    if (updated?.id !== owner) throw new Error('Your session has ended. Reload the page and sign in again.');
+    character = { ...updated, items: character.items };
+    render();
+  } catch (error) {
+    console.error(error);
+    if (character.id === owner) setMessage('Could not update your record. Reload the page to see your latest fights.');
+  }
+}
+
+const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+function record({ wins, losses, draws }: Character) {
+  if (!wins && !losses && !draws) return 'No fights yet';
+  return [count(wins, 'win', 'wins'), count(losses, 'loss', 'losses'), ...(draws ? [count(draws, 'draw', 'draws')] : [])].join(', ');
+}
+
 function render() {
   const c = character, base = stats(c.level), now = statsOf(c.items);
   const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
@@ -58,6 +79,7 @@ function render() {
   $('home-level').textContent = `Level ${c.level}`;
   renderXp();
   $('home-gold').textContent = `${c.gold.toLocaleString()} gold`;
+  $('home-record').textContent = record(c);
   $('home-stats').replaceChildren(...STATS.map(([label, k]) => {
     const extra = now[k] - base[k];
     return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `+${extra} from gear` : ''));

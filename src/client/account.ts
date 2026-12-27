@@ -15,10 +15,14 @@ export function readCharacter(value: unknown): Character | null {
   if (value === null) return null;
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string' ||
       typeof value.level !== 'number' || typeof value.xp !== 'number' || typeof value.gold !== 'number' ||
+      typeof value.wins !== 'number' || typeof value.losses !== 'number' || typeof value.draws !== 'number' ||
       !Array.isArray(value.items) || !value.items.every(isItem)) {
     throw new Error('The server returned an invalid character.');
   }
-  return { id: value.id, name: value.name, level: value.level, xp: value.xp, gold: value.gold, items: value.items };
+  return {
+    id: value.id, name: value.name, level: value.level, xp: value.xp, gold: value.gold, items: value.items,
+    wins: value.wins, losses: value.losses, draws: value.draws,
+  };
 }
 
 function readAccount(value: unknown): Account | null {
@@ -44,6 +48,8 @@ export async function request(path: string, options: RequestInit = {}) {
   }
   return data;
 }
+
+export const loadCharacter = async () => readAccount(await request('/api/me'))?.character ?? null;
 
 export function setStage(stage: 'auth' | 'character' | 'home' | 'game') {
   $('auth-page').hidden = stage !== 'auth';

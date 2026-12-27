@@ -14,11 +14,27 @@ export async function loadCharacter(accountId: string, db: Pool | PoolClient = d
       SELECT json_agg(json_build_object('id', i.id, 'key', i.item_key, 'slot', i.equipped_slot)
                       ORDER BY i.created_at, i.id)
       FROM items i WHERE i.character_id = c.id
-    ), '[]') AS items
-    FROM characters c WHERE c.account_id = $1
+    ), '[]') AS items, f.wins, f.losses, f.draws
+    FROM characters c CROSS JOIN LATERAL (
+      SELECT count(*) FILTER (WHERE won)::int AS wins,
+             count(*) FILTER (WHERE NOT won)::int AS losses,
+             count(*) FILTER (WHERE won IS NULL)::int AS draws
+      FROM (
+        SELECT CASE result WHEN 'red' THEN true WHEN 'blue' THEN false END AS won FROM fights WHERE red_id = c.id
+        UNION ALL
+        SELECT CASE result WHEN 'blue' THEN true WHEN 'red' THEN false END FROM fights WHERE blue_id = c.id
+      ) results
+    ) f
+    WHERE c.account_id = $1
   `, [accountId]);
   const row = result.rows[0];
   return row ? { ...row, level: levelFor(row.xp) } : null;
+}
+
+// winner: 0 for red, 1 for blue, -1 for a draw.
+export async function saveFight(redId: string, blueId: string, winner: number) {
+  await database().query('INSERT INTO fights (red_id, blue_id, result) VALUES ($1, $2, $3)',
+    [redId, blueId, winner < 0 ? 'draw' : winner ? 'blue' : 'red']);
 }
 
 // The only way to create an item. Loot will use this too.

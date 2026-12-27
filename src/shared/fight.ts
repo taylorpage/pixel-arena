@@ -21,6 +21,8 @@ export class Fight {
   tick = 0; phase: Phase = 'wait'; t = 0; winner = -1; left = false;
   slots: (Slot | null)[] = [null, null];
   events: FightEvent[] = [];
+  onEnd = (_fighters: string[], _winner: number) => {}; // ids by slot, and the winning slot or -1. Called once per fight
+  private fighters: string[] = []; // kept apart from slots, because someone who quits is gone before the fight ends
   private trail: ({ x: number; y: number } | null)[][] = []; // where everyone was, for lag compensation
 
   join(id: string, want: Loadout, name: string): number {
@@ -120,7 +122,8 @@ export class Fight {
   private emit(type: FightEvent['type'], who: number, n?: number) { this.events.push({ type, who, tick: this.tick, n }); }
   private begin() {
     this.phase = 'count'; this.t = RULES.countdown; this.winner = -1; this.left = false; this.trail = [];
+    this.fighters = this.slots.map(s => s!.id);
     this.slots.forEach((s, i) => { s!.p = spawn(i, s!.loadout); s!.ready = false; });
   }
-  private finish(winner: number) { this.phase = 'over'; this.winner = winner; this.emit('end', winner); }
+  private finish(winner: number) { this.phase = 'over'; this.winner = winner; this.emit('end', winner); this.onEnd(this.fighters, winner); }
 }

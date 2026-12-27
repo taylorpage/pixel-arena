@@ -75,6 +75,7 @@ after(async () => {
     await new Promise<void>(resolve => server.once('exit', () => resolve()));
   }
   if (testEmails.length) {
+    await database().query('DELETE FROM fights WHERE red_id = ANY($1::uuid[]) OR blue_id = ANY($1::uuid[])', [accounts.map(a => a.characterId)]);
     await database().query('DELETE FROM accounts WHERE email = ANY($1::text[])', [testEmails]);
   }
   await closeDatabase();
@@ -90,7 +91,16 @@ function brain(n: NetGame): Input {
   return Math.floor(t / 50) % 3 === n.slot ? { ...idle, block: true } : { ...idle, attack: t % 6 < 3 };
 }
 
+async function records() {
+  return Promise.all(accounts.map(async a => {
+    const me = await (await fetch(`${API}/api/me`, { headers: { Cookie: a.cookie } })).json() as { account: { character: Character } };
+    const { wins, losses, draws } = me.account.character;
+    return [wins, losses, draws];
+  }));
+}
+
 async function fight(lag: number, jitter: number, loadouts: Loadout[]) {
+  const before = await records();
   const nets = [new NetGame(), new NetGame()], seen: Record<string, number> = {};
   await Promise.all(loadouts.map((loadout, i) =>
     database().query('UPDATE characters SET xp = $1 WHERE id = $2', [xpForLevel(loadout.level), accounts[i].characterId])));
@@ -108,7 +118,11 @@ async function fight(lag: number, jitter: number, loadouts: Loadout[]) {
     winnerLevel: loadouts[nets.findIndex(n => n.slot === nets[0].snap!.winner)]?.level,
     seen, corrections: nets.map(n => `${n.corrections.count} (worst ${n.corrections.worst.toFixed(1)}px)`),
   };
+  const winner = nets.findIndex(n => n.slot === nets[0].snap!.winner);
   await Promise.all(nets.map(n => n.leave()));
+  const after = await records();
+  assert.deepEqual(after.map((r, i) => r.map((n, k) => n - before[i][k])),
+    [0, 1].map(i => winner < 0 ? [0, 0, 1] : i === winner ? [1, 0, 0] : [0, 1, 0]), 'the result should be saved');
   console.log(JSON.stringify(r));
   return r;
 }
@@ -183,6 +197,15 @@ test('a character can only be in one arena at a time', async () => {
   await windows[joins.findIndex(j => j.status === 'fulfilled')].leave();
 });
 
+test('quitting a fight is saved as a loss before the connection closes', async () => {
+  const before = await records(), nets = [new NetGame(), new NetGame()];
+  for (const [i, n] of nets.entries()) await n.connect(URL, { Cookie: accounts[i].cookie, Origin: CLIENT_ORIGIN });
+  while (nets[0].snap?.phase !== 'count') await new Promise(r => setTimeout(r, 20));
+  await nets[0].leave();
+  assert.deepEqual(await records(), [[before[0][0], before[0][1] + 1, before[0][2]], [before[1][0] + 1, before[1][1], before[1][2]]]);
+  await nets[1].leave();
+});
+
 test('losing an idle database connection does not crash the process', () => {
   assert.doesNotThrow(() => database().emit('error', new Error('simulated'), undefined as never));
 });
@@ -254,6 +277,27 @@ test('items: starter gear, swapping, and only your own', async () => {
   assert.equal((await put('iron-helm')).status, 200);
   const slots = Object.fromEntries((await load()).items.filter(i => i.slot).map(i => [i.slot, i.key]));
   assert.deepEqual([slots.accessory1, slots.accessory2, slots.head, slots.feet], ['power-ring', 'health-charm', 'iron-helm', undefined]);
+});
+
+// Its own server, because it has to be stopped.
+test('stopping the server mid-fight is not saved as a result', { skip: process.platform === 'win32' }, async () => {
+  const port = PORT + 100, before = await records(), nets = [new NetGame(), new NetGame()];
+  const other = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], {
+    env: { ...process.env, PORT: String(port), CLIENT_ORIGIN }, stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const exited = new Promise<void>(resolve => other.once('exit', () => resolve()));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      other.stdout!.on('data', data => { if (String(data).includes('ready')) resolve(); });
+      void exited.then(() => reject(new Error('The second server did not start.')));
+    });
+    for (const [i, n] of nets.entries()) await n.connect(`ws://localhost:${port}`, { Cookie: accounts[i].cookie, Origin: CLIENT_ORIGIN });
+    while (nets[0].snap?.phase !== 'count') await new Promise(r => setTimeout(r, 20));
+  } finally {
+    other.kill('SIGTERM');
+    await exited;
+  }
+  assert.deepEqual(await records(), before);
 });
 
 // Last, because it uses up this address's allowance.

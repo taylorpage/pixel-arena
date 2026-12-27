@@ -7,7 +7,10 @@ export type Slot = (typeof SLOTS)[number];
 export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
 export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number };
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
-export type Character = { id: string; name: string; level: number; xp: number; gold: number; items: Item[] };
+export type Character = {
+  id: string; name: string; level: number; xp: number; gold: number; items: Item[];
+  wins: number; losses: number; draws: number;
+};
 
 export const slotsFor = (type: ItemType): Slot[] => (type === 'accessory' ? ['accessory1', 'accessory2'] : [type]);
 

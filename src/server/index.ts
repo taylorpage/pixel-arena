@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { defineRoom, defineServer, ErrorCode, Room, ServerError, type Client } from 'colyseus';
 import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from './auth.js';
+import { saveFight } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
 import { loadoutOf, type Character } from '../shared/items.js';
@@ -15,6 +16,9 @@ class ArenaRoom extends Room {
   maxClients = 2;
   maxMessagesPerSecond = 300;
   fight = new Fight();
+  characters = new Map<string, string>(); // session id -> character id
+  saving: Promise<void> = Promise.resolve();
+  closing = false;
 
   messages = {
     input: (client: Client, m: unknown) => this.fight.input(client.sessionId, m),
@@ -23,6 +27,11 @@ class ArenaRoom extends Room {
   };
 
   onCreate() {
+    this.fight.onEnd = (fighters, winner) => {
+      if (this.closing) return; // the server is stopping, so nobody really lost
+      const [red, blue] = fighters.map(id => this.characters.get(id)!);
+      this.saving = saveFight(red, blue, winner).catch(error => console.error('Could not save a fight result.', error));
+    };
     this.setFixedTimestep(() => {
       this.fight.step();
       if (this.fight.tick % 2 === 0) this.broadcast('snap', this.fight.snapshot()); // 30 a second
@@ -40,13 +49,21 @@ class ArenaRoom extends Room {
     // Checked again here, because two windows can pass onAuth at the same moment.
     if (playing.has(character.id)) throw alreadyPlaying();
     playing.set(character.id, client.sessionId);
+    this.characters.set(client.sessionId, character.id);
     this.fight.join(client.sessionId, loadoutOf(character), character.name);
   }
-  onLeave(client: Client) {
+  async onLeave(client: Client) {
     // Also runs when onJoin refuses someone, so only release a character this connection holds.
     const id = (client.auth as Character).id;
     if (playing.get(id) === client.sessionId) playing.delete(id);
     this.fight.leave(client.sessionId);
+    this.characters.delete(client.sessionId);
+    await this.saving; // the connection closes after this, so the main page then loads a record that includes this fight
+  }
+  onDispose() { return this.saving; }
+  onBeforeShutdown() {
+    this.closing = true;
+    super.onBeforeShutdown();
   }
 }
 
