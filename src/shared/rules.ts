@@ -1,0 +1,160 @@
+// Combat rules only: no drawing, no network, no clock, no randomness.
+// The server runs this to decide the fight. The browser runs stepPlayer() to hide lag.
+
+export const W = 240, H = 176, T = 16, TPS = 60;
+
+export const MAP = [
+  '###############',
+  '#.............#',
+  '#.............#',
+  '#..#.......#..#',
+  '#.............#',
+  '#.............#',
+  '#.............#',
+  '#..#.......#..#',
+  '#.............#',
+  '#.............#',
+  '###############',
+];
+
+// Everything worth tuning is here. Times are in ticks (60 = 1 second).
+export const RULES = {
+  walk: 1.3,
+  swingWalk: 0.35,      // share of walk speed while swinging
+  blockWalk: 0.4,       // share of walk speed while blocking
+  windup: 4, active: 8, recover: 9,
+  reach: 19, sweep: 15,
+  hurtSafe: 30,         // no damage for this long after a hit
+  blockArc: 0.55,       // 1 = dead ahead only, 0 = whole front half
+  parryStagger: 32,     // attacker is stuck this long after hitting a shield
+  guard: 100,
+  guardDrain: 0.55,     // per tick while blocking: about 3 seconds in total
+  guardHit: 18,         // extra cost of each blocked hit
+  guardRegen: 0.8,
+  guardWait: 25,        // delay before guard comes back
+  breakStagger: 40,     // you are stuck this long when your guard breaks
+  countdown: 150,
+  maxRewind: 18,        // lag compensation limit: 300 ms
+};
+
+export type Face = 'up' | 'down' | 'left' | 'right';
+export type Input = { x: number; y: number; attack: boolean; block: boolean };
+export type Loadout = { level: number; shield: boolean };
+export type Player = {
+  x: number; y: number; vx: number; vy: number; face: Face;
+  level: number; hp: number; max: number; atk: number; def: number; shield: boolean;
+  swing: number; hit: boolean; held: boolean; safe: number;
+  blocking: boolean; guard: number; wait: number; broken: boolean; stagger: number;
+};
+
+export const IDLE: Input = { x: 0, y: 0, attack: false, block: false };
+export const DIRS: Record<Face, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const HW = 5, HH = 5;
+
+// Stats come from training. Gear will plug in here later.
+export const stats = (l: number) => ({ hp: 40 + 12 * (l - 1), atk: 5 + 2 * (l - 1), def: 2 * (l - 1) });
+export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
+
+export function spawn(slot: number, { level, shield }: Loadout): Player {
+  const s = stats(level);
+  return {
+    x: slot ? 184 : 56, y: 92, vx: 0, vy: 0, face: slot ? 'left' : 'right',
+    level, hp: s.hp, max: s.hp, atk: s.atk, def: s.def, shield,
+    swing: 0, hit: false, held: false, safe: 0,
+    blocking: false, guard: RULES.guard, wait: 0, broken: false, stagger: 0,
+  };
+}
+
+const solid = (x: number, y: number) => MAP[Math.floor(y / T)]?.[Math.floor(x / T)] !== '.';
+const stuck = (x: number, y: number) =>
+  solid(x - HW, y - HH) || solid(x + HW, y - HH) || solid(x - HW, y + HH) || solid(x + HW, y + HH);
+function move(p: Player, dx: number, dy: number) {
+  if (dx && !stuck(p.x + dx, p.y)) p.x += dx;
+  if (dy && !stuck(p.x, p.y + dy)) p.y += dy;
+}
+const faceOf = (x: number, y: number): Face =>
+  Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
+
+export const swinging = (p: Player) => p.swing > RULES.windup && p.swing <= RULES.windup + RULES.active;
+
+// One tick of one player: moving, swinging, blocking. It never touches the other player,
+// which is what lets the browser replay it safely. Returns true when a swing starts.
+export function stepPlayer(p: Player, input: Input, live = true): boolean {
+  const R = RULES;
+  if (p.safe) p.safe--;
+  if (p.vx || p.vy) {
+    move(p, p.vx, p.vy);
+    p.vx *= 0.82; p.vy *= 0.82;
+    if (Math.abs(p.vx) + Math.abs(p.vy) < 0.1) p.vx = p.vy = 0;
+  }
+  let started = false;
+  const pressed = input.attack && !p.held;
+  p.held = input.attack; // holding attack does not repeat it
+  p.blocking = false;
+  if (!live) return false;
+
+  if (p.stagger) {
+    p.stagger--; p.swing = 0;
+  } else {
+    if (pressed && !p.swing) { p.swing = 1; p.hit = false; started = true; }
+    else if (p.swing) p.swing = p.swing >= R.windup + R.active + R.recover ? 0 : p.swing + 1;
+    p.blocking = input.block && p.shield && !p.swing && !p.broken;
+
+    let { x, y } = input;
+    const len = Math.hypot(x, y);
+    if (len > 1) { x /= len; y /= len; }
+    if (len > 0.2) {
+      if (!p.blocking && !p.swing) {
+        const [dx, dy] = DIRS[p.face];
+        const diagonal = Math.abs(Math.abs(x) - Math.abs(y)) < 0.15;
+        if (!diagonal || dx * x + dy * y <= 0) p.face = faceOf(x, y);
+      }
+      const v = R.walk * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1);
+      move(p, x * v, y * v);
+    }
+  }
+
+  if (p.blocking) {
+    p.guard -= R.guardDrain; p.wait = R.guardWait;
+    if (p.guard <= 0) breakGuard(p);
+  } else if (p.wait) p.wait--;
+  else if (p.guard < R.guard) {
+    p.guard = Math.min(R.guard, p.guard + R.guardRegen);
+    if (p.guard >= R.guard) p.broken = false;
+  }
+  return started;
+}
+
+function breakGuard(p: Player) {
+  p.guard = 0; p.broken = true; p.blocking = false; p.stagger = RULES.breakStagger;
+}
+
+// Does a's sword reach a target standing at (x, y)?
+export function reaches(a: Player, x: number, y: number) {
+  const [dx, dy] = DIRS[a.face];
+  const ahead = (x - a.x) * dx + (y - a.y) * dy;
+  const aside = Math.abs((x - a.x) * dy) + Math.abs((y - a.y) * dx);
+  return ahead > -4 && ahead < RULES.reach + HW && aside < RULES.sweep;
+}
+
+export type Hit = { type: 'block' | 'break' | 'hurt'; n: number };
+
+export function applyHit(a: Player, d: Player): Hit {
+  const [ax, ay] = DIRS[a.face], [dx, dy] = DIRS[d.face];
+  let x = a.x - d.x, y = a.y - d.y;
+  const len = Math.hypot(x, y);
+  if (len < 4) { x = -ax; y = -ay; } else { x /= len; y /= len; }
+  if (d.blocking && x * dx + y * dy > RULES.blockArc) {
+    a.stagger = RULES.parryStagger; a.swing = 0;
+    a.vx = -ax * 1.8; a.vy = -ay * 1.8;
+    d.vx = ax * 0.8; d.vy = ay * 0.8;
+    d.guard -= RULES.guardHit;
+    if (d.guard <= 0) { breakGuard(d); a.stagger = 0; return { type: 'break', n: 0 }; }
+    return { type: 'block', n: 0 };
+  }
+  const n = damage(a.atk, d.def);
+  d.hp = Math.max(0, d.hp - n);
+  d.safe = RULES.hurtSafe; d.swing = 0; d.blocking = false;
+  d.vx = ax * 2.6; d.vy = ay * 2.6;
+  return { type: 'hurt', n };
+}

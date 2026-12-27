@@ -1,0 +1,178 @@
+# Pixel Arena: project handoff
+
+Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
+
+**Status (27 December 2026):** steps 1 and 2 are built, and the feel of both is approved. Step 3, random dungeons, has not been started. No new game code until the project is organized (see [Next session](#next-session)).
+
+## The game
+
+An online 2D pixel game in the browser, seen from above like a Game Boy Zelda game.
+
+1. Create a character.
+2. Run dungeons that are random every time. Beat monsters for XP, gold, weapons and armor.
+3. Repeat as often as you like. Dungeons exist only to train your character.
+4. Fight other players online in the arena, in real time. **The arena is the main goal.**
+
+One developer, a professional software engineer. As much JavaScript as possible.
+
+## Decisions
+
+### Decided
+
+| Topic | Decision |
+| --- | --- |
+| Arena combat | Real time, starting with 1v1 |
+| What wins fights | Mostly training, not skill. The controls stay simple |
+| Actions | Move, attack, and block if a shield is equipped |
+| Blocking | Slows you, locks the way you face, and stops front hits only |
+| Blocked sword hit | Briefly staggers the attacker |
+| Holding block too long | Breaks your guard. You cannot block again until it refills |
+| Unblocked hits | Full damage from any side you are not blocking |
+| Dying in a dungeon | You lose that run's loot and keep your XP |
+| Arena stakes | A wager of gold, items or both. Each player offers what they are willing to lose, and both must press Agree |
+| Money | In-game gold only |
+| Gold's later use | A market for items and stat upgrades |
+
+### Suggested, not confirmed
+
+Check these with the developer before building them.
+
+- **Power brackets:** match players by level plus gear, because training decides most fights and new players would otherwise always lose.
+- **Wager safety:** changing an offer clears both agreements. The server locks the stakes before the fight. Quitting counts as a loss. If the server fails, both offers go back.
+- **Uneven wagers:** allow any deal both accept, with a clear warning when it is lopsided.
+- **Buying stats with gold:** cap it by level, so big wager wins cannot replace training.
+- **Real money:** do not let players buy gold or cash it out without legal advice, because wagers could then count as gambling.
+- **Saved data:** PostgreSQL.
+
+### Open questions
+
+1. **When can you leave a dungeon with your loot?** This blocks step 3.
+   - Only by beating the boss
+   - From the entrance at any time
+   - From exits between floors, with harder floors and better loot each time (recommended)
+2. Does the market sell players' items, only the game's, or both?
+3. Must both wager offers be worth about the same?
+4. Is there a limit on stats bought with gold?
+
+## Build order
+
+- [x] **1. Combat room:** one hero, one sword and shield, one monster
+- [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
+- [ ] **3. Dungeons:** random rooms, monsters, treasure, a boss, an exit
+- [ ] **4. Progression:** accounts, saved characters, levels, gold, inventory, equipment
+- [ ] **5. Full arena:** wagers, power brackets, matchmaking, rankings
+- [ ] **6. Market and polish:** spending gold, more art, sound, monsters, balancing
+
+Left out of the first version: guilds, chat, team battles and large shared worlds.
+
+## Tech
+
+| Part | Choice | Installed version |
+| --- | --- | --- |
+| Game | Phaser | 4.3.0 |
+| Server | Colyseus on Node.js 22+ | 0.18.12 (browser SDK 0.18.11) |
+| Language | TypeScript | 7.1.2 |
+| Dev tools | Vite, tsx, concurrently | 8.4.6, 4.23.16, 10.1.0 |
+
+```
+npm install
+npm run dev      # server on 2567, game on http://localhost:5173
+npm test         # rule tests, plus bots fighting through the real server
+npm run check    # type check
+npm run build    # build the browser part
+```
+
+To play yourself, open the game in two visible windows side by side. Browsers pause hidden tabs.
+
+### Files
+
+| File | What it does |
+| --- | --- |
+| `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
+| `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
+| `src/server/index.ts` | Colyseus room that runs the match |
+| `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
+| `src/client/main.ts` | Phaser drawing, keyboard, sound and the page around the game |
+| `src/client/art.ts` | Placeholder sprites, written as text |
+| `test/` | `rules.test.ts` and `online.test.ts` |
+
+### Rules for the code
+
+1. **The server decides every result:** hits, damage, loot, XP, gold and wagers. The browser only sends inputs. Dungeon loot gets wagered later, so cheating in a dungeon would ruin the arena.
+2. **Shared code stays pure.** Nothing in `src/shared` may draw, use the network, read a clock or call `Math.random`. Random rolls need a seeded generator.
+3. **Trust nothing from the browser.** Check and limit every message.
+4. **Rules run in fixed steps,** 60 a second. Times in `RULES` are in ticks.
+5. **`stepPlayer` changes only its own player.** The browser replays it to correct itself, so it must never touch the opponent.
+
+### How the netcode works
+
+- The browser sends one input per tick. The server runs 60 steps a second and sends 30 snapshots.
+- Your fighter moves at once. When a snapshot arrives, the browser starts from it and replays the inputs the server has not seen yet.
+- The opponent is drawn 100 ms in the past, so they move smoothly.
+- The server checks a swing against where the attacker saw the target, up to 300 ms back. Blocking is judged live, in the defender's favour.
+- Each player gets no more steps than time has passed, which stops speed hacks. A player who goes quiet for more than 6 ticks is moved on with no input, so nobody can freeze time.
+- This is hand-written and uses plain Colyseus messages. Colyseus 0.18 also has its own prediction tools, which the project does not use.
+
+## Approved feel
+
+The developer likes these numbers. Do not change them without asking.
+
+| Setting | Value |
+| --- | --- |
+| Walk speed | 1.3 pixels per tick (0.4x while blocking, 0.35x while swinging) |
+| Sword | 4 ticks windup, 8 active, 9 recovery; reach 19 pixels |
+| Guard | About 3 seconds of holding; each blocked hit costs 18 of 100 |
+| Stagger | 32 ticks after hitting a shield, 40 after a guard break |
+| Player stats at level L | Health 40 + 12(L-1), attack 5 + 2(L-1), defense 2(L-1) |
+| Damage | attack x 12 / (12 + defense), rounded, at least 1 |
+
+The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
+
+## Known limits
+
+- Players choose their own level. That is for testing only: once accounts exist, the server must load it (see `join` in `src/shared/fight.ts`).
+- Dropping the connection loses the fight, and there is no way to rejoin.
+- Nothing is saved.
+- Keyboard only. The solo prototype has touch controls, but this project does not.
+- `npm audit` lists issues in Colyseus's own sign-in dependencies. Sign-in is not used yet; check again before going public.
+
+## Step 3 notes: dungeons
+
+This is the proposed plan. It still needs a yes, and an answer to open question 1.
+
+- 8 to 12 connected rooms that scroll one screen at a time, always with a path to the exit
+- Three monsters: the horned beetle, a fast weak one that attacks in groups, and one that shoots from a distance
+- Chests and drops with gold, weapons, armor and shields
+- A boss room guarding the best chest and the exit
+- The server creates the dungeon and rolls the loot
+- XP, gold and items last only while the server runs, until step 4 adds saving
+
+**What has to change in the code first**
+
+- `MAP` in `rules.ts` is one fixed room that movement reads directly. Movement needs to take the current room's map instead.
+- `Fight` holds exactly two players. A dungeon needs its own class for one player and many monsters, reusing `stepPlayer`.
+- Stats come from level alone. Gear needs to feed into `stats`.
+
+**The horned beetle** exists only in the solo prototype, so it must be ported. Its code is in that page's `sim.js`, and its sprite is in the page itself. How it behaves:
+
+- Walks toward you at 0.55 pixels per tick. Within 110 pixels it stops and shakes for 38 ticks, and its aim locks for the last 10.
+- Charges at 3.1 pixels per tick for up to 40 ticks.
+- Blocked from the front, it is stunned for 70 ticks. Hitting a wall stuns it for 45. Otherwise it rests for 32.
+- Its shell lets only 40% of damage through unless it is stunned. Without this, swinging wildly won in under 3 seconds and the shield was pointless.
+- Level L: health 40 + 12(L-1), attack 7 + 3(L-1), defense 2(L-1).
+
+## Links
+
+These pages are private to the developer's Claude account, so a coding tool may not be able to open them.
+
+- [Whiteboard with the full plan](https://claude.ai/artifact/F5Q3cVRx9tvtWWU2Ti7Nra)
+- [Solo combat prototype with the beetle](https://claude.ai/artifact/QbJphQ3h1hVSpN1duaDWhq)
+
+## Next session
+
+1. Put the project in Git and make a first commit, if that is not done.
+2. Agree how to organize the work: folders, task tracking and branches.
+3. Answer open question 1.
+4. Then plan step 3 before writing any code for it.
+
+Keep this file current. When something is decided, move it out of the open questions, and tick off steps as they are finished.

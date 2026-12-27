@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Fight } from '../src/shared/fight.js';
+import { IDLE, RULES, applyHit, spawn, stepPlayer, type Face } from '../src/shared/rules.js';
+
+const pair = (face: Face) => {
+  const a = spawn(0, { level: 1, shield: true }), d = spawn(1, { level: 1, shield: true });
+  Object.assign(a, { x: 100, y: 90, face: 'right' }); Object.assign(d, { x: 116, y: 90, face, blocking: true });
+  return { a, d };
+};
+test('a shield stops hits from the front and staggers the attacker', () => {
+  const { a, d } = pair('left');
+  assert.equal(applyHit(a, d).type, 'block');
+  assert.equal(d.hp, d.max); assert.equal(a.stagger, RULES.parryStagger);
+});
+test('hits from the side or behind do full damage', () => {
+  for (const f of ['right', 'up', 'down'] as Face[]) { const { a, d } = pair(f); assert.equal(applyHit(a, d).type, 'hurt'); assert.ok(d.hp < d.max); }
+});
+test('holding block breaks your guard, and it must refill before you can block again', () => {
+  const p = spawn(0, { level: 1, shield: true });
+  let t = 0; while (!p.broken && t < 600) { stepPlayer(p, { ...IDLE, block: true }); t++; }
+  assert.ok(t > 150 && t < 240, `broke after ${t} ticks`);
+  for (let i = 0; i < 60; i++) stepPlayer(p, { ...IDLE, block: true });
+  assert.equal(p.blocking, false);
+  for (let i = 0; i < 300; i++) stepPlayer(p, IDLE);
+  stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, true);
+});
+test('no shield means no blocking', () => {
+  const p = spawn(0, { level: 1, shield: false }); stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, false);
+});
+const started = () => { const f = new Fight(); f.join('a', { level: 1 }); f.join('b', { level: 1 }); while (f.phase !== 'fight') f.step(); return f; };
+test('speed hacks and bad messages do nothing useful', () => {
+  const f = started(), x0 = f.slots[0]!.p.x; let seq = 0;
+  for (const bad of [null, 5, {}, { seq: 'x' }, { seq: NaN }, { seq: 1, x: Infinity, y: 'up', view: {} }]) f.input('a', bad);
+  seq = 1;
+  for (let i = 0; i < 30; i++) { for (let k = 0; k < 5; k++) f.input('a', { seq: ++seq, view: f.tick, x: 99, y: 0 }); f.step(); }
+  const moved = f.slots[0]!.p.x - x0;
+  assert.ok(moved > 10 && moved <= (30 + 15) * RULES.walk + 0.01, `moved ${moved}`);
+});
+test('leaving a fight loses it', () => {
+  const f = started(); f.leave('a'); assert.equal(f.phase, 'over'); assert.equal(f.winner, 1);
+  assert.equal(f.join('c', { level: 2 }), 0); assert.equal(f.phase, 'count');
+});

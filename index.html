@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel arena</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="/src/client/style.css">
+</head>
+<body>
+<main>
+  <h1>Pixel arena</h1>
+  <section class="case">
+    <div class="hud">
+      <div id="p0"><div class="name"><span class="who">Red</span><span class="hp"></span></div><div class="bar"><i></i></div><div class="guard"><i></i></div></div>
+      <div id="p1"><div class="name"><span class="who">Blue</span><span class="hp"></span></div><div class="bar"><i></i></div><div class="guard"><i></i></div></div>
+    </div>
+    <div class="screen">
+      <div id="game"></div>
+      <div class="over" id="over"><h2 id="title">Online 1v1</h2><p id="text">Open this page in a second window to fight yourself.</p><button id="go">Find a fight</button></div>
+    </div>
+  </section>
+  <div class="low">
+    <section>
+      <h2>Your fighter</h2>
+      <label for="level">Level <output id="level-o">1</output><input id="level" type="range" min="1" max="10" value="1"></label>
+      <label for="shield">Shield equipped<input id="shield" type="checkbox" checked></label>
+      <p class="note">These apply when you join a fight.</p>
+    </section>
+    <section>
+      <h2>Connection</h2>
+      <label for="lag">Fake lag, round trip <output id="lag-o">0 ms</output><input id="lag" type="range" min="0" max="300" step="20" value="0"></label>
+      <label for="jitter">Random extra delay <output id="jitter-o">0 ms</output><input id="jitter" type="range" min="0" max="100" step="10" value="0"></label>
+      <p class="note" id="net">Not connected.</p>
+    </section>
+    <section>
+      <h2>Controls</h2>
+      <p>Move with the arrow keys or WASD. Attack with J or Space. Hold K or Shift to block.</p>
+      <p class="note">Blocking a sword staggers the attacker. The thin bar is your guard: if it runs out, you cannot block until it refills.</p>
+    </section>
+  </div>
+</main>
+<script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>
