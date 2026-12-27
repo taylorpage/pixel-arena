@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
 import { DIRS, H, RULES, TPS, W, type Input, type Player } from '../shared/rules.js';
-import { setupAccountUi } from './account.js';
+import { setStage, setupAccountUi } from './account.js';
 import { heroes, room } from './art.js';
+import { renderHome } from './home.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -189,18 +190,30 @@ for (const id of ['lag', 'jitter']) field(id).oninput = () => {
 };
 setInterval(() => { $('net').textContent = net ? `Measured round trip: ${Math.round(net.ping)} ms at ${TPS} steps a second.` : 'Not connected.'; }, 500);
 
-setupAccountUi((character, email) => {
-  characterName = character.name;
-  $('account-email').textContent = email;
-  $('character-label').textContent = characterName;
+function leaveArena() {
+  const active = net;
+  net = joining = null;
+  if (active) void active.leave().catch(error => console.error('Could not leave the arena.', error));
+  held.clear();
+  show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
+}
+
+$('enter-arena').onclick = () => {
+  setStage('game');
   // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
   game.scale.getParentBounds();
   game.scale.refresh();
-  show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
-}, () => {
-  const active = net;
-  net = joining = null;
-  if (active) void active.leave().catch(error => console.error('Could not leave the arena while signing out.', error));
-  held.clear();
-  show('Signed out', 'Sign in to play.', '');
-});
+  $('go').focus();
+};
+$('leave-arena').onclick = () => {
+  const phase = net?.snap?.phase;
+  if ((phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
+  leaveArena();
+  setStage('home');
+};
+
+setupAccountUi(character => {
+  characterName = character.name;
+  renderHome(character);
+  leaveArena(); // start from a clean arena, whoever was signed in before
+}, leaveArena);

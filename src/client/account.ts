@@ -1,4 +1,4 @@
-type Character = { id: string; name: string; level: number; shield: boolean };
+export type Character = { id: string; name: string; level: number; shield: boolean };
 type Account = { email: string; character: Character | null };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -39,10 +39,12 @@ async function request(path: string, options: RequestInit = {}) {
   return data;
 }
 
-function setStage(stage: 'auth' | 'character' | 'game') {
+export function setStage(stage: 'auth' | 'character' | 'home' | 'game') {
   $('auth-page').hidden = stage !== 'auth';
   $('character-page').hidden = stage !== 'character';
+  $('home-page').hidden = stage !== 'home';
   $('game-page').hidden = stage !== 'game';
+  $('account-bar').hidden = stage === 'auth'; // so a new account without a character can still sign out
 }
 
 function setFeedback(id: string, message: string) {
@@ -50,7 +52,7 @@ function setFeedback(id: string, message: string) {
 }
 
 export function setupAccountUi(
-  onCharacter: (character: Character, email: string) => void,
+  onCharacter: (character: Character) => void,
   onSignOut: () => void,
 ) {
   const authForm = $('auth-form') as HTMLFormElement;
@@ -60,15 +62,15 @@ export function setupAccountUi(
   let mode: 'register' | 'login' = 'register';
   let account: Account | null = null;
 
-  const enterGame = (saved: Account) => {
+  const enterHome = (saved: Account) => {
+    $('account-email').textContent = saved.email;
+    setFeedback('account-feedback', '');
     if (!saved.character) {
       setStage('character');
       return;
     }
-    setStage('game');
-    $('account-email').textContent = saved.email;
-    $('character-label').textContent = saved.character.name;
-    onCharacter(saved.character, saved.email);
+    onCharacter(saved.character);
+    setStage('home');
   };
 
   $('auth-switch').addEventListener('click', () => {
@@ -97,7 +99,7 @@ export function setupAccountUi(
       account = readAccount(data);
       if (!account) throw new Error('The server did not return an account.');
       ($('password') as HTMLInputElement).value = '';
-      enterGame(account);
+      enterHome(account);
     } catch (error) {
       setFeedback('auth-feedback', error instanceof Error ? error.message : 'Could not sign in.');
     } finally {
@@ -121,7 +123,7 @@ export function setupAccountUi(
       const character = readCharacter(data.character);
       if (!character || !account) throw new Error('The server did not return a character.');
       account = { ...account, character };
-      enterGame(account);
+      enterHome(account);
     } catch (error) {
       setFeedback('character-feedback', error instanceof Error ? error.message : 'Could not create character.');
     } finally {
@@ -143,7 +145,7 @@ export function setupAccountUi(
   void request('/api/me')
     .then(data => {
       account = readAccount(data);
-      if (account) enterGame(account);
+      if (account) enterHome(account);
     })
     .catch(error => {
       setFeedback('auth-feedback', error instanceof Error ? error.message : 'Could not load your account.');

@@ -11,6 +11,12 @@
 <body>
 <main>
   <h1>Pixel arena</h1>
+  <div id="account-bar" class="account-bar" hidden>
+    <p>Signed in as <span id="account-email"></span></p>
+    <button id="signout" class="secondary" type="button">Sign out</button>
+    <p id="account-feedback" class="feedback" role="status" aria-live="polite"></p>
+  </div>
+
   <section id="auth-page" class="form-page">
     <h2 id="auth-heading">Create your account</h2>
     <p class="note">Sign up to save your character.</p>
@@ -34,12 +40,27 @@
     </form>
   </section>
 
-  <section id="game-page" hidden>
-    <div class="account-bar">
-      <p>Signed in as <span id="account-email"></span>. Playing <strong id="character-label"></strong>.</p>
-      <button id="signout" class="secondary" type="button">Sign out</button>
-      <p id="account-feedback" class="feedback" role="status" aria-live="polite"></p>
+  <section id="home-page" hidden>
+    <div class="home">
+      <section class="panel">
+        <div id="home-portrait" class="portrait" aria-hidden="true"></div>
+        <h2 id="home-name"></h2>
+        <p id="home-level" class="note"></p>
+        <dl id="home-stats" class="stats"></dl>
+        <button id="enter-arena" type="button">Enter the arena</button>
+      </section>
+      <section class="panel">
+        <h2>Equipped</h2>
+        <ul id="home-gear" class="gear-list"></ul>
+        <h2>Backpack</h2>
+        <div id="home-backpack" class="backpack" aria-hidden="true"></div>
+        <p class="note">Your backpack is empty. Dungeons, where you will find loot, are not open yet.</p>
+      </section>
     </div>
+  </section>
+
+  <section id="game-page" hidden>
+    <button id="leave-arena" class="secondary" type="button">Back to character</button>
     <section class="case">
       <div class="hud">
         <div id="p0"><div class="name"><span class="who">Red</span><span class="hp"></span></div><div class="bar"><i></i></div><div class="guard"><i></i></div></div>

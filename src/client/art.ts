@@ -49,3 +49,20 @@ export function room() {
   }));
   return c;
 }
+
+const ITEM = { ...PAL, g: '#9fc4bd', w: '#e7f2ee' };
+export const swordIcon = () => sprite([
+  '.........kkk', '........kwwk', '.......kwwgk', '......kwwgk.', '.....kwwgk..', '....kwwgk...',
+  '.kkkwwgk....', '.kykwgk.....', '..kykk......', '.khkyk......', 'khk.kk......', 'kk..........',
+], ITEM);
+export const shieldIcon = () => sprite([
+  '.kkkkkkkkkk.', '.kwwwwwwwwk.', '.kwggggggwk.', '.kwggrrggwk.', '.kwggrrggwk.', '.kwgrrrrgwk.',
+  '.kwgrrrrgwk.', '.kwggrrggwk.', '..kwgrrgwk..', '...kwggwk...', '....kwwk....', '.....kk.....',
+], ITEM);
+export function portrait() { // the hero standing on the arena floor
+  const { c, x } = canvas(48, 32), hero = sprite([...BODY.down, ...LEGS], PAL);
+  x.drawImage(room(), 5 * T, 4 * T, 48, 32, 0, 0, 48, 32);
+  x.fillStyle = '#1b0e204d'; x.fillRect(18, 21, 12, 4);
+  x.drawImage(hero, 18, 9);
+  return c;
+}

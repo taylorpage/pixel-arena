@@ -97,6 +97,7 @@ To test a fight, sign in with two accounts in separate browser profiles and open
 | `src/server/auth.ts` | Account signup/sign-in, cookie sessions and character creation |
 | `src/server/database.ts` | PostgreSQL connection and schema setup |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
+| `src/client/home.ts` | Main page after sign-in: character, stats and items. The backpack stays empty until items are saved |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
 | `src/server/index.ts` | Account API and Colyseus room that runs the match |

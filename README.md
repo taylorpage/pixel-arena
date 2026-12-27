@@ -14,7 +14,7 @@ You need Node.js 22 or newer.
 
 Open http://localhost:5173, create an account with an email and a password of at least 12 characters, then create a character. Accounts use a seven-day session cookie; characters start at level 1 and are saved in PostgreSQL. Email verification and password recovery are not implemented yet.
 
-To test a fight, sign in with two accounts in separate browser profiles, open both pages side by side, and press **Find a fight** in each. Keep both windows visible, because browsers pause hidden tabs. Click a window to control its fighter.
+To test a fight, sign in with two accounts in separate browser profiles, open both pages side by side, press **Enter the arena** and then **Find a fight** in each. Keep both windows visible, because browsers pause hidden tabs. Click a window to control its fighter.
 The **Fake lag** slider works during a fight, and each window has its own.
 
 ## Where things are
@@ -28,6 +28,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/server/database.ts` | PostgreSQL connection and schema setup |
 | `src/client/net.ts` | Prediction, correction and smoothing |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
+| `src/client/home.ts` | Main page: character, stats and items |
 | `src/client/main.ts` | Phaser drawing, keyboard, sound and the arena page |
 | `src/client/art.ts` | Placeholder sprites, written as text |
 
