@@ -26,6 +26,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Arena combat | Real time, starting with 1v1 |
 | What wins fights | Mostly training, not skill. The controls stay simple |
 | Actions | Move, attack, and block if a shield is equipped |
+| Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. The mouse does not aim: you face the way you last moved |
+| Dungeon size | Much larger later. The current three or four rooms are only for now |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
@@ -140,7 +142,7 @@ If something does not start:
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
 | `src/server/index.ts` | Account API and Colyseus room that runs the match |
 | `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
-| `src/client/main.ts` | Phaser drawing, keyboard, sound and the page around the game |
+| `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the page around the game |
 | `src/client/art.ts` | Placeholder sprites, written as text |
 | `test/` | `rules.test.ts`, `dungeon.test.ts` and `online.test.ts` |
 
@@ -185,14 +187,14 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
 - A character can be in only one arena at a time. The server tracks this in memory, so running several server processes would need shared tracking.
 - Dropping the connection loses the fight, and there is no way to rejoin.
-- Keyboard only. The solo prototype has touch controls, but this project does not.
+- Keyboard and mouse only. The solo prototype has touch controls, but this project does not.
 - Colyseus's optional sign-in package is not used. Check dependency advisories and review deployment security before going public.
 
 ## Step 4 notes: dungeons
 
 This is the proposed plan, not agreed yet. The developer chose to start with generation only and to keep it simple.
 
-- 8 to 12 connected rooms, always with a path to the exit
+- Many connected rooms, always with a path to the exit
 - Three monsters: the horned beetle, a fast weak one that attacks in groups, and one that shoots from a distance
 - Chests and drops with gold, weapons, armor and shields
 - A boss room guarding the best chest and the exit
@@ -234,7 +236,7 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with dungeon generation, in small steps.
 
-1. Ask how the rooms and the wider hallways felt: room sizes, number of rooms and distance between them. The developer had not given feedback on them yet.
+1. The developer is happy with the rooms and hallways for now, and wants dungeons to be much larger later.
 2. Suggested next step, not confirmed: one monster (the horned beetle), run by the server.
 3. Settle open question 1 before building loot or exits.
 

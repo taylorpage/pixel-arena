@@ -31,7 +31,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/client/net.ts` | Prediction, correction and smoothing |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page: character, stats and items |
-| `src/client/main.ts` | Phaser drawing, keyboard, sound and the arena page |
+| `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the arena page |
 | `src/client/art.ts` | Placeholder sprites, written as text |
 
 ## How lag is hidden

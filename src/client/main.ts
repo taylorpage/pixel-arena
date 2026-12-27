@@ -20,8 +20,8 @@ let characterName = '';
 // A walk through a random dungeon. Only this browser runs it, because nothing is won or saved there yet.
 let walk: { dungeon: Dungeon; p: Player; gear: Gear; time: number; done: boolean } | null = null;
 
-/* ---- keyboard ---- */
-const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', ShiftLeft: 'b', ShiftRight: 'b' };
+/* ---- keyboard and mouse ---- */
+const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', ShiftLeft: 'b', ShiftRight: 'b', Mouse0: 'a', Mouse2: 'b' };
 const held = new Set<string>();
 let tapped = false; // so a very quick tap is never missed
 addEventListener('keydown', e => {
@@ -30,6 +30,19 @@ addEventListener('keydown', e => {
   if (KEYS[e.code] === 'a' && !e.repeat) tapped = true;
 });
 addEventListener('keyup', e => held.delete(e.code));
+// Left and right click work on the game picture only. Letting go counts anywhere, in case the mouse has moved off it.
+let clickedGame = false;
+addEventListener('mousedown', e => {
+  clickedGame = $('game').contains(e.target as Node);
+  const code = `Mouse${e.button}`;
+  if (!clickedGame || !KEYS[code] || !$('over').hidden) return;
+  e.preventDefault(); // no text selection or dragging
+  (document.activeElement as HTMLElement | null)?.blur(); // a focused slider would keep the keyboard to itself
+  held.add(code);
+  if (KEYS[code] === 'a') tapped = true;
+});
+addEventListener('mouseup', e => held.delete(`Mouse${e.button}`));
+addEventListener('contextmenu', e => { if (clickedGame) e.preventDefault(); }); // so blocking does not open the browser's menu
 addEventListener('blur', () => held.clear());
 const on = (k: string) => [...held].some(c => KEYS[c] === k);
 function read(): Input {
