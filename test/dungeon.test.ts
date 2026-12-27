@@ -49,6 +49,20 @@ test('a dungeon has 10 to 14 separate rooms, starting in one and ending in anoth
     assert.equal(halls, rooms.length - 1, `seed ${seed} has ${halls} hallways`);
   }
 });
+test('every dead end has a chest, except the start and the stairs', () => {
+  for (let seed = 0; seed < 2000; seed++) {
+    const { map, rooms, start, exit, chests } = makeDungeon(seed);
+    const within = (r: (typeof rooms)[number], p: { x: number; y: number }) => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T;
+    assert.ok(chests.length > 0, `seed ${seed} has no chests`);
+    for (const r of rooms) {
+      let open = 0; // floor tiles just outside the room: 3 for each hallway
+      for (let x = r.x; x < r.x + r.w; x++) for (const y of [r.y - 1, r.y + r.h]) if (map[y][x] === '.') open++;
+      for (let y = r.y; y < r.y + r.h; y++) for (const x of [r.x - 1, r.x + r.w]) if (map[y][x] === '.') open++;
+      const expected = open === 3 && !within(r, start) && !within(r, exit) ? 1 : 0;
+      assert.equal(chests.filter(c => within(r, c)).length, expected, `seed ${seed} has a chest missing or in the wrong room`);
+    }
+  }
+});
 test('hallways are never narrower than 3 tiles', () => {
   for (let seed = 0; seed < 500; seed++) {
     const { map } = makeDungeon(seed);

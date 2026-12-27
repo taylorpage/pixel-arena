@@ -6,9 +6,13 @@ import type { FightEvent, Snapshot } from './fight.js';
 import type { Gear } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
 
+// A chest holds a heart: more health, and a higher limit, until the dungeon ends. Distances are in pixels.
+export const CHEST = { hp: 10, reach: 12 };
+
 export class Run {
   tick = 0; over = false; won = false;
   dungeon!: Dungeon; p!: Player; monsters: Beetle[] = [];
+  opened: boolean[] = []; // for each of the dungeon's chests
   earned = 0; // XP in this dungeon
   onXp = (_amount: number) => {};
   private controls = new Controls();
@@ -29,7 +33,7 @@ export class Run {
 
   step() {
     this.tick++;
-    const { p, dungeon: { map, exit } } = this;
+    const { p, dungeon: { map, exit, chests } } = this;
     for (const input of this.controls.take()) {
       if (stepPlayer(p, input, !this.over, map)) { this.struck.clear(); this.emit('swing', 0); }
       if (this.over || !swinging(p)) continue;
@@ -44,6 +48,12 @@ export class Run {
       });
     }
     if (this.over) return;
+    chests.forEach((c, i) => {
+      if (this.opened[i] || Math.hypot(p.x - c.x, p.y - c.y) >= CHEST.reach) return;
+      this.opened[i] = true;
+      p.max += CHEST.hp; p.hp += CHEST.hp;
+      this.emit('chest', -1, CHEST.hp, c);
+    });
     for (const b of this.monsters) {
       const e = stepBeetle(b, p, map, this.tick, this.random);
       if (!e) continue;
@@ -61,7 +71,7 @@ export class Run {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
       ids: [this.id], names: [this.name], gear: [this.gear], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), xp: this.earned, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], xp: this.earned, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -75,6 +85,7 @@ export class Run {
     // One beetle in every room except the first, at least a tile away from the walls.
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
     this.monsters = this.dungeon.rooms.slice(1).map(r => beetle(within(r.x, r.w), within(r.y, r.h), level));
+    this.opened = this.dungeon.chests.map(() => false);
     this.over = this.won = false; this.earned = 0; this.started = this.tick;
     this.trail = []; this.struck.clear();
   }

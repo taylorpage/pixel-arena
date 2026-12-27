@@ -58,6 +58,17 @@ const BEETLE = [
   'k.kkppppnpppkk.k', '..knnnnnnnnnnk..', '.kkneennnneenkk.', 'k..knnnnnnnnk..k', '....kkkkkkkk....',
 ];
 // Three pictures: from the front, from behind (no eyes), and white for the moment it is hit.
+const CHEST = [
+  '.kkkkkkkkkkkk.', 'kwwwwwwwwwwwwk', 'kggggggggggggk', 'kggggggggggggk', 'kkkkkyyyykkkkk',
+  'kgggkykkykgggk', 'kggggyyyyggggk', 'kggggggggggggk', 'kddddddddddddk', '.kkkkkkkkkkkk.',
+];
+const OPENED = [
+  '.kkkkkkkkkkkk.', 'kggggggggggggk', 'kddddddddddddk', 'kkkkkkkkkkkkkk', 'knnnnnnnnnnnnk',
+  'knnnnnnnnnnnnk', 'kkkkkkkkkkkkkk', 'kggggggggggggk', 'kddddddddddddk', '.kkkkkkkkkkkk.',
+];
+export const chest = (opened: boolean) =>
+  sprite(opened ? OPENED : CHEST, { k: '#1d1024', w: '#e0a868', g: '#b5723c', d: '#7a4428', y: '#f8e26a', n: '#38203a' });
+
 export function beetleFrames(): [string, HTMLCanvasElement][] {
   const pal = { k: '#1d1024', p: '#6a4aa3', q: '#a57ae0', n: '#412c6b', e: '#f8e26a' };
   return [

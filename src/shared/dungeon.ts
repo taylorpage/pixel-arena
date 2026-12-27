@@ -6,7 +6,7 @@ import { T } from './rules.js';
 const GRID = 5, PLACE = { w: 14, h: 10 }, GAP = 7, EDGE = 2, WIDE = 3;
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point }; // start and exit are in pixels
+export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[] }; // start, exit and chests are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -30,7 +30,7 @@ export function makeDungeon(seed: number): Dungeon {
     const w = int(7, 12), h = int(5, 9);
     const x = EDGE + at.x * (PLACE.w + GAP) + int(0, PLACE.w - w), y = EDGE + at.y * (PLACE.h + GAP) + int(0, PLACE.h - h);
     dig(x, y, w, h);
-    return { x, y, w, h, at, steps }; // steps: how many hallways it is from the start
+    return { x, y, w, h, at, steps, halls: 0 }; // steps: how many hallways it is from the start. halls: how many lead off it
   }
 
   // Where a hallway leaves one room and enters the next. A sideways shift of 1 or 2 tiles would only leave a snag in the wall.
@@ -65,12 +65,14 @@ export function makeDungeon(seed: number): Dungeon {
     if (at.x < 0 || at.y < 0 || at.x >= GRID || at.y >= GRID || rooms.some(r => r.at.x === at.x && r.at.y === at.y)) continue;
     const next = room(at, from.steps + 1);
     join(from, next);
+    from.halls++; next.halls++;
     rooms.push(next);
   }
   const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
   return {
     seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })),
     start: middle(rooms[0]), exit: middle(last),
+    chests: rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle), // one at every dead end
   };
 }
 

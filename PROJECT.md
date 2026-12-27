@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. There is no loot yet.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold hearts that raise health for that dungeon. There is no loot to keep yet.
 
-**Current focus:** dungeon generation, in small steps. Large maps, hallways and the horned beetle are built, and dungeons run on the server. See [Next session](#next-session).
+**Current focus:** chests and items, in small steps. The developer is very happy with the dungeon size and the monster, so work on those is on hold. See [Next session](#next-session).
 
 ## The game
 
@@ -29,6 +29,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. The mouse does not aim: you face the way you last moved |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
+| Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
+| Chest contents | For now only a heart: +10 health and +10 maximum health until the dungeon ends. Nothing is saved |
 | Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
@@ -71,7 +73,7 @@ Check these with the developer before building them.
 - [x] **1. Combat room:** one hero, one sword and shield, one monster
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
-- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: rooms, hallways, the horned beetle and XP
+- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: rooms, hallways, the horned beetle, XP, and chests with hearts
 - [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; beetles give XP; gold is saved but nothing in the game earns or spends it yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
@@ -85,7 +87,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends raise health by 10 each until the dungeon ends. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning items or gold by playing. Use `npm run give`.
 
@@ -214,6 +216,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Hallways are 3 tiles wide, because the developer found 2 too narrow. They turn only in the gaps between places, so they never touch each other or another room.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
+- The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size is `CHEST` in `run.ts`.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
 **How dungeons run**
@@ -240,11 +243,11 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-Continue with dungeon generation, in small steps.
+Continue with chests and items, in small steps.
 
-1. Play the larger dungeons and check how they feel: the length, the 25% healing and the XP. They were tuned with bots, not people.
-2. After that, a second monster (suggested, not confirmed). See the step 4 notes for the two ideas.
-3. Settle open question 1 before building loot or exits.
+1. Play with the chests and check how +10 health feels. It is a first guess: at level 1 it is a quarter of your health, at level 10 about 7%.
+2. Suggested, not confirmed: chests that hold items to keep. Settle open question 1 first, because it decides when loot becomes yours. The server must roll loot separately from the dungeon number, which the browser knows.
+3. On hold: a second monster, and changes to the dungeon size.
 
 Every main page piece suggested so far is built.
 

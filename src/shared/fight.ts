@@ -8,14 +8,14 @@ export type Phase = 'wait' | 'count' | 'fight' | 'over';
 // The second row happens to monsters only. Those have a place instead of a player, so who is -1.
 export type FightEvent = {
   type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
-    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal';
+    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest';
   who: number; tick: number; n?: number; x?: number; y?: number;
 };
 export type Snapshot = {
   tick: number; phase: Phase; t: number; winner: number; left: boolean;
   ids: (string | null)[]; names: (string | null)[]; gear: (Gear | null)[]; ready: boolean[]; ack: number[];
   players: (Player | null)[]; events: FightEvent[];
-  dungeon?: { seed: number; monsters: Beetle[]; xp: number; level: number }; // see run.ts
+  dungeon?: { seed: number; monsters: Beetle[]; opened: boolean[]; xp: number; level: number }; // see run.ts
 };
 type Slot = {
   id: string; name: string; loadout: Loadout; gear: Gear; p: Player; ready: boolean; controls: Controls;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from '../src/shared/beetle.js';
 import { IDLE, MAP, RULES, T, spawn, xpForLevel, type Player } from '../src/shared/rules.js';
-import { Run } from '../src/shared/run.js';
+import { CHEST, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
 // The arena room, with a player on the left facing a beetle on the right.
@@ -76,6 +76,23 @@ test('beating a beetle gives back a quarter of your health, never more than full
     assert.equal(b.hp, 0); assert.equal(run.p.hp, after);
     assert.equal(run.snapshot().events.find(e => e.type === 'heal')?.n, after - hp || undefined);
   }
+});
+test('walking into a chest raises health once, until the dungeon ends', () => {
+  let seed = 0;
+  const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => ++seed), at = run.dungeon.chests[0], events: string[] = [];
+  run.monsters = []; run.p.hp = 15;
+  Object.assign(run.p, { x: at.x - 24, y: at.y });
+  run.step();
+  assert.deepEqual([run.p.hp, run.p.max, run.opened[0]], [15, 40, false]);
+  for (let seq = 1; seq < 60; seq++) {
+    run.input({ seq, view: run.tick, ...IDLE, x: seq < 20 ? 1 : seq < 40 ? -1 : 1 }); // over it, back, and over it again
+    run.step(); events.push(...run.snapshot().events.map(e => e.type));
+  }
+  assert.deepEqual([run.p.hp, run.p.max], [15 + CHEST.hp, 40 + CHEST.hp]);
+  assert.equal(events.filter(e => e === 'chest').length, 1);
+  assert.deepEqual(run.snapshot().dungeon!.opened, run.dungeon.chests.map((_, i) => i === 0));
+  run.again();
+  assert.equal(run.p.max, 40); assert.ok(run.opened.length === run.dungeon.chests.length && !run.opened.includes(true));
 });
 test('levels gained count from the next dungeon, which starts fresh', () => {
   let seed = 0;

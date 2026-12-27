@@ -5,7 +5,7 @@ import type { Dungeon } from '../shared/dungeon.js';
 import type { Gear } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { beetleFrames, heroFrames, itemColors, room, stairs } from './art.js';
+import { chest, beetleFrames, heroFrames, itemColors, room, stairs } from './art.js';
 import { refreshHome, renderHome } from './home.js';
 import { NetGame } from './net.js';
 
@@ -63,7 +63,7 @@ function beep(from: number, time: number, to = from, type: OscillatorType = 'squ
 
 /* ---- the arena and dungeons ---- */
 class Arena extends Phaser.Scene {
-  heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = [];
+  heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = []; chests: Phaser.GameObjects.Image[] = [];
   shown: Dungeon | null = null;
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
   banner!: Phaser.GameObjects.Text;
@@ -73,6 +73,7 @@ class Arena extends Phaser.Scene {
   create() {
     this.textures.addCanvas('room', room());
     this.textures.addCanvas('stairs', stairs());
+    for (const opened of [false, true]) this.textures.addCanvas(`chest-${opened}`, chest(opened));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
     this.backdrop = this.add.image(0, 0, 'room').setOrigin(0);
     this.exit = this.add.image(0, 0, 'stairs').setVisible(false);
@@ -98,6 +99,8 @@ class Arena extends Phaser.Scene {
     if (this.textures.exists('dungeon')) this.textures.remove('dungeon');
     if (d) { this.textures.addCanvas('dungeon', room(d.map)); this.backdrop.setTexture('dungeon'); }
     this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
+    for (const c of this.chests) c.destroy();
+    this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setDepth(1));
     this.cameras.main.setScroll(0, 0);
   }
 
@@ -111,6 +114,7 @@ class Arena extends Phaser.Scene {
       const p = i === net.slot ? net.mine : net.foe;
       if (p) this.fighter(i, p, s.gear[i] ?? {}, time, s.phase === 'over' && s.winner === (d ? -1 : 1 - i) && p.hp <= 0);
     }
+    s?.dungeon?.opened.forEach((opened, i) => this.chests[i]?.setTexture(`chest-${opened}`));
     net?.monsters.forEach((b, i) => this.beetle(i, b, time));
     if (d && net?.mine) this.follow(net.mine, d.map);
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
@@ -204,6 +208,7 @@ class Arena extends Phaser.Scene {
     if (type === 'hit') { this.burst(at, 0xffffff, `${n}`, 0); beep(200, 0.12, 90); }
     else if (type === 'crack') { this.burst(at, 0xf8e26a, `${n}`, 0.004); beep(260, 0.16, 90); }
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
+    else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }
     else if (type === 'wall') { this.burst(at, 0xb07a90, '', 0.004); beep(80, 0.15, 50); }
     else if (type === 'ready') beep(110, 0.2, 160);
     else if (type === 'charge') beep(160, 0.3, 70, 'sawtooth');
@@ -229,8 +234,9 @@ function hud() {
   }
   if (!net || !s) return;
   if (s.dungeon) {
-    const { seed, monsters, xp, level } = s.dungeon, left = monsters.filter(b => b.hp > 0).length;
-    $('dungeon-seed').textContent = `Dungeon number ${seed}. ${left === 1 ? '1 beetle' : `${left || 'No'} beetles`} left. Find the stairs.`;
+    const { seed, monsters, opened, xp, level } = s.dungeon;
+    const count = (n: number, what: string) => `${n || 'no'} ${what}${n === 1 ? '' : 's'}`;
+    $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${count(monsters.filter(b => b.hp > 0).length, 'beetle')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
     if (s.phase !== 'over') { show('', '', ''); return; }
     const gained = level > s.players[0]!.level ? ` You reached level ${level}. Your new strength counts from the next dungeon.` : '';
     show(s.winner === 0 ? 'You found the way out' : 'You fell', `You earned ${xp} XP.${gained}`, 'New dungeon');
