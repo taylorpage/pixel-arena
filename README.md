@@ -1,6 +1,6 @@
-# Pixel arena: account and online arena demo
+# Pixel arena
 
-Create an account, save a character, then play the online 1v1 demo.
+Create an account and a character, equip items, then play the online 1v1 demo. For decisions, progress and what comes next, see [PROJECT.md](./PROJECT.md).
 
 ## Run it
 

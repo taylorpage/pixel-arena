@@ -2,7 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 and 2 are built, and the feel of both is approved. Step 3 now supports self-managed accounts and saved characters. Random dungeons have not been started.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment and the main page, which belong to step 5, were built early. Dungeons have not been started.
+
+**Current focus:** the main page, where players see their character and items, and the saved data behind it. The developer wants this to have everything it needs before more arena work. See [Next session](#next-session).
 
 ## The game
 
@@ -29,6 +31,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Blocked sword hit | Briefly staggers the attacker |
 | Holding block too long | Breaks your guard. You cannot block again until it refills |
 | Unblocked hits | Full damage from any side you are not blocking |
+| Fighting yourself | Not allowed. A character can be in only one arena at a time |
 | Accounts | Self-managed email and password for now; use a managed provider later if needed |
 | Saved data | PostgreSQL |
 | Dying in a dungeon | You lose that run's loot and keep your XP |
@@ -56,6 +59,8 @@ Check these with the developer before building them.
 2. Does the market sell players' items, only the game's, or both?
 3. Must both wager offers be worth about the same?
 4. Is there a limit on stats bought with gold?
+5. How much XP does each level need? This blocks levelling up and an XP bar on the main page.
+6. Are the item bonuses in `src/shared/items.ts` right? They are guesses. A full iron set with the iron shield gives 6 defense and 1 attack, about three levels' worth of defense.
 
 ## Build order
 
@@ -63,11 +68,19 @@ Check these with the developer before building them.
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
 - [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit
-- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory and equipment are saved and work; gold and XP are saved but nothing earns or spends them yet
+- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory and equipment are done, on the main page; gold and XP are saved but nothing earns or spends them yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
 
 Left out of the first version: guilds, chat, team battles and large shared worlds.
+
+## What works today
+
+- **Accounts:** sign up, sign in and out, with a seven-day session. One character per account.
+- **Main page:** opens after signing in. Shows the character wearing their gear, level, XP, gold, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
+- **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
+- **Arena:** gear bonuses count in fights. Leaving mid-fight asks first, because it is a loss.
+- **Not possible yet:** earning items, gold or XP by playing. Use `npm run give`.
 
 ## Tech
 
@@ -87,9 +100,25 @@ npm run dev      # API and game server on 2567, game on http://localhost:5173
 npm test         # requires the local PostgreSQL service
 npm run check    # type check
 npm run build    # build the browser part
+npm run give -- "Character name" iron-helm   # or: gold 100, xp 100. No arguments lists the items
 ```
 
 To test a fight, sign in with two accounts in separate browser profiles and open the game in two visible windows side by side. Browsers pause hidden tabs.
+
+If something does not start:
+
+- **"password authentication failed":** Postgres reads the password in `.env` only when its storage is first created. After changing it, change it in the database too.
+- **"Found another Vite dev process":** `npm run dev` is already running in another terminal.
+- **"NetworkError" on the sign-in page:** the game server is not running. Its error is in the `npm run dev` terminal.
+
+### Working on it
+
+- Each feature gets its own branch, such as `feat/armor-slots`, then a fast-forward merge into `main`. Commit messages follow [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md).
+- `npm run dev` restarts the server on every change to its files, and the server applies new migrations to the local database when it starts. Finish a migration before saving it there.
+- Never edit a migration that has been applied. Add the next number instead.
+- To add an item: add it to `ITEMS` in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. No migration needed.
+- To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `home.ts`, and write a migration, because the database checks slot names.
+- The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
 
 ### Files
 
@@ -187,7 +216,13 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-1. Answer open question 1 about when a player can leave a dungeon.
-2. Plan the dungeon milestone before implementing it.
+Continue with the main page. Suggested next pieces, none confirmed, so ask which to build:
+
+1. **Levelling up:** an XP bar and levels, once open question 5 is answered.
+2. **Win and loss record** on the main page. This needs fight results saved.
+3. **Clearer sign-in page:** in sign-in mode it still says "Sign up to save your character", and when the server is down it shows the browser's raw "NetworkError".
+4. **Gear visible in the arena,** where every fighter still looks the same.
+
+After that come dungeons, which hand out the loot. Answer open question 1 and agree the plan above before writing any code for them.
 
 Keep this file current. When something is decided, move it out of the open questions, and tick off steps as they are finished.
