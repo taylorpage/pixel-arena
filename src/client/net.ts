@@ -3,7 +3,7 @@
 // No drawing and no browser APIs, so test bots use this same class.
 import { Client, type Room } from '@colyseus/sdk';
 import type { FightEvent, Snapshot } from '../shared/fight.js';
-import { RULES, TPS, stepPlayer, type Input, type Loadout, type Player } from '../shared/rules.js';
+import { RULES, TPS, stepPlayer, type Input, type Player } from '../shared/rules.js';
 
 const DELAY = 6;                 // the opponent is drawn 6 ticks (100 ms) behind
 const perMs = TPS / 1000;
@@ -48,8 +48,8 @@ export class NetGame {
   private down = new Pipe(this.wait);
   private timer?: ReturnType<typeof setInterval>;
 
-  async connect(url: string, loadout: Loadout) {
-    this.room = await new Client(url).joinOrCreate('arena', loadout);
+  async connect(url: string, headers?: Record<string, string>) {
+    this.room = await new Client(url, headers ? { headers } : undefined).joinOrCreate('arena');
     this.room.onMessage('snap', (s: Snapshot) => this.down.push(() => this.receive(s)));
     this.room.onMessage('pong', (t: number) => this.down.push(() => { this.ping = performance.now() - t; }));
     this.room.onLeave(() => { clearInterval(this.timer); this.onClose(); });

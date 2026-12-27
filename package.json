@@ -17,10 +17,18 @@
   "dependencies": {
     "@colyseus/sdk": "^0.18.11",
     "colyseus": "^0.18.12",
-    "phaser": "^4.3.0"
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.1",
+    "phaser": "^4.3.0",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.15.5",
     "concurrently": "^10.1.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

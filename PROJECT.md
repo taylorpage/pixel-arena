@@ -2,7 +2,7 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 and 2 are built, and the feel of both is approved. Step 3, random dungeons, has not been started. No new game code until the project is organized (see [Next session](#next-session)).
+**Status (27 December 2026):** steps 1 and 2 are built, and the feel of both is approved. Step 3 now supports self-managed accounts and saved characters. Random dungeons have not been started.
 
 ## The game
 
@@ -28,6 +28,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Blocked sword hit | Briefly staggers the attacker |
 | Holding block too long | Breaks your guard. You cannot block again until it refills |
 | Unblocked hits | Full damage from any side you are not blocking |
+| Accounts | Self-managed email and password for now; use a managed provider later if needed |
+| Saved data | PostgreSQL |
 | Dying in a dungeon | You lose that run's loot and keep your XP |
 | Arena stakes | A wager of gold, items or both. Each player offers what they are willing to lose, and both must press Agree |
 | Money | In-game gold only |
@@ -42,11 +44,11 @@ Check these with the developer before building them.
 - **Uneven wagers:** allow any deal both accept, with a clear warning when it is lopsided.
 - **Buying stats with gold:** cap it by level, so big wager wins cannot replace training.
 - **Real money:** do not let players buy gold or cash it out without legal advice, because wagers could then count as gambling.
-- **Saved data:** PostgreSQL.
+- **Account recovery:** email verification and password reset are not in the first account-creation slice.
 
 ### Open questions
 
-1. **When can you leave a dungeon with your loot?** This blocks step 3.
+1. **When can you leave a dungeon with your loot?** This blocks dungeon work.
    - Only by beating the boss
    - From the entrance at any time
    - From exits between floors, with harder floors and better loot each time (recommended)
@@ -58,10 +60,11 @@ Check these with the developer before building them.
 
 - [x] **1. Combat room:** one hero, one sword and shield, one monster
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
-- [ ] **3. Dungeons:** random rooms, monsters, treasure, a boss, an exit
-- [ ] **4. Progression:** accounts, saved characters, levels, gold, inventory, equipment
-- [ ] **5. Full arena:** wagers, power brackets, matchmaking, rankings
-- [ ] **6. Market and polish:** spending gold, more art, sound, monsters, balancing
+- [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
+- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit
+- [ ] **5. Progression:** levels, gold, inventory, equipment
+- [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
+- [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
 
 Left out of the first version: guilds, chat, team battles and large shared worlds.
 
@@ -70,27 +73,33 @@ Left out of the first version: guilds, chat, team battles and large shared world
 | Part | Choice | Installed version |
 | --- | --- | --- |
 | Game | Phaser | 4.3.0 |
-| Server | Colyseus on Node.js 22+ | 0.18.12 (browser SDK 0.18.11) |
+| Server | Colyseus and Express on Node.js 22+ | 0.18.12 (browser SDK 0.18.11) |
+| Data | PostgreSQL | 17 (local Docker image) |
 | Language | TypeScript | 7.1.2 |
 | Dev tools | Vite, tsx, concurrently | 8.4.6, 4.23.16, 10.1.0 |
 
 ```
 npm install
-npm run dev      # server on 2567, game on http://localhost:5173
-npm test         # rule tests, plus bots fighting through the real server
+cp .env.example .env   # replace the placeholder database password
+docker compose up -d db
+npm run dev      # API and game server on 2567, game on http://localhost:5173
+npm test         # requires the local PostgreSQL service
 npm run check    # type check
 npm run build    # build the browser part
 ```
 
-To play yourself, open the game in two visible windows side by side. Browsers pause hidden tabs.
+To test a fight, sign in with two accounts in separate browser profiles and open the game in two visible windows side by side. Browsers pause hidden tabs.
 
 ### Files
 
 | File | What it does |
 | --- | --- |
+| `src/server/auth.ts` | Account signup/sign-in, cookie sessions and character creation |
+| `src/server/database.ts` | PostgreSQL connection and schema setup |
+| `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
-| `src/server/index.ts` | Colyseus room that runs the match |
+| `src/server/index.ts` | Account API and Colyseus room that runs the match |
 | `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
 | `src/client/main.ts` | Phaser drawing, keyboard, sound and the page around the game |
 | `src/client/art.ts` | Placeholder sprites, written as text |
@@ -130,13 +139,15 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 
 ## Known limits
 
-- Players choose their own level. That is for testing only: once accounts exist, the server must load it (see `join` in `src/shared/fight.ts`).
+- Every account can create one level-1 character. Levels are loaded from PostgreSQL by the server; there is not yet a way to train or level up.
+- Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
+- The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
+- A character can be in only one arena at a time. The server tracks this in memory, so running several server processes would need shared tracking.
 - Dropping the connection loses the fight, and there is no way to rejoin.
-- Nothing is saved.
 - Keyboard only. The solo prototype has touch controls, but this project does not.
-- `npm audit` lists issues in Colyseus's own sign-in dependencies. Sign-in is not used yet; check again before going public.
+- Colyseus's optional sign-in package is not used. Check dependency advisories and review deployment security before going public.
 
-## Step 3 notes: dungeons
+## Step 4 notes: dungeons
 
 This is the proposed plan. It still needs a yes, and an answer to open question 1.
 
@@ -145,7 +156,7 @@ This is the proposed plan. It still needs a yes, and an answer to open question 
 - Chests and drops with gold, weapons, armor and shields
 - A boss room guarding the best chest and the exit
 - The server creates the dungeon and rolls the loot
-- XP, gold and items last only while the server runs, until step 4 adds saving
+- Dungeon XP, gold and items are not yet implemented or saved; progression will extend the current character records.
 
 **What has to change in the code first**
 
@@ -170,9 +181,7 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-1. Put the project in Git and make a first commit, if that is not done.
-2. Agree how to organize the work: folders, task tracking and branches.
-3. Answer open question 1.
-4. Then plan step 3 before writing any code for it.
+1. Answer open question 1 about when a player can leave a dungeon.
+2. Plan the dungeon milestone before implementing it.
 
 Keep this file current. When something is decided, move it out of the open questions, and tick off steps as they are finished.

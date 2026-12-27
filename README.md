@@ -1,16 +1,20 @@
-# Pixel arena: online 1v1
+# Pixel arena: account and online arena demo
 
-Step 2 of the plan: does the fight still feel good over a real connection?
+Create an account, save a character, then play the online 1v1 demo.
 
 ## Run it
 
 You need Node.js 22 or newer.
 
+    cp .env.example .env
+    # Change the placeholder database password in .env.
+    docker compose up -d db
     npm install
     npm run dev
 
-Open http://localhost:5173 in two windows, side by side, and press **Find a fight** in both.
-Keep both windows visible, because browsers pause hidden tabs. Click a window to control its fighter.
+Open http://localhost:5173, create an account with an email and a password of at least 12 characters, then create a character. Accounts use a seven-day session cookie; characters start at level 1 and are saved in PostgreSQL. Email verification and password recovery are not implemented yet.
+
+To test a fight, sign in with two accounts in separate browser profiles, open both pages side by side, and press **Find a fight** in each. Keep both windows visible, because browsers pause hidden tabs. Click a window to control its fighter.
 The **Fake lag** slider works during a fight, and each window has its own.
 
 ## Where things are
@@ -19,9 +23,12 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | --- | --- |
 | `src/shared/rules.ts` | Combat rules, stats and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
-| `src/server/index.ts` | Colyseus room that runs the fight 60 times a second and sends 30 updates |
+| `src/server/index.ts` | Colyseus room and account API |
+| `src/server/auth.ts` | Email/password accounts, sessions and character creation |
+| `src/server/database.ts` | PostgreSQL connection and schema setup |
 | `src/client/net.ts` | Prediction, correction and smoothing |
-| `src/client/main.ts` | Phaser drawing, keyboard, sound and the page |
+| `src/client/account.ts` | Sign-up/sign-in pages and character creation |
+| `src/client/main.ts` | Phaser drawing, keyboard, sound and the arena page |
 | `src/client/art.ts` | Placeholder sprites, written as text |
 
 ## How lag is hidden
@@ -33,9 +40,9 @@ The **Fake lag** slider works during a fight, and each window has its own.
 
 ## Commands
 
-- `npm test`: rule tests, plus bots fighting through the real server with fake lag (about 45 seconds)
+- `npm test`: rule and account tests, plus authenticated bots fighting through the real server with fake lag (about 45 seconds; PostgreSQL must be running)
 - `npm run check`: type check
-- `npm run build`: build the browser part. Set `VITE_SERVER=wss://your-server` first for a remote server.
+- `npm run build`: build the browser part. For deployment, keep the frontend and API on the same site for the current `SameSite=Lax` session cookie, set `CLIENT_ORIGIN` to the frontend origin, set `NODE_ENV=production`, set `TRUST_PROXY_HOPS` to the number of reverse proxies in front of the server (so sign-in limits apply per player), and configure `VITE_SERVER` and `VITE_API`.
 
 ## Contributing
 
@@ -43,6 +50,6 @@ See [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md) for the commit message form
 
 ## Not here yet
 
-- Players choose their own level. That is for testing only: once accounts exist, the server must load it from the database (see `join` in `fight.ts`).
-- No accounts, wagers, matchmaking by power, or reconnecting after a dropped connection (dropping out loses the fight).
-- `npm audit` lists issues in Colyseus's own sign-in dependencies. This project does not use sign-in yet; check again before going public.
+- No email verification or password reset yet. Add these before opening account signup to the public.
+- No wagers, matchmaking by power, or reconnecting after a dropped connection (dropping out loses the fight).
+- Colyseus's optional sign-in package is not used. The current account system is a project-owned MVP with no email verification or password reset; add account recovery and review deployment security before opening signup publicly.

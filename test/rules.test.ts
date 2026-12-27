@@ -28,7 +28,13 @@ test('holding block breaks your guard, and it must refill before you can block a
 test('no shield means no blocking', () => {
   const p = spawn(0, { level: 1, shield: false }); stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, false);
 });
-const started = () => { const f = new Fight(); f.join('a', { level: 1 }); f.join('b', { level: 1 }); while (f.phase !== 'fight') f.step(); return f; };
+const started = () => {
+  const f = new Fight();
+  f.join('a', { level: 1, shield: true }, 'A');
+  f.join('b', { level: 1, shield: true }, 'B');
+  while (f.phase !== 'fight') f.step();
+  return f;
+};
 test('speed hacks and bad messages do nothing useful', () => {
   const f = started(), x0 = f.slots[0]!.p.x; let seq = 0;
   for (const bad of [null, 5, {}, { seq: 'x' }, { seq: NaN }, { seq: 1, x: Infinity, y: 'up', view: {} }]) f.input('a', bad);
@@ -39,5 +45,5 @@ test('speed hacks and bad messages do nothing useful', () => {
 });
 test('leaving a fight loses it', () => {
   const f = started(); f.leave('a'); assert.equal(f.phase, 'over'); assert.equal(f.winner, 1);
-  assert.equal(f.join('c', { level: 2 }), 0); assert.equal(f.phase, 'count');
+  assert.equal(f.join('c', { level: 2, shield: true }, 'C'), 0); assert.equal(f.phase, 'count');
 });

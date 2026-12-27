@@ -1,14 +1,19 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
 import { DIRS, H, RULES, TPS, W, type Input, type Player } from '../shared/rules.js';
+import { setupAccountUi } from './account.js';
 import { heroes, room } from './art.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const field = (id: string) => $<HTMLInputElement>(id);
 const SERVER = import.meta.env.VITE_SERVER ?? `ws://${location.hostname}:2567`;
+const AUTH_FAILED = 525; // Colyseus ErrorCode.AUTH_FAILED
+const ALREADY_PLAYING = 409; // see src/server/index.ts
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let net: NetGame | null = null;
+let joining: NetGame | null = null; // still connecting; cleared by signing out
+let characterName = '';
 
 /* ---- keyboard ---- */
 const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', ShiftLeft: 'b', ShiftRight: 'b' };
@@ -123,7 +128,7 @@ class Arena extends Phaser.Scene {
 }
 
 const arena = new Arena('arena');
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO, parent: 'game', width: W, height: H, pixelArt: true, backgroundColor: '#1b0e20', banner: false,
   scale: { mode: Phaser.Scale.FIT }, input: { keyboard: false }, audio: { noAudio: true }, scene: arena,
 });
@@ -133,14 +138,15 @@ function hud() {
   const s = net?.snap;
   for (let i = 0; i < 2; i++) {
     const p = s?.players[i], box = $(`p${i}`), set = (q: string, v: number) => { box.querySelector<HTMLElement>(q)!.style.width = v * 100 + '%'; };
-    box.querySelector('.who')!.textContent = (i ? 'Blue' : 'Red') + (net && net.slot === i ? ' (you)' : '') + (p ? `, level ${p.level}` : '');
+    const name = s?.names[i] ?? (i ? 'Blue' : 'Red');
+    box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p ? `, level ${p.level}` : '');
     box.querySelector('.hp')!.textContent = p ? `${p.hp} / ${p.max}` : '';
     set('.bar i', p ? p.hp / p.max : 0); set('.guard i', p?.shield ? p.guard / RULES.guard : 0);
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
   if (!net || !s) return;
   const me = net.slot, [title, text, button] =
-    s.phase === 'wait' ? ['Waiting for an opponent', 'Open this page in a second window to fight yourself.', '']
+    s.phase === 'wait' ? ['Waiting for an opponent', 'The fight starts when another player joins.', '']
     : s.phase !== 'over' ? ['', '', '']
     : s.left ? ['You win', 'Your opponent left. Waiting for the next one.', '']
     : [s.winner < 0 ? 'Draw' : s.winner === me ? 'You win' : 'You lost', s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
@@ -160,13 +166,39 @@ $('go').onclick = async () => {
   const n = new NetGame();
   n.lag = +field('lag').value; n.jitter = +field('jitter').value;
   n.onEvent = e => arena.event(e);
-  n.onClose = () => { net = null; show('Connection lost', 'Check that the server is still running.', 'Find a fight'); };
+  n.onClose = () => { if (net !== n) return; net = null; show('Connection lost', 'Check that the server is still running.', 'Find a fight'); };
+  joining = n;
   show('Connecting', '', '');
-  try { await n.connect(SERVER, { level: +field('level').value, shield: field('shield').checked }); net = n; }
-  catch (e) { console.error(e); show('No server found', 'Start it with "npm run dev", then try again.', 'Find a fight'); }
+  try {
+    await n.connect(SERVER);
+    if (joining !== n) { void n.leave(); return; }
+    joining = null; net = n;
+  } catch (e) {
+    console.error(e);
+    if (joining !== n) return;
+    joining = null;
+    const code = (e as { code?: number }).code;
+    if (code === ALREADY_PLAYING) show('Already playing', 'This character is in an arena in another window. Leave that one first.', 'Find a fight');
+    else if (code === AUTH_FAILED) show('Signed out', 'Your session has ended. Reload the page and sign in again.', '');
+    else show('No server found', 'Start it with "npm run dev", then try again.', 'Find a fight');
+  }
 };
-for (const id of ['level', 'lag', 'jitter']) field(id).oninput = () => {
-  $(id + '-o').textContent = field(id).value + (id === 'level' ? '' : ' ms');
-  if (net && id !== 'level') net[id as 'lag' | 'jitter'] = +field(id).value;
+for (const id of ['lag', 'jitter']) field(id).oninput = () => {
+  $(id + '-o').textContent = field(id).value + ' ms';
+  if (net) net[id as 'lag' | 'jitter'] = +field(id).value;
 };
 setInterval(() => { $('net').textContent = net ? `Measured round trip: ${Math.round(net.ping)} ms at ${TPS} steps a second.` : 'Not connected.'; }, 500);
+
+setupAccountUi((character, email) => {
+  characterName = character.name;
+  $('account-email').textContent = email;
+  $('character-label').textContent = characterName;
+  game.scale.refresh();
+  show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
+}, () => {
+  const active = net;
+  net = joining = null;
+  if (active) void active.leave().catch(error => console.error('Could not leave the arena while signing out.', error));
+  held.clear();
+  show('Signed out', 'Sign in to play.', '');
+});

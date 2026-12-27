@@ -1,18 +1,82 @@
-// Two bots fight through the real server, using the same netcode as the browser.
+// Two authenticated bots fight through the real server, using the browser netcode.
+import 'dotenv/config';
 import assert from 'node:assert/strict';
+import { createHash, randomUUID, scryptSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { NetGame } from '../src/client/net.js';
+import { closeDatabase, database } from '../src/server/database.js';
 import type { FightEvent } from '../src/shared/fight.js';
 import { DIRS, type Input, type Loadout } from '../src/shared/rules.js';
 
-const PORT = 2599, URL = `ws://localhost:${PORT}`;
+const PORT = Number(process.env.TEST_PORT) || 2599, URL = `ws://localhost:${PORT}`, API = `http://localhost:${PORT}`;
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+const accounts: { cookie: string; characterId: string }[] = [];
+const testEmails: string[] = [];
 let server: ReturnType<typeof spawn>;
-before(async () => {
-  server = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise<void>(ok => server.stdout!.on('data', d => { if (String(d).includes('ready')) ok(); }));
+
+async function register(email: string, password: string, origin = CLIENT_ORIGIN) {
+  const response = await fetch(`${API}/api/auth/register`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  return response;
+}
+
+const login = (email: string, password: string) => fetch(`${API}/api/auth/login`, {
+  method: 'POST',
+  headers: { Origin: CLIENT_ORIGIN, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email, password }),
 });
-after(() => { server.kill(); });
+
+async function createCharacter(cookie: string, name: string) {
+  return fetch(`${API}/api/characters`, {
+    method: 'POST',
+    headers: { Origin: CLIENT_ORIGIN, Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, shield: true }),
+  });
+}
+
+before(async () => {
+  server = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], {
+    env: { ...process.env, PORT: String(PORT), CLIENT_ORIGIN },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out starting the arena server.')), 20_000);
+    server.stdout!.on('data', data => {
+      if (String(data).includes('ready')) { clearTimeout(timer); resolve(); }
+    });
+    server.once('error', error => { clearTimeout(timer); reject(error); });
+    server.once('exit', code => { clearTimeout(timer); reject(new Error(`Arena server exited with code ${code}.`)); });
+  });
+
+  for (const _ of [0, 1]) {
+    const suffix = randomUUID();
+    const email = `arena-${suffix}@example.test`;
+    testEmails.push(email);
+    const response = await register(email, 'pixel-arena-test-password');
+    if (response.status !== 201) throw new Error(`Account setup failed: ${await response.text()}`);
+    const cookie = response.headers.get('set-cookie')?.split(';', 1)[0];
+    assert.ok(cookie, 'registration should issue a session cookie');
+    const character = await createCharacter(cookie, `Duel-${suffix.slice(0, 8)}`);
+    if (character.status !== 201) throw new Error(`Character setup failed: ${await character.text()}`);
+    const body = await character.json() as { character: { id: string } };
+    accounts.push({ cookie, characterId: body.character.id });
+  }
+});
+
+after(async () => {
+  if (server?.pid && server.exitCode === null) {
+    server.kill();
+    await new Promise<void>(resolve => server.once('exit', () => resolve()));
+  }
+  if (testEmails.length) {
+    await database().query('DELETE FROM accounts WHERE email = ANY($1::text[])', [testEmails]);
+  }
+  await closeDatabase();
+});
 
 function brain(n: NetGame): Input {
   const m = n.mine!, f = n.foe, idle = { x: 0, y: 0, attack: false, block: false };
@@ -26,17 +90,111 @@ function brain(n: NetGame): Input {
 
 async function fight(lag: number, jitter: number, loadouts: Loadout[]) {
   const nets = [new NetGame(), new NetGame()], seen: Record<string, number> = {};
+  await Promise.all(loadouts.map((loadout, i) =>
+    database().query('UPDATE characters SET level = $1, shield = $2 WHERE id = $3', [loadout.level, loadout.shield, accounts[i].characterId])));
   nets[0].onEvent = (e: FightEvent) => { seen[e.type] = (seen[e.type] ?? 0) + 1; };
-  for (const [i, n] of nets.entries()) { n.lag = lag; n.jitter = jitter; await n.connect(URL, loadouts[i]); }
+  for (const [i, n] of nets.entries()) {
+    n.lag = lag; n.jitter = jitter;
+    await n.connect(URL, { Cookie: accounts[i].cookie, Origin: CLIENT_ORIGIN });
+  }
   const loop = setInterval(() => nets.forEach(n => n.update(() => brain(n))), 16);
   const end = Date.now() + 60000;
   while (nets[0].snap?.phase !== 'over' && Date.now() < end) await new Promise(r => setTimeout(r, 50));
   clearInterval(loop);
-  const r = { lag, jitter, ping: Math.round(nets[0].ping), phase: nets[0].snap?.phase, winnerLevel: loadouts[nets.findIndex(n => n.slot === nets[0].snap!.winner)]?.level, seen, corrections: nets.map(n => `${n.corrections.count} (worst ${n.corrections.worst.toFixed(1)}px)`) };
+  const r = {
+    lag, jitter, ping: Math.round(nets[0].ping), phase: nets[0].snap?.phase,
+    winnerLevel: loadouts[nets.findIndex(n => n.slot === nets[0].snap!.winner)]?.level,
+    seen, corrections: nets.map(n => `${n.corrections.count} (worst ${n.corrections.worst.toFixed(1)}px)`),
+  };
   await Promise.all(nets.map(n => n.leave()));
   console.log(JSON.stringify(r));
   return r;
 }
+
+test('accounts save characters and require the configured browser origin', async () => {
+  const originCheck = await register(`origin-${randomUUID()}@example.test`, 'pixel-arena-test-password', 'https://other.example');
+  assert.equal(originCheck.status, 403);
+
+  const suffix = randomUUID();
+  const email = `new-${suffix}@example.test`;
+  const characterName = `Saved-${suffix.slice(0, 8)}`;
+  testEmails.push(email);
+  const password = 'pixel-arena-test-password';
+  const tooShort = await register(email, 'short');
+  assert.equal(tooShort.status, 400);
+  const response = await register(email.toUpperCase(), password);
+  assert.equal(response.status, 201, await response.text());
+  const cookie = response.headers.get('set-cookie')?.split(';', 1)[0];
+  assert.ok(cookie);
+
+  const emptyAccount = await fetch(`${API}/api/me`, { headers: { Cookie: cookie } });
+  assert.deepEqual(await emptyAccount.json(), { account: { email, character: null } });
+
+  const characterResponse = await createCharacter(cookie, characterName);
+  assert.equal(characterResponse.status, 201, await characterResponse.text());
+  const saved = await fetch(`${API}/api/me`, { headers: { Cookie: cookie } });
+  assert.equal((await saved.json() as { account: { character: { name: string } } }).account.character.name, characterName);
+
+  const duplicate = await createCharacter(cookie, characterName);
+  assert.equal(duplicate.status, 409);
+  const duplicateAccount = await register(email, password);
+  assert.equal(duplicateAccount.status, 409);
+  const logout = await fetch(`${API}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Origin: CLIENT_ORIGIN, Cookie: cookie },
+  });
+  assert.equal(logout.status, 204);
+  const signedOut = await fetch(`${API}/api/me`, { headers: { Cookie: cookie } });
+  assert.deepEqual(await signedOut.json(), { account: null });
+
+  const signedIn = await login(email, password);
+  assert.equal(signedIn.status, 200, await signedIn.text());
+  const renewedCookie = signedIn.headers.get('set-cookie')?.split(';', 1)[0];
+  assert.ok(renewedCookie);
+  const restored = await fetch(`${API}/api/me`, { headers: { Cookie: renewedCookie } });
+  assert.equal((await restored.json() as { account: { character: { name: string } } }).account.character.name, characterName);
+});
+
+test('arena rejects clients without a valid account session', async () => {
+  await assert.rejects(() => new NetGame().connect(URL), { code: 525 });
+  const cookie = accounts[0].cookie;
+  await assert.rejects(() => new NetGame().connect(URL, { Cookie: cookie, Origin: 'https://other.example' }), { code: 525 });
+});
+
+test('a character can only be in one arena at a time', async () => {
+  const headers = { Cookie: accounts[0].cookie, Origin: CLIENT_ORIGIN };
+  const first = new NetGame();
+  await first.connect(URL, headers);
+  // Twice: a refused window must not free the slot held by the first one.
+  for (const _ of [0, 1]) await assert.rejects(() => new NetGame().connect(URL, headers), { code: 409 });
+  await first.leave();
+
+  const windows = Array.from({ length: 4 }, () => new NetGame());
+  const joins = await Promise.allSettled(windows.map(n => n.connect(URL, headers)));
+  assert.equal(joins.filter(j => j.status === 'fulfilled').length, 1);
+  await assert.rejects(() => new NetGame().connect(URL, headers), { code: 409 });
+  await windows[joins.findIndex(j => j.status === 'fulfilled')].leave();
+});
+
+test('losing an idle database connection does not crash the process', () => {
+  assert.doesNotThrow(() => database().emit('error', new Error('simulated'), undefined as never));
+});
+
+test('older password hashes still work, and expired sessions are refused and removed', async () => {
+  const email = testEmails[0], password = 'pixel-arena-test-password';
+  const { rows: [before] } = await database().query('SELECT id, password_hash FROM accounts WHERE email = $1', [email]);
+  const salt = Buffer.alloc(16, 7), key = scryptSync(password, salt, 64, { N: 16_384, r: 8, p: 1 });
+  await database().query('UPDATE accounts SET password_hash = $1 WHERE id = $2',
+    [`scrypt$16384$8$1$${salt.toString('base64url')}$${key.toString('base64url')}`, before.id]);
+  const token = 'x'.repeat(43), tokenHash = createHash('sha256').update(token).digest('hex');
+  await database().query("INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1, $2, now() - interval '1 minute')", [tokenHash, before.id]);
+  const me = await fetch(`${API}/api/me`, { headers: { Cookie: `pixel_arena_session=${token}` } });
+  assert.deepEqual(await me.json(), { account: null });
+  assert.equal((await login(email, password)).status, 200);
+  assert.equal((await login(email, 'not-the-password')).status, 401);
+  assert.equal((await database().query('SELECT 1 FROM sessions WHERE token_hash = $1', [tokenHash])).rowCount, 0);
+});
+
 const same = [{ level: 1, shield: true }, { level: 1, shield: true }];
 for (const [lag, jitter] of [[0, 0], [100, 0], [200, 30]]) test(`fight finishes with ${lag} ms of lag`, async () => {
   const r = await fight(lag, jitter, same);
@@ -45,4 +203,16 @@ for (const [lag, jitter] of [[0, 0], [100, 0], [200, 30]]) test(`fight finishes 
 test('training decides the fight', async () => {
   const r = await fight(60, 0, [{ level: 2, shield: true }, { level: 6, shield: true }]);
   assert.equal(r.winnerLevel, 6);
+});
+// Last, because it uses up this address's allowance.
+test('bad JSON and too many attempts get JSON errors', async () => {
+  const bad = await fetch(`${API}/api/auth/login`, {
+    method: 'POST', headers: { Origin: CLIENT_ORIGIN, 'Content-Type': 'application/json' }, body: '{bad',
+  });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(await bad.json(), { error: 'The request could not be read.' });
+  let response = await login('nobody@example.test', 'wrong');
+  for (let i = 0; i < 10 && response.status !== 429; i++) response = await login('nobody@example.test', 'wrong');
+  assert.equal(response.status, 429);
+  assert.match((await response.json() as { error: string }).error, /Too many attempts/);
 });

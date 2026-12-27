@@ -6,10 +6,11 @@ export type Phase = 'wait' | 'count' | 'fight' | 'over';
 export type FightEvent = { type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'; who: number; tick: number; n?: number };
 export type Snapshot = {
   tick: number; phase: Phase; t: number; winner: number; left: boolean;
-  ids: (string | null)[]; ready: boolean[]; ack: number[]; players: (Player | null)[]; events: FightEvent[];
+  ids: (string | null)[]; names: (string | null)[]; ready: boolean[]; ack: number[];
+  players: (Player | null)[]; events: FightEvent[];
 };
 type Slot = {
-  id: string; loadout: Loadout; p: Player; ready: boolean;
+  id: string; name: string; loadout: Loadout; p: Player; ready: boolean;
   queue: Cmd[]; ack: number; lastSeq: number; starved: number; budget: number; view: number;
 };
 
@@ -22,12 +23,11 @@ export class Fight {
   events: FightEvent[] = [];
   private trail: ({ x: number; y: number } | null)[][] = []; // where everyone was, for lag compensation
 
-  join(id: string, want: any): number {
+  join(id: string, want: Loadout, name: string): number {
     const i = this.slots.indexOf(null);
     if (i < 0) return -1;
-    // TEST ONLY: the browser picks its own level. Load it from the database once accounts exist.
     const loadout = { level: Math.max(1, Math.min(10, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false };
-    this.slots[i] = { id, loadout, p: spawn(i, loadout), ready: false, queue: [], ack: 0, lastSeq: 0, starved: 0, budget: 0, view: 0 };
+    this.slots[i] = { id, name, loadout, p: spawn(i, loadout), ready: false, queue: [], ack: 0, lastSeq: 0, starved: 0, budget: 0, view: 0 };
     if (this.slots.every(Boolean)) this.begin();
     return i;
   }
@@ -103,7 +103,8 @@ export class Fight {
   snapshot(): Snapshot {
     const s = {
       tick: this.tick, phase: this.phase, t: this.t, winner: this.winner, left: this.left,
-      ids: this.slots.map(x => x?.id ?? null), ready: this.slots.map(x => !!x?.ready),
+      ids: this.slots.map(x => x?.id ?? null), names: this.slots.map(x => x?.name ?? null),
+      ready: this.slots.map(x => !!x?.ready),
       ack: this.slots.map(x => x?.ack ?? 0), players: this.slots.map(x => (x ? { ...x.p } : null)), events: this.events,
     };
     this.events = [];
