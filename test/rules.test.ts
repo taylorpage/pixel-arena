@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { loadoutOf } from '../src/shared/items.js';
 import { test } from 'node:test';
 import { Fight } from '../src/shared/fight.js';
 import { IDLE, RULES, applyHit, spawn, stepPlayer, type Face } from '../src/shared/rules.js';
@@ -24,6 +25,14 @@ test('holding block breaks your guard, and it must refill before you can block a
   assert.equal(p.blocking, false);
   for (let i = 0; i < 300; i++) stepPlayer(p, IDLE);
   stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, true);
+});
+test('gear adds to stats, and starter gear changes nothing', () => {
+  const item = (key: string, equipped = true) => ({ id: key, key, equipped });
+  const wear = (...items: ReturnType<typeof item>[]) => spawn(0, loadoutOf({ level: 1, items }));
+  const plain = spawn(0, { level: 1, shield: true });
+  assert.deepEqual(wear(item('training-sword'), item('wooden-shield')), plain);
+  const geared = wear(item('iron-sword'), item('iron-armor'), item('steel-sword', false), item('gone-from-the-game'), item('toString'));
+  assert.equal(geared.atk, plain.atk + 2); assert.equal(geared.def, plain.def + 3); assert.equal(geared.shield, false);
 });
 test('no shield means no blocking', () => {
   const p = spawn(0, { level: 1, shield: false }); stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, false);

@@ -50,15 +50,32 @@ export function room() {
   return c;
 }
 
-const ITEM = { ...PAL, g: '#9fc4bd', w: '#e7f2ee' };
-export const swordIcon = () => sprite([
+const SWORD = [
   '.........kkk', '........kwwk', '.......kwwgk', '......kwwgk.', '.....kwwgk..', '....kwwgk...',
   '.kkkwwgk....', '.kykwgk.....', '..kykk......', '.khkyk......', 'khk.kk......', 'kk..........',
-], ITEM);
-export const shieldIcon = () => sprite([
+];
+const SHIELD = [
   '.kkkkkkkkkk.', '.kwwwwwwwwk.', '.kwggggggwk.', '.kwggrrggwk.', '.kwggrrggwk.', '.kwgrrrrgwk.',
   '.kwgrrrrgwk.', '.kwggrrggwk.', '..kwgrrgwk..', '...kwggwk...', '....kwwk....', '.....kk.....',
-], ITEM);
+];
+const ARMOR = [
+  '.kkk....kkk.', 'kwwwkkkkwwwk', 'kwggwwwwggwk', 'kwggggggggwk', '.kkwggggwkk.', '..kwggggwk..',
+  '..kwggggwk..', '..krrrrrrk..', '..kwggggwk..', '..kwggggwk..', '..kwwwwwwk..', '..kkkkkkkk..',
+];
+// w: light edge, g: main color, r: trim
+const ICONS: Record<string, [string[], Record<string, string>]> = {
+  'training-sword': [SWORD, { w: '#d9a877', g: '#a8703f' }],
+  'iron-sword': [SWORD, { w: '#cfd6d8', g: '#8d9aa3' }],
+  'steel-sword': [SWORD, { w: '#ffffff', g: '#8fd0e8' }],
+  'wooden-shield': [SHIELD, { w: '#d9a877', g: '#a8703f' }],
+  'iron-shield': [SHIELD, { w: '#cfd6d8', g: '#8d9aa3' }],
+  'leather-armor': [ARMOR, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
+  'iron-armor': [ARMOR, { w: '#cfd6d8', g: '#8d9aa3' }],
+};
+export function itemIcon(key: string) {
+  const [rows, colors] = ICONS[key] ?? [SHIELD, { w: '#ff00ff', g: '#ff00ff' }]; // loud, so missing art is noticed
+  return sprite(rows, { ...PAL, ...colors });
+}
 export function portrait() { // the hero standing on the arena floor
   const { c, x } = canvas(48, 32), hero = sprite([...BODY.down, ...LEGS], PAL);
   x.drawImage(room(), 5 * T, 4 * T, 48, 32, 0, 0, 48, 32);

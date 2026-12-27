@@ -1,4 +1,5 @@
-export type Character = { id: string; name: string; level: number; shield: boolean };
+import type { Character, Item } from '../shared/items.js';
+
 type Account = { email: string; character: Character | null };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -6,13 +7,17 @@ const API = import.meta.env.VITE_API ?? `${location.protocol}//${location.hostna
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function readCharacter(value: unknown): Character | null {
+const isItem = (value: unknown): value is Item =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.key === 'string' && typeof value.equipped === 'boolean';
+
+export function readCharacter(value: unknown): Character | null {
   if (value === null) return null;
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string' ||
-      typeof value.level !== 'number' || typeof value.shield !== 'boolean') {
+      typeof value.level !== 'number' || typeof value.xp !== 'number' || typeof value.gold !== 'number' ||
+      !Array.isArray(value.items) || !value.items.every(isItem)) {
     throw new Error('The server returned an invalid character.');
   }
-  return { id: value.id, name: value.name, level: value.level, shield: value.shield };
+  return { id: value.id, name: value.name, level: value.level, xp: value.xp, gold: value.gold, items: value.items };
 }
 
 function readAccount(value: unknown): Account | null {
@@ -23,7 +28,7 @@ function readAccount(value: unknown): Account | null {
   return { email: value.account.email, character: readCharacter(value.account.character) };
 }
 
-async function request(path: string, options: RequestInit = {}) {
+export async function request(path: string, options: RequestInit = {}) {
   const response = await fetch(`${API}${path}`, {
     ...options,
     credentials: 'include',

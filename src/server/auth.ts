@@ -4,7 +4,8 @@ import express from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import type { Pool, PoolClient } from 'pg';
-import { database, type AccountSession, type Character } from './database.js';
+import { createCharacter, ItemError, loadCharacter, setEquipped } from './characters.js';
+import { database, type AccountSession } from './database.js';
 
 const COOKIE_NAME = 'pixel_arena_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
@@ -80,22 +81,12 @@ export function isAllowedClientOrigin(origin: string | null) {
 export async function accountFromCookie(cookieHeader: string | null | undefined): Promise<AccountSession | null> {
   const token = sessionTokenFromCookie(cookieHeader);
   if (!token) return null;
-  const result = await database().query<{
-    id: string; email: string; character_id: string | null;
-    character_name: string | null; level: number | null; shield: boolean | null;
-  }>(`
-    SELECT a.id, a.email, c.id AS character_id, c.name AS character_name, c.level, c.shield
-    FROM sessions s
-    JOIN accounts a ON a.id = s.account_id
-    LEFT JOIN characters c ON c.account_id = a.id
+  const result = await database().query<{ id: string; email: string }>(`
+    SELECT a.id, a.email FROM sessions s JOIN accounts a ON a.id = s.account_id
     WHERE s.token_hash = $1 AND s.expires_at > now()
   `, [hashToken(token)]);
   const row = result.rows[0];
-  if (!row) return null;
-  const character: Character | null = row.character_id
-    ? { id: row.character_id, name: row.character_name as string, level: row.level as number, shield: row.shield as boolean }
-    : null;
-  return { id: row.id, email: row.email, character };
+  return row ? { ...row, character: await loadCharacter(row.id) } : null;
 }
 
 function setSessionCookie(res: Response, token: string) {
@@ -266,19 +257,31 @@ export function configureAuthRoutes(app: Application) {
         res.status(400).json({ error: 'Enter a 3 to 16 character name and choose whether to equip a shield.' });
         return;
       }
-      const result = await database().query<Character>(
-        `INSERT INTO characters (account_id, name, shield)
-         VALUES ($1, $2, $3)
-         RETURNING id, name, level, shield`,
-        [account.id, body.name, body.shield],
-      );
-      res.status(201).json({ character: result.rows[0] });
+      res.status(201).json({ character: await createCharacter(account.id, body.name, body.shield) });
     } catch (error) {
       if (isUniqueViolation(error)) {
         res.status(409).json({ error: 'That character name is taken, or this account already has a character.' });
       } else {
         reportServerError(res, 'Could not create character.', error);
       }
+    }
+  });
+
+  app.post('/api/items/:id/:action', async (req, res, next) => {
+    const { id, action } = req.params;
+    if (action !== 'equip' && action !== 'unequip') { next(); return; }
+    if (!requireBrowserOrigin(req, res)) return;
+    try {
+      const account = await accountFromCookie(req.headers.cookie);
+      if (!account) {
+        res.status(401).json({ error: 'Your session has ended. Reload the page and sign in again.' });
+        return;
+      }
+      if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new ItemError(404, 'You do not have that item.');
+      res.json({ character: await setEquipped(account.id, id, action === 'equip') });
+    } catch (error) {
+      if (error instanceof ItemError) res.status(error.status).json({ error: error.message });
+      else reportServerError(res, 'Could not change equipment.', error);
     }
   });
 

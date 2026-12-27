@@ -5,7 +5,9 @@ import { createHash, randomUUID, scryptSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { NetGame } from '../src/client/net.js';
+import { grantItem } from '../src/server/characters.js';
 import { closeDatabase, database } from '../src/server/database.js';
+import type { Character } from '../src/shared/items.js';
 import type { FightEvent } from '../src/shared/fight.js';
 import { DIRS, type Input, type Loadout } from '../src/shared/rules.js';
 
@@ -91,7 +93,7 @@ function brain(n: NetGame): Input {
 async function fight(lag: number, jitter: number, loadouts: Loadout[]) {
   const nets = [new NetGame(), new NetGame()], seen: Record<string, number> = {};
   await Promise.all(loadouts.map((loadout, i) =>
-    database().query('UPDATE characters SET level = $1, shield = $2 WHERE id = $3', [loadout.level, loadout.shield, accounts[i].characterId])));
+    database().query('UPDATE characters SET level = $1 WHERE id = $2', [loadout.level, accounts[i].characterId])));
   nets[0].onEvent = (e: FightEvent) => { seen[e.type] = (seen[e.type] ?? 0) + 1; };
   for (const [i, n] of nets.entries()) {
     n.lag = lag; n.jitter = jitter;
@@ -204,6 +206,38 @@ test('training decides the fight', async () => {
   const r = await fight(60, 0, [{ level: 2, shield: true }, { level: 6, shield: true }]);
   assert.equal(r.winnerLevel, 6);
 });
+test('items: starter gear, swapping, and only your own', async () => {
+  const [mine, other] = accounts;
+  const change = async (id: string, action: string, cookie = mine.cookie, origin = CLIENT_ORIGIN) => {
+    const response = await fetch(`${API}/api/items/${id}/${action}`, { method: 'POST', headers: { Origin: origin, Cookie: cookie } });
+    return { status: response.status, worn: ((await response.json() as { character?: Character }).character?.items ?? []).filter(i => i.equipped).map(i => i.key).sort() };
+  };
+  const load = async () => ((await (await fetch(`${API}/api/me`, { headers: { Cookie: mine.cookie } })).json()) as { account: { character: Character } }).account.character;
+  const start = await load(), id = (key: string, c: Character) => c.items.find(i => i.key === key)!.id;
+  assert.deepEqual([start.gold, start.xp, start.items.map(i => i.key).sort()], [0, 0, ['training-sword', 'wooden-shield']]);
+
+  for (const key of ['iron-sword', 'steel-sword', 'leather-armor']) await grantItem(database(), mine.characterId, key);
+  await assert.rejects(() => grantItem(database(), mine.characterId, 'no-such-item'));
+  const full = await load();
+  assert.deepEqual((await change(id('iron-sword', full), 'equip')).worn, ['iron-sword', 'wooden-shield']);
+  assert.deepEqual((await change(id('leather-armor', full), 'equip')).worn, ['iron-sword', 'leather-armor', 'wooden-shield']);
+  assert.deepEqual((await change(id('wooden-shield', full), 'unequip')).worn, ['iron-sword', 'leather-armor']);
+  assert.equal((await change(id('iron-sword', full), 'unequip')).status, 400);
+
+  assert.equal((await change(id('steel-sword', full), 'equip', other.cookie)).status, 404);
+  assert.equal((await change('not-an-id', 'equip')).status, 404);
+  assert.equal((await change(id('steel-sword', full), 'equip', '')).status, 401);
+  assert.equal((await change(id('steel-sword', full), 'equip', mine.cookie, 'https://other.example')).status, 403);
+
+  // Racing swaps must leave exactly one weapon in hand.
+  const swords = ['training-sword', 'iron-sword', 'steel-sword'].map(key => id(key, full));
+  const race = await Promise.all([...swords, ...swords].map(s => change(s, 'equip')));
+  assert.ok(race.every(r => r.status === 200));
+  const end = await load();
+  assert.equal(end.items.filter(i => i.equipped && i.key.endsWith('sword')).length, 1);
+  assert.equal(end.items.length, 5);
+});
+
 // Last, because it uses up this address's allowance.
 test('bad JSON and too many attempts get JSON errors', async () => {
   const bad = await fetch(`${API}/api/auth/login`, {

@@ -62,7 +62,7 @@ Check these with the developer before building them.
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
 - [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit
-- [ ] **5. Progression:** levels, gold, inventory, equipment
+- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory and equipment are saved and work; gold and XP are saved but nothing earns or spends them yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
 
@@ -94,10 +94,13 @@ To test a fight, sign in with two accounts in separate browser profiles and open
 
 | File | What it does |
 | --- | --- |
-| `src/server/auth.ts` | Account signup/sign-in, cookie sessions and character creation |
-| `src/server/database.ts` | PostgreSQL connection and schema setup |
+| `src/server/auth.ts` | Account signup/sign-in, cookie sessions, and the character and item API |
+| `src/server/characters.ts` | Saved characters: creating them, giving items, equipping |
+| `src/server/database.ts` | PostgreSQL connection. Applies each file in `src/server/migrations/` once, at startup |
+| `src/server/give.ts` | `npm run give`: developer tool that hands out items, gold and XP |
+| `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
-| `src/client/home.ts` | Main page after sign-in: character, stats and items. The backpack stays empty until items are saved |
+| `src/client/home.ts` | Main page after sign-in: character, stats, gold, XP, equipment and backpack |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
 | `src/server/index.ts` | Account API and Colyseus room that runs the match |
@@ -140,6 +143,8 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 
 ## Known limits
 
+- Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged. How much XP each level needs is undecided.
+- The arena draws every sword and shield the same, whatever is equipped.
 - Every account can create one level-1 character. Levels are loaded from PostgreSQL by the server; there is not yet a way to train or level up.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
@@ -157,13 +162,12 @@ This is the proposed plan. It still needs a yes, and an answer to open question 
 - Chests and drops with gold, weapons, armor and shields
 - A boss room guarding the best chest and the exit
 - The server creates the dungeon and rolls the loot
-- Dungeon XP, gold and items are not yet implemented or saved; progression will extend the current character records.
+- Items, gold and XP are saved on the character. Give loot with `grantItem` in `characters.ts`.
 
 **What has to change in the code first**
 
 - `MAP` in `rules.ts` is one fixed room that movement reads directly. Movement needs to take the current room's map instead.
 - `Fight` holds exactly two players. A dungeon needs its own class for one player and many monsters, reusing `stepPlayer`.
-- Stats come from level alone. Gear needs to feed into `stats`.
 
 **The horned beetle** exists only in the solo prototype, so it must be ported. Its code is in that page's `sim.js`, and its sprite is in the page itself. How it behaves:
 

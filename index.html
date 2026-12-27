@@ -45,16 +45,17 @@
       <section class="panel">
         <div id="home-portrait" class="portrait" aria-hidden="true"></div>
         <h2 id="home-name"></h2>
-        <p id="home-level" class="note"></p>
+        <p class="facts"><span id="home-level"></span><span id="home-xp"></span><span id="home-gold" class="gold"></span></p>
         <dl id="home-stats" class="stats"></dl>
         <button id="enter-arena" type="button">Enter the arena</button>
       </section>
       <section class="panel">
         <h2>Equipped</h2>
         <ul id="home-gear" class="gear-list"></ul>
-        <h2>Backpack</h2>
-        <div id="home-backpack" class="backpack" aria-hidden="true"></div>
-        <p class="note">Your backpack is empty. Dungeons, where you will find loot, are not open yet.</p>
+        <div class="heading"><h2>Backpack</h2><span id="home-count" class="note"></span></div>
+        <div id="home-backpack" class="backpack"></div>
+        <div id="home-detail" class="detail"></div>
+        <p id="home-message" class="note" role="status" aria-live="polite"></p>
       </section>
     </div>
   </section>

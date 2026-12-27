@@ -1,8 +1,9 @@
 import 'dotenv/config';
 import { defineRoom, defineServer, ErrorCode, Room, ServerError, type Client } from 'colyseus';
 import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from './auth.js';
-import { closeDatabase, initializeDatabase, type Character } from './database.js';
+import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
+import { loadoutOf, type Character } from '../shared/items.js';
 import { TPS } from '../shared/rules.js';
 
 // Which connection each character is playing on, so nobody can fight themselves.
@@ -39,7 +40,7 @@ class ArenaRoom extends Room {
     // Checked again here, because two windows can pass onAuth at the same moment.
     if (playing.has(character.id)) throw alreadyPlaying();
     playing.set(character.id, client.sessionId);
-    this.fight.join(client.sessionId, character, character.name);
+    this.fight.join(client.sessionId, loadoutOf(character), character.name);
   }
   onLeave(client: Client) {
     // Also runs when onJoin refuses someone, so only release a character this connection holds.
