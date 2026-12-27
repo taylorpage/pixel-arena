@@ -1,11 +1,12 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
-import { makeDungeon, type Dungeon } from '../shared/dungeon.js';
-import { gearOf, loadoutOf, type Gear } from '../shared/items.js';
-import { DIRS, H, RULES, T, TPS, W, spawn, stepPlayer, type Input, type Player } from '../shared/rules.js';
+import type { Beetle } from '../shared/beetle.js';
+import type { Dungeon } from '../shared/dungeon.js';
+import type { Gear } from '../shared/items.js';
+import { DIRS, H, RULES, T, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { heroFrames, itemColors, room, stairs } from './art.js';
-import { currentCharacter, refreshHome, renderHome } from './home.js';
+import { beetleFrames, heroFrames, itemColors, room, stairs } from './art.js';
+import { refreshHome, renderHome } from './home.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -17,8 +18,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let net: NetGame | null = null;
 let joining: NetGame | null = null; // still connecting; cleared by signing out
 let characterName = '';
-// A walk through a random dungeon. Only this browser runs it, because nothing is won or saved there yet.
-let walk: { dungeon: Dungeon; p: Player; gear: Gear; time: number; done: boolean } | null = null;
+let inDungeon = false; // what the game page shows: a dungeon, or the arena
 
 /* ---- keyboard and mouse ---- */
 const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', ShiftLeft: 'b', ShiftRight: 'b', Mouse0: 'a', Mouse2: 'b' };
@@ -61,9 +61,10 @@ function beep(from: number, time: number, to = from, type: OscillatorType = 'squ
   o.connect(v).connect(audio.destination); o.start(t); o.stop(t + time);
 }
 
-/* ---- the arena ---- */
+/* ---- the arena and dungeons ---- */
 class Arena extends Phaser.Scene {
-  heroes: Phaser.GameObjects.Image[] = [];
+  heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = [];
+  shown: Dungeon | null = null;
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
   banner!: Phaser.GameObjects.Text;
   backdrop!: Phaser.GameObjects.Image; exit!: Phaser.GameObjects.Image;
@@ -72,6 +73,7 @@ class Arena extends Phaser.Scene {
   create() {
     this.textures.addCanvas('room', room());
     this.textures.addCanvas('stairs', stairs());
+    for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
     this.backdrop = this.add.image(0, 0, 'room').setOrigin(0);
     this.exit = this.add.image(0, 0, 'stairs').setVisible(false);
     this.under = this.add.graphics().setDepth(5);
@@ -91,6 +93,7 @@ class Arena extends Phaser.Scene {
 
   // Shows a dungeon, or the arena when there is none.
   place(d: Dungeon | null) {
+    this.shown = d;
     this.backdrop.setTexture('room');
     if (this.textures.exists('dungeon')) this.textures.remove('dungeon');
     if (d) { this.textures.addCanvas('dungeon', room(d.map)); this.backdrop.setTexture('dungeon'); }
@@ -100,34 +103,48 @@ class Arena extends Phaser.Scene {
 
   update(time: number, delta: number) {
     this.under.clear(); this.over.clear();
-    this.heroes.forEach(h => h.setVisible(false));
-    if (walk) { this.stroll(walk, time, delta); return; }
+    for (const h of [...this.heroes, ...this.beetles]) h.setVisible(false);
     net?.update(read);
-    const s = net?.snap;
+    const s = net?.snap, d = net?.dungeon ?? null;
+    if (d !== this.shown) this.place(d);
     if (net && s) for (let i = 0; i < 2; i++) {
       const p = i === net.slot ? net.mine : net.foe;
-      if (p) this.fighter(i, p, s.gear[i] ?? {}, time, s.phase === 'over' && s.winner === 1 - i && p.hp <= 0);
+      if (p) this.fighter(i, p, s.gear[i] ?? {}, time, s.phase === 'over' && s.winner === (d ? -1 : 1 - i) && p.hp <= 0);
     }
+    net?.monsters.forEach((b, i) => this.beetle(i, b, time));
+    if (d && net?.mine) this.follow(net.mine, d.map);
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
     hud();
   }
 
-  stroll(w: NonNullable<typeof walk>, time: number, delta: number) {
-    const { p, dungeon: { map, exit } } = w;
-    w.time = Math.min(w.time + (delta * TPS) / 1000, 10);
-    for (; w.time >= 1; w.time--) {
-      if (w.done) continue;
-      if (stepPlayer(p, read(), true, map)) beep(420, 0.08, 180, 'triangle');
-      if (Math.hypot(p.x - exit.x, p.y - exit.y) < 10) {
-        w.done = true;
-        beep(300, 0.5, 900);
-        show('You found the way out', 'The next dungeon will be different.', 'New dungeon');
-        $('go').focus();
-      }
+  follow(p: Player, map: string[]) {
+    const at = (p: number, view: number, size: number) => Math.round(Math.max(0, Math.min(size - view, p - view / 2)));
+    this.cameras.main.setScroll(at(p.x, W, map[0].length * T), at(p.y, H, map.length * T));
+  }
+
+  beetle(i: number, b: Beetle, time: number) {
+    const im = this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setOrigin(0.5, 6 / 11);
+    if (b.hp <= 0) return;
+    const ready = b.mode === 'ready', shake = ready && !calm.matches ? (Math.floor(time / 33) % 2 ? 1 : -1) : 0;
+    const x = Math.round(b.x) + shake, y = Math.round(b.y), [dx, dy] = DIRS[b.face];
+    im.setTexture(`beetle-${b.flash > 3 ? 'white' : b.face === 'up' ? 'back' : 'front'}`).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
+    const px = (g: Phaser.GameObjects.Graphics, c: number, a: number, b: number, w: number, h: number) => g.fillStyle(c).fillRect(Math.round(a), Math.round(b), w, h);
+    this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 7, y + 3, 14, 5);
+    const back = b.face === 'up' ? this.under : this.over;
+    for (const edge of [1, 0]) for (let k = 0; k < 7; k++) { // the horn: its outline, then its color
+      const w = k < 3 ? 4 : k < 5 ? 3 : 2;
+      px(back, edge ? 0x1d1024 : ready ? 0xff8d7d : 0xf3e3c3, x + dx * (6 + k) - w / 2 - edge, y + dy * (4 + k) - w / 2 - edge, w + 2 * edge, w + 2 * edge);
     }
-    this.fighter(0, p, w.gear, time, false);
-    const follow = (at: number, view: number, size: number) => Math.round(Math.max(0, Math.min(size - view, at - view / 2)));
-    this.cameras.main.setScroll(follow(p.x, W, map[0].length * T), follow(p.y, H, map.length * T));
+    if (ready) { px(this.over, 0x1d1024, x - 2, y - 22, 4, 10); px(this.over, 0xe2503f, x - 1, y - 21, 2, 5); px(this.over, 0xe2503f, x - 1, y - 15, 2, 2); }
+    if (b.mode === 'stun') this.dizzy(x, y - 10, time);
+    if (b.hp < b.max) { px(this.over, 0x1d1024, x - 9, y - 11, 18, 4); px(this.over, 0xa57ae0, x - 8, y - 10, Math.ceil((16 * b.hp) / b.max), 2); }
+  }
+
+  dizzy(x: number, y: number, time: number) {
+    for (let k = 0; k < 3; k++) {
+      const a = time / 160 + k * 2.1;
+      this.over.fillStyle(0xf8e26a).fillRect(Math.round(x + Math.cos(a) * 8), Math.round(y + Math.sin(a) * 3), 2, 2);
+    }
   }
 
   fighter(i: number, p: Player, gear: Gear, time: number, dead: boolean) {
@@ -157,13 +174,10 @@ class Arena extends Phaser.Scene {
       for (let r = 6; r < 20; r++) px(back, r < 9 ? 0x7a3f2c : 0x1d1024, x + Math.cos(a) * r - 1, y + Math.sin(a) * r - 1, 3, 3);
       for (let r = 9; r < 20; r++) px(back, paint(gear.weapon, 'w', '#ffffff'), x + Math.cos(a) * r, y + Math.sin(a) * r, 1, 1);
     }
-    if (p.stagger) for (let k = 0; k < 3; k++) {
-      const a = time / 160 + k * 2.1;
-      px(this.over, 0xf8e26a, x + Math.cos(a) * 8, y - 12 + Math.sin(a) * 3, 2, 2);
-    }
+    if (p.stagger) this.dizzy(x, y - 12, time);
   }
 
-  burst(p: Player, color: number, text: string, shake: number) {
+  burst(p: { x: number; y: number }, color: number, text: string, shake: number) {
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * 6.28, d = 12 + (k % 3) * 6;
       const dot = this.add.rectangle(p.x, p.y, 2, 2, color).setDepth(600);
@@ -175,6 +189,7 @@ class Arena extends Phaser.Scene {
   }
 
   event(e: FightEvent) {
+    if (e.x !== undefined && e.y !== undefined) { this.monsterEvent(e, { x: e.x, y: e.y }); return; }
     const p = net && (e.who === net.slot ? net.mine : net.foe);
     if (e.type === 'swing') beep(420, 0.08, 180, 'triangle');
     else if (e.type === 'start') beep(500, 0.2, 900);
@@ -182,6 +197,15 @@ class Arena extends Phaser.Scene {
     else if (p && e.type === 'hurt') { this.burst(p, 0xff9a8a, `-${e.n}`, 0.008); beep(180, 0.18, 60, 'sawtooth'); }
     else if (p && e.type === 'block') { this.burst(p, 0xf8e26a, 'BLOCK', 0.004); beep(900, 0.12, 500); }
     else if (p && e.type === 'break') { this.burst(p, 0xffffff, 'GUARD BREAK', 0.01); beep(700, 0.35, 80); }
+  }
+
+  monsterEvent({ type, n }: FightEvent, at: { x: number; y: number }) {
+    if (type === 'hit') { this.burst(at, 0xffffff, `${n}`, 0); beep(200, 0.12, 90); }
+    else if (type === 'crack') { this.burst(at, 0xf8e26a, `${n}`, 0.004); beep(260, 0.16, 90); }
+    else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
+    else if (type === 'wall') { this.burst(at, 0xb07a90, '', 0.004); beep(80, 0.15, 50); }
+    else if (type === 'ready') beep(110, 0.2, 160);
+    else if (type === 'charge') beep(160, 0.3, 70, 'sawtooth');
   }
 }
 
@@ -203,6 +227,14 @@ function hud() {
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
   if (!net || !s) return;
+  if (s.dungeon) {
+    const { seed, monsters, xp, level } = s.dungeon, left = monsters.filter(b => b.hp > 0).length;
+    $('dungeon-seed').textContent = `Dungeon number ${seed}. ${left === 1 ? '1 beetle' : `${left || 'No'} beetles`} left. Find the stairs.`;
+    if (s.phase !== 'over') { show('', '', ''); return; }
+    const gained = level > s.players[0]!.level ? ` You reached level ${level}. Your new strength counts from the next dungeon.` : '';
+    show(s.winner === 0 ? 'You found the way out' : 'You fell', `You earned ${xp} XP.${gained}`, 'New dungeon');
+    return;
+  }
   const me = net.slot, result = s.winner < 0 ? 'Draw' : s.winner === me ? 'You win' : 'You lost';
   const [title, text, button] =
     s.phase === 'wait' ? ['Waiting for an opponent', 'The fight starts when another player joins.', '']
@@ -211,26 +243,29 @@ function hud() {
     : [result, s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
   show(title, text, button);
 }
+let shownAt = 0;
 function show(title: string, text: string, button: string) {
   const o = $('over');
-  if (o.hidden !== !title) { o.hidden = !title; held.clear(); }
+  if (o.hidden !== !title) { o.hidden = !title; held.clear(); shownAt = performance.now(); }
   $('title').textContent = title; $('text').textContent = text;
   const b = $('go'); if (b.textContent !== button && button) b.textContent = button; b.hidden = !button;
 }
 
-$('go').onclick = async () => {
+$('go').onclick = play;
+async function play() {
+  if (net && !$('over').hidden && performance.now() - shownAt < 500) return; // still clicking to attack as the fight ended
   audio ??= new AudioContext(); void audio.resume();
   $('go').blur();
-  if (walk) { startWalk(); return; }
   if (net) { net.rematch(); return; }
-  const n = new NetGame();
+  if (joining) return;
+  const n = new NetGame(), again = inDungeon ? 'Try again' : 'Find a fight';
   n.lag = +field('lag').value; n.jitter = +field('jitter').value;
   n.onEvent = e => arena.event(e);
-  n.onClose = () => { if (net !== n) return; net = null; show('Connection lost', 'Check that the server is still running.', 'Find a fight'); };
+  n.onClose = () => { if (net !== n) return; net = null; show('Connection lost', 'Check that the server is still running.', again); };
   joining = n;
   show('Connecting', '', '');
   try {
-    await n.connect(SERVER);
+    await n.connect(SERVER, undefined, inDungeon ? 'dungeon' : 'arena');
     if (joining !== n) { void n.leave(); return; }
     joining = null; net = n;
   } catch (e) {
@@ -238,11 +273,11 @@ $('go').onclick = async () => {
     if (joining !== n) return;
     joining = null;
     const code = (e as { code?: number }).code;
-    if (code === ALREADY_PLAYING) show('Already playing', 'This character is in an arena in another window. Leave that one first.', 'Find a fight');
+    if (code === ALREADY_PLAYING) show('Already playing', 'This character is playing in another window. Leave that one first.', again);
     else if (code === AUTH_FAILED) show('Signed out', 'Your session has ended. Reload the page and sign in again.', '');
-    else show('No server found', 'Start it with "npm run dev", then try again.', 'Find a fight');
+    else show('No server found', 'Start it with "npm run dev", then try again.', again);
   }
-};
+}
 for (const id of ['lag', 'jitter']) field(id).oninput = () => {
   $(id + '-o').textContent = field(id).value + ' ms';
   if (net) net[id as 'lag' | 'jitter'] = +field(id).value;
@@ -252,37 +287,31 @@ setInterval(() => { $('net').textContent = net ? `Measured round trip: ${Math.ro
 function leaveArena() {
   const active = net;
   net = joining = null;
-  if (walk) { walk = null; arena.place(null); }
   held.clear();
   show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
-  return active?.leave().catch(error => console.error('Could not leave the arena.', error));
+  return active?.leave().catch(error => console.error('Could not leave the game.', error));
 }
 
 function openGame(dungeon: boolean) {
   setStage('game');
-  for (const id of ['hud', 'connection', 'block-help']) $(id).hidden = dungeon;
-  $('dungeon-bar').hidden = !dungeon;
+  inDungeon = dungeon;
+  $('p1').hidden = $('arena-help').hidden = dungeon;
+  $('dungeon-bar').hidden = $('dungeon-help').hidden = !dungeon;
+  $('dungeon-seed').textContent = '';
   // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
   game.scale.getParentBounds();
   game.scale.refresh();
-}
-function startWalk() {
-  const c = currentCharacter(), dungeon = makeDungeon(1 + Math.floor(Math.random() * 999_999));
-  walk = { dungeon, p: { ...spawn(0, loadoutOf(c)), ...dungeon.start, face: 'down' }, gear: gearOf(c.items), time: 0, done: false };
-  arena.place(dungeon);
-  $('dungeon-seed').textContent = `Dungeon number ${dungeon.seed}. Find the stairs.`;
-  show('', '', '');
 }
 $('enter-arena').onclick = () => { openGame(false); $('go').focus(); };
 $('enter-dungeon').onclick = () => {
   audio ??= new AudioContext(); void audio.resume();
   openGame(true);
-  startWalk();
+  void play();
 };
-$('new-dungeon').onclick = () => { $('new-dungeon').blur(); startWalk(); };
+$('new-dungeon').onclick = () => { $('new-dungeon').blur(); void play(); };
 $('leave-arena').onclick = () => {
   const phase = net?.snap?.phase;
-  if ((phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
+  if (!inDungeon && (phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
   const left = leaveArena();
   setStage('home');
   void Promise.resolve(left).then(refreshHome); // the server saves the result before it lets go

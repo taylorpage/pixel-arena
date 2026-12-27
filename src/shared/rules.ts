@@ -50,7 +50,7 @@ export type Player = {
 
 export const IDLE: Input = { x: 0, y: 0, attack: false, block: false };
 export const DIRS: Record<Face, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-const HW = 5, HH = 5;
+export const HW = 5, HH = 5; // half the size of a player
 
 // Level follows from total XP, so only XP is saved. Each level needs 100 more XP than the one before.
 export const MAX_LEVEL = 10;
@@ -77,13 +77,22 @@ export function spawn(slot: number, { level, shield, ...gear }: Loadout): Player
 }
 
 const solid = (map: readonly string[], x: number, y: number) => map[Math.floor(y / T)]?.[Math.floor(x / T)] !== '.';
-const stuck = (map: readonly string[], x: number, y: number) =>
-  solid(map, x - HW, y - HH) || solid(map, x + HW, y - HH) || solid(map, x - HW, y + HH) || solid(map, x + HW, y + HH);
-function move(p: Player, dx: number, dy: number, map: readonly string[]) {
-  if (dx && !stuck(map, p.x + dx, p.y)) p.x += dx;
-  if (dy && !stuck(map, p.x, p.y + dy)) p.y += dy;
+const stuck = (map: readonly string[], x: number, y: number, hw: number, hh: number) =>
+  solid(map, x - hw, y - hh) || solid(map, x + hw, y - hh) || solid(map, x - hw, y + hh) || solid(map, x + hw, y + hh);
+// hw and hh are half the width and height. Returns true if a wall was in the way.
+export function move(p: { x: number; y: number }, dx: number, dy: number, map: readonly string[], hw = HW, hh = HH) {
+  let bump = false;
+  if (dx) { if (stuck(map, p.x + dx, p.y, hw, hh)) bump = true; else p.x += dx; }
+  if (dy) { if (stuck(map, p.x, p.y + dy, hw, hh)) bump = true; else p.y += dy; }
+  return bump;
 }
-const faceOf = (x: number, y: number): Face =>
+// Is there only floor on the straight line between two points?
+export function sees(map: readonly string[], a: { x: number; y: number }, b: { x: number; y: number }) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4) || 1;
+  for (let i = 0; i <= n; i++) if (solid(map, a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false;
+  return true;
+}
+export const faceOf = (x: number, y: number): Face =>
   Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
 
 export const swinging = (p: Player) => p.swing > RULES.windup && p.swing <= RULES.windup + RULES.active;
@@ -136,16 +145,16 @@ export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boo
   return started;
 }
 
-function breakGuard(p: Player) {
+export function breakGuard(p: Player) {
   p.guard = 0; p.broken = true; p.blocking = false; p.stagger = RULES.breakStagger;
 }
 
-// Does a's sword reach a target standing at (x, y)?
-export function reaches(a: Player, x: number, y: number) {
+// Does a's sword reach a target standing at (x, y)? wide: half the target's width.
+export function reaches(a: Player, x: number, y: number, wide = HW) {
   const [dx, dy] = DIRS[a.face];
   const ahead = (x - a.x) * dx + (y - a.y) * dy;
   const aside = Math.abs((x - a.x) * dy) + Math.abs((y - a.y) * dx);
-  return ahead > -4 && ahead < RULES.reach + HW && aside < RULES.sweep;
+  return ahead > -4 && ahead < RULES.reach + wide && aside < RULES.sweep;
 }
 
 export type Hit = { type: 'block' | 'break' | 'hurt'; n: number };

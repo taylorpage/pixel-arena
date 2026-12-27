@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have only random rooms and hallways to walk through so far.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. There is no loot yet.
 
-**Current focus:** dungeon generation, in small steps. Rooms joined by hallways are built. See [Next session](#next-session).
+**Current focus:** dungeon generation, in small steps. Rooms, hallways and the horned beetle are built, and dungeons run on the server. See [Next session](#next-session).
 
 ## The game
 
@@ -69,8 +69,8 @@ Check these with the developer before building them.
 - [x] **1. Combat room:** one hero, one sword and shield, one monster
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
-- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: random rooms and hallways to walk through
-- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; gold and XP are saved but nothing in the game earns or spends them yet
+- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: rooms, hallways, the horned beetle and XP
+- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; beetles give XP; gold is saved but nothing in the game earns or spends it yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
 
@@ -83,9 +83,9 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Random dungeon:** a first test of dungeon generation, opened from the main page. Three or four rooms of random sizes joined by hallways, different every time, with stairs to find. There are no monsters or loot. It runs only in the browser, because nothing is won there yet.
+- **Dungeons:** opened from the main page and run by the server. Three or four random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 10 XP times that level, saved as each one dies. Health refills and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
-- **Not possible yet:** earning items, gold or XP by playing. Use `npm run give`.
+- **Not possible yet:** earning items or gold by playing. Use `npm run give`.
 
 ## Tech
 
@@ -139,12 +139,15 @@ If something does not start:
 | `src/client/home.ts` | Main page after sign-in: character, stats, gold, XP, equipment and backpack |
 | `src/shared/dungeon.ts` | Random rooms and hallways from a seed. The same seed always gives the same map |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
-| `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
-| `src/server/index.ts` | Account API and Colyseus room that runs the match |
+| `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
+| `src/shared/run.ts` | One player's trip through a dungeon as the server sees it: monsters, hits, XP |
+| `src/shared/beetle.ts` | The horned beetle: how it behaves, its stats and tuning numbers (`BEETLE`) |
+| `src/shared/controls.ts` | Checks and queues a player's inputs, and stops speed hacks. Used by fights and dungeons |
+| `src/server/index.ts` | Account API and Colyseus rooms that run matches and dungeons |
 | `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
 | `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the page around the game |
 | `src/client/art.ts` | Placeholder sprites, written as text |
-| `test/` | `rules.test.ts`, `dungeon.test.ts` and `online.test.ts` |
+| `test/` | `rules.test.ts`, `dungeon.test.ts`, `run.test.ts` and `online.test.ts`. `trainer.ts` is a bot that plays dungeons |
 
 ### Rules for the code
 
@@ -182,7 +185,7 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 
 - Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged.
 - Accessories are not drawn on fighters, and a weapon shows in the arena only while it swings.
-- Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; nothing in the game gives XP yet.
+- Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; only beetles give XP.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
 - A character can be in only one arena at a time. The server tracks this in memory, so running several server processes would need shared tracking.
@@ -208,22 +211,23 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The stairs are in the room the most hallways from the start, always at least two.
 - Hallways are 3 tiles wide, because the developer found 2 too narrow. They turn only in the gaps between places, so they never touch each other or another room.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
-- `walk` in `main.ts` runs it in the browser, in the same Phaser scene as the arena, with a camera that follows the player.
+- The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
-**What has to change in the code**
+**How dungeons run**
 
-- Done: `stepPlayer` takes the map to walk on, and `seeded` in `dungeon.ts` is the generator for random rolls.
-- Dungeons must move to the server before they give any XP, gold or loot.
-- `Fight` holds exactly two players. A dungeon needs its own class for one player and many monsters, reusing `stepPlayer`.
+- Each player gets a private `dungeon` room, which steps a `Run`. It sends the same snapshots as a fight plus a `dungeon` part, so `NetGame` handles both.
+- Asking for a new dungeon reuses the `rematch` message and works at any time, but at most once a second.
+- One swing can hit several monsters, each once. Hits are checked against where the player saw the monster, as in the arena.
 
-**The horned beetle** exists only in the solo prototype, so it must be ported. Its code is in that page's `sim.js`, and its sprite is in the page itself. How it behaves:
+**The horned beetle** is ported from the solo prototype with its numbers. What is different or new here:
 
-- Walks toward you at 0.55 pixels per tick. Within 110 pixels it stops and shakes for 38 ticks, and its aim locks for the last 10.
-- Charges at 3.1 pixels per tick for up to 40 ticks.
-- Blocked from the front, it is stunned for 70 ticks. Hitting a wall stuns it for 45. Otherwise it rests for 32.
-- Its shell lets only 40% of damage through unless it is stunned. Without this, swinging wildly won in under 3 seconds and the shield was pointless.
-- Level L: health 40 + 12(L-1), attack 7 + 3(L-1), defense 2(L-1).
+- It ignores players more than 120 pixels away or behind a wall, so beetles in other rooms stay put.
+- A blocked charge costs 18 guard, like a blocked sword hit, and can break your guard. The prototype had no guard.
+- After a hit you are safe for 30 ticks, as in the arena, not the prototype's 45.
+- Player health is the approved arena value, twice the prototype's.
+- 10 XP times its level is a first guess, not approved. It makes every level take 10 beetles of your own level, or about 4 dungeons.
+- In simulation, a bot that blocks wins 99% of dungeons, usually unhurt, and one that only swings wins about 15%, at levels 1, 5 and 10.
 
 ## Links
 
@@ -236,8 +240,8 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with dungeon generation, in small steps.
 
-1. The developer is happy with the rooms and hallways for now, and wants dungeons to be much larger later.
-2. Suggested next step, not confirmed: one monster (the horned beetle), run by the server.
+1. Ask how the beetles felt: difficulty, one to a room, and 10 XP times their level. The developer had not given feedback on them yet.
+2. The developer is happy with the rooms for now, and wants dungeons to be much larger later. Suggested next, not confirmed: larger dungeons, or a second monster.
 3. Settle open question 1 before building loot or exits.
 
 Every main page piece suggested so far is built.

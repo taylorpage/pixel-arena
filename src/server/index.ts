@@ -1,23 +1,49 @@
 import 'dotenv/config';
 import { defineRoom, defineServer, ErrorCode, Room, ServerError, type Client } from 'colyseus';
 import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from './auth.js';
-import { saveFight } from './characters.js';
+import { addXp, saveFight } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
 import { gearOf, loadoutOf, type Character } from '../shared/items.js';
 import { TPS } from '../shared/rules.js';
+import { Run } from '../shared/run.js';
 
-// Which connection each character is playing on, so nobody can fight themselves.
+// Which connection each character is playing on, so nobody can fight themselves
+// or train in a dungeon while they fight.
 // Held in memory: running several server processes would need this in the database or Redis.
 const playing = new Map<string, string>(); // character id -> session id
-const alreadyPlaying = () => new ServerError(409, 'This character is already in an arena.');
+const alreadyPlaying = () => new ServerError(409, 'This character is already in an arena or a dungeon.');
 
-class ArenaRoom extends Room {
-  maxClients = 2;
+// Lets in signed-in players with a character, each in one room at a time.
+abstract class PlayRoom extends Room {
   maxMessagesPerSecond = 300;
+  saving: Promise<void> = Promise.resolve();
+
+  // Static, so it runs before a seat is reserved. Otherwise signed-out visitors could fill up rooms.
+  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) {
+    const account = isAllowedClientOrigin(context.headers.get('origin'))
+      ? await accountFromCookie(context.headers.get('cookie')) : null;
+    if (!account?.character) throw new ServerError(ErrorCode.AUTH_FAILED, 'Sign in and create a character to play.');
+    if (playing.has(account.character.id)) throw alreadyPlaying();
+    return account.character;
+  }
+  claim(client: Client, character: Character) {
+    // Checked again here, because two windows can pass onAuth at the same moment.
+    if (playing.has(character.id)) throw alreadyPlaying();
+    playing.set(character.id, client.sessionId);
+  }
+  release(client: Client) {
+    // Leaving also runs when joining was refused, so only release a character this connection holds.
+    const id = (client.auth as Character).id;
+    if (playing.get(id) === client.sessionId) playing.delete(id);
+  }
+  onDispose() { return this.saving; }
+}
+
+class ArenaRoom extends PlayRoom {
+  maxClients = 2;
   fight = new Fight();
   characters = new Map<string, string>(); // session id -> character id
-  saving: Promise<void> = Promise.resolve();
   closing = false;
 
   messages = {
@@ -37,39 +63,59 @@ class ArenaRoom extends Room {
       if (this.fight.tick % 2 === 0) this.broadcast('snap', this.fight.snapshot()); // 30 a second
     }, TPS);
   }
-  // Static, so it runs before a seat is reserved. Otherwise signed-out visitors could fill up rooms.
-  static async onAuth(_token: string, _options: unknown, context: { headers: Headers }) {
-    const account = isAllowedClientOrigin(context.headers.get('origin'))
-      ? await accountFromCookie(context.headers.get('cookie')) : null;
-    if (!account?.character) throw new ServerError(ErrorCode.AUTH_FAILED, 'Sign in and create a character to play.');
-    if (playing.has(account.character.id)) throw alreadyPlaying();
-    return account.character;
-  }
   onJoin(client: Client, _options: unknown, character: Character) {
-    // Checked again here, because two windows can pass onAuth at the same moment.
-    if (playing.has(character.id)) throw alreadyPlaying();
-    playing.set(character.id, client.sessionId);
+    this.claim(client, character);
     this.characters.set(client.sessionId, character.id);
     this.fight.join(client.sessionId, loadoutOf(character), character.name, gearOf(character.items));
   }
   async onLeave(client: Client) {
-    // Also runs when onJoin refuses someone, so only release a character this connection holds.
-    const id = (client.auth as Character).id;
-    if (playing.get(id) === client.sessionId) playing.delete(id);
+    this.release(client);
     this.fight.leave(client.sessionId);
     this.characters.delete(client.sessionId);
     await this.saving; // the connection closes after this, so the main page then loads a record that includes this fight
   }
-  onDispose() { return this.saving; }
   onBeforeShutdown() {
     this.closing = true;
     super.onBeforeShutdown();
   }
 }
 
+// One player training alone. XP is saved as each monster dies, so nothing is lost by dying, leaving or a crash.
+class DungeonRoom extends PlayRoom {
+  maxClients = 1;
+  run?: Run;
+
+  messages = {
+    input: (_client: Client, m: unknown) => this.run?.input(m),
+    rematch: () => this.run?.again(),
+    ping: (client: Client, m: unknown) => client.send('pong', m),
+  };
+
+  onCreate() {
+    this.setFixedTimestep(() => {
+      if (!this.run) return;
+      this.run.step();
+      if (this.run.tick % 2 === 0) this.broadcast('snap', this.run.snapshot());
+    }, TPS);
+  }
+  onJoin(client: Client, _options: unknown, character: Character) {
+    this.claim(client, character);
+    this.run = new Run(client.sessionId, character.name, loadoutOf(character), gearOf(character.items), character.xp,
+      () => 1 + Math.floor(Math.random() * 999_999));
+    this.run.onXp = amount => {
+      this.saving = this.saving.then(() => addXp(character.id, amount)).catch(error => console.error('Could not save XP.', error));
+    };
+  }
+  async onLeave(client: Client) {
+    this.release(client);
+    this.run = undefined;
+    await this.saving; // so the main page then loads XP that includes this dungeon
+  }
+}
+
 const port = Number(process.env.PORT) || 2567;
 const server = defineServer({
-  rooms: { arena: defineRoom(ArenaRoom) },
+  rooms: { arena: defineRoom(ArenaRoom), dungeon: defineRoom(DungeonRoom) },
   beforeListen: initializeDatabase,
   express: configureAuthRoutes,
 });

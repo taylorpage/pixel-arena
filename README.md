@@ -23,15 +23,19 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | --- | --- |
 | `src/shared/rules.ts` | Combat rules, stats and every tuning number (`RULES`) |
 | `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
-| `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
-| `src/server/index.ts` | Colyseus room and account API |
+| `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
+| `src/shared/run.ts` | A trip through a dungeon as the server sees it: monsters, hits, XP |
+| `src/shared/beetle.ts` | The horned beetle: behaviour, stats and tuning numbers |
+| `src/shared/dungeon.ts` | Random rooms and hallways from a seed |
+| `src/shared/controls.ts` | Checks and queues a player's inputs, and stops speed hacks |
+| `src/server/index.ts` | Colyseus rooms (arena and dungeon) and account API |
 | `src/server/auth.ts` | Email/password accounts, sessions and character creation |
 | `src/server/characters.ts` | Saved characters: creating them, giving items, equipping |
 | `src/server/database.ts` | PostgreSQL connection; applies `src/server/migrations/` at startup |
 | `src/client/net.ts` | Prediction, correction and smoothing |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page: character, stats and items |
-| `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the arena page |
+| `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the game page |
 | `src/client/art.ts` | Placeholder sprites, written as text |
 
 ## How lag is hidden

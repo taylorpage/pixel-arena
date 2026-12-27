@@ -1,0 +1,38 @@
+// A bot that hunts beetles: it blocks their charges, strikes while they are stunned, then takes the stairs.
+import type { Beetle } from '../src/shared/beetle.js';
+import type { Dungeon } from '../src/shared/dungeon.js';
+import { DIRS, IDLE, T, faceOf, sees, type Input, type Player } from '../src/shared/rules.js';
+
+export function trainer(blocks = true) {
+  let tick = 0, map: string[] | null = null, route: Map<string, string> | null = null, goal = '';
+  const tile = (p: { x: number; y: number }) => `${Math.floor(p.x / T)},${Math.floor(p.y / T)}`;
+
+  // The next step on the shortest way to a place, keeping clear of the walls.
+  function toward(d: Dungeon, me: Player, to: { x: number; y: number }): Input {
+    if (map !== d.map || goal !== tile(to)) {
+      map = d.map; goal = tile(to); route = new Map([[goal, goal]]);
+      for (const key of route.keys()) {
+        const [x, y] = key.split(',').map(Number);
+        for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+          if (d.map[b]?.[a] === '.' && !route.has(`${a},${b}`)) route.set(`${a},${b}`, key);
+        }
+      }
+    }
+    const next = route!.get(tile(me)) ?? goal;
+    const at = next === goal ? to : { x: (+next.split(',')[0] + 0.5) * T, y: (+next.split(',')[1] + 0.5) * T };
+    return { ...IDLE, x: Math.max(-1, Math.min(1, (at.x - me.x) / 2)), y: Math.max(-1, Math.min(1, (at.y - me.y) / 2)) };
+  }
+
+  return (d: Dungeon, me: Player, monsters: Beetle[]): Input => {
+    tick++;
+    const near = monsters.filter(b => b.hp > 0).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+    if (!near) return toward(d, me, d.exit);
+    const x = near.x - me.x, y = near.y - me.y, far = Math.hypot(x, y), face = faceOf(x, y), [dx, dy] = DIRS[face];
+    if (far > 100 || !sees(d.map, me, near)) return toward(d, me, near);
+    if (blocks && (near.mode === 'ready' || near.mode === 'charge')) {
+      return me.face === face ? { ...IDLE, block: near.mode === 'charge' || near.t < 12 } : { ...IDLE, x: dx, y: dy };
+    }
+    if (far > 20 || me.face !== face) return { ...IDLE, x: x / far, y: y / far, ...(far <= 20 && { x: dx, y: dy }) };
+    return { ...IDLE, attack: tick % 6 < 3 };
+  };
+}

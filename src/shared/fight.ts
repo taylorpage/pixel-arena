@@ -1,22 +1,27 @@
 // A whole online fight, as the server sees it. No network code, so tests can run it directly.
+import type { Beetle } from './beetle.js';
+import { Controls } from './controls.js';
 import type { Gear } from './items.js';
-import { IDLE, MAX_LEVEL, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type Input, type Loadout, type Player } from './rules.js';
+import { MAX_LEVEL, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
 
-export type Cmd = Input & { seq: number; view: number }; // view: the tick at which this player saw the other one
 export type Phase = 'wait' | 'count' | 'fight' | 'over';
-export type FightEvent = { type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'; who: number; tick: number; n?: number };
+// The second row happens to monsters only. Those have a place instead of a player, so who is -1.
+export type FightEvent = {
+  type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
+    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead';
+  who: number; tick: number; n?: number; x?: number; y?: number;
+};
 export type Snapshot = {
   tick: number; phase: Phase; t: number; winner: number; left: boolean;
   ids: (string | null)[]; names: (string | null)[]; gear: (Gear | null)[]; ready: boolean[]; ack: number[];
   players: (Player | null)[]; events: FightEvent[];
+  dungeon?: { seed: number; monsters: Beetle[]; xp: number; level: number }; // see run.ts
 };
 type Slot = {
-  id: string; name: string; loadout: Loadout; gear: Gear; p: Player; ready: boolean;
-  queue: Cmd[]; ack: number; lastSeq: number; starved: number; budget: number; view: number;
+  id: string; name: string; loadout: Loadout; gear: Gear; p: Player; ready: boolean; controls: Controls;
 };
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-const unit = (v: unknown) => Math.max(-1, Math.min(1, num(v)));
 
 export class Fight {
   tick = 0; phase: Phase = 'wait'; t = 0; winner = -1; left = false;
@@ -30,7 +35,7 @@ export class Fight {
     const i = this.slots.indexOf(null);
     if (i < 0) return -1;
     const loadout = { level: Math.max(1, Math.min(MAX_LEVEL, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def) };
-    this.slots[i] = { id, name, loadout, gear, p: spawn(i, loadout), ready: false, queue: [], ack: 0, lastSeq: 0, starved: 0, budget: 0, view: 0 };
+    this.slots[i] = { id, name, loadout, gear, p: spawn(i, loadout), ready: false, controls: new Controls() };
     if (this.slots.every(Boolean)) this.begin();
     return i;
   }
@@ -52,14 +57,7 @@ export class Fight {
     if (this.slots.every(x => x?.ready)) this.begin();
   }
 
-  // Everything in here came over the network, so nothing is trusted.
-  input(id: string, m: any) {
-    const s = this.slots[this.find(id)];
-    if (!s || !m || !Number.isSafeInteger(m.seq) || m.seq <= s.lastSeq) return;
-    s.lastSeq = m.seq;
-    s.queue.push({ seq: m.seq, view: num(m.view), x: unit(m.x), y: unit(m.y), attack: m.attack === true, block: m.block === true });
-    if (s.queue.length > 30) s.queue.shift();
-  }
+  input(id: string, m: unknown) { this.slots[this.find(id)]?.controls.receive(m); }
 
   step() {
     this.tick++;
@@ -69,22 +67,11 @@ export class Fight {
 
     this.slots.forEach((s, i) => {
       if (!s) return;
-      // One input per tick, two when catching up after a hiccup. The budget stops speed hacks:
-      // nobody gets more steps than time has passed.
-      s.budget = Math.min(15, s.budget + 1);
-      let n = s.queue.length > 4 ? 2 : 1;
-      if (!s.queue.length) {
-        // Wait briefly for late inputs, then carry on without them, so nobody can freeze time by going quiet.
-        if (++s.starved <= 6) n = 0;
-      } else s.starved = 0;
-      while (n-- > 0 && s.budget >= 1) {
-        s.budget--;
-        const c = s.queue.shift();
-        if (c) { s.ack = c.seq; s.view = c.view; }
-        if (stepPlayer(s.p, c ?? IDLE, live)) this.emit('swing', i);
+      for (const input of s.controls.take()) {
+        if (stepPlayer(s.p, input, live)) this.emit('swing', i);
         const foe = this.slots[1 - i];
         if (live && foe && swinging(s.p) && !s.p.hit && !foe.p.safe && !hits.includes(i)) {
-          const at = this.seen(1 - i, s.view) ?? foe.p;
+          const at = this.seen(1 - i, s.controls.view) ?? foe.p;
           if (reaches(s.p, at.x, at.y)) { s.p.hit = true; hits.push(i); }
         }
       }
@@ -109,7 +96,7 @@ export class Fight {
       ids: this.slots.map(x => x?.id ?? null), names: this.slots.map(x => x?.name ?? null),
       gear: this.slots.map(x => x?.gear ?? null), // only for drawing; its bonuses are already in the players' stats
       ready: this.slots.map(x => !!x?.ready),
-      ack: this.slots.map(x => x?.ack ?? 0), players: this.slots.map(x => (x ? { ...x.p } : null)), events: this.events,
+      ack: this.slots.map(x => x?.controls.ack ?? 0), players: this.slots.map(x => (x ? { ...x.p } : null)), events: this.events,
     };
     this.events = [];
     return s;

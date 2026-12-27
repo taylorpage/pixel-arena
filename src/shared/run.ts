@@ -1,0 +1,96 @@
+// One player's trip through a dungeon, as the server sees it. No network code, so tests can run it directly.
+import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from './beetle.js';
+import { Controls } from './controls.js';
+import { makeDungeon, seeded, type Dungeon } from './dungeon.js';
+import type { FightEvent, Snapshot } from './fight.js';
+import type { Gear } from './items.js';
+import { RULES, T, TPS, levelFor, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
+
+export class Run {
+  tick = 0; over = false; won = false;
+  dungeon!: Dungeon; p!: Player; monsters: Beetle[] = [];
+  earned = 0; // XP in this dungeon
+  onXp = (_amount: number) => {};
+  private controls = new Controls();
+  private events: FightEvent[] = [];
+  private random!: () => number;
+  private started = 0;
+  private struck = new Set<Beetle>(); // already hit by the current swing
+  private trail: { x: number; y: number }[][] = []; // where the monsters were, for lag compensation
+
+  // xp is the character's total. nextSeed picks each new dungeon.
+  constructor(private id: string, private name: string, private loadout: Omit<Loadout, 'level'>, private gear: Gear,
+    private xp: number, private nextSeed: () => number) { this.begin(); }
+
+  input(m: unknown) { this.controls.receive(m); }
+
+  // Asks for another dungeon, at any time. The wait stops a flood of requests from keeping the server busy.
+  again() { if (this.over || this.tick - this.started >= TPS) this.begin(); }
+
+  step() {
+    this.tick++;
+    const { p, dungeon: { map, exit } } = this;
+    for (const input of this.controls.take()) {
+      if (stepPlayer(p, input, !this.over, map)) { this.struck.clear(); this.emit('swing', 0); }
+      if (this.over || !swinging(p)) continue;
+      this.monsters.forEach((b, i) => {
+        if (b.hp <= 0 || this.struck.has(b)) return;
+        const at = this.seen(i) ?? b;
+        if (!reaches(p, at.x, at.y, BEETLE.hw)) return;
+        this.struck.add(b);
+        const { n, big } = hitBeetle(b, p);
+        this.emit(big ? 'crack' : 'hit', -1, n, b);
+        if (b.hp <= 0) this.reward(b);
+      });
+    }
+    if (this.over) return;
+    for (const b of this.monsters) {
+      const e = stepBeetle(b, p, map, this.tick, this.random);
+      if (!e) continue;
+      if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall') this.emit(e.type, -1, undefined, b);
+      else this.emit(e.type, 0, e.n);
+    }
+    this.trail.push(this.monsters.map(({ x, y }) => ({ x, y })));
+    if (this.trail.length > RULES.maxRewind + 1) this.trail.shift();
+    if (p.hp <= 0) this.finish(false);
+    else if (Math.hypot(p.x - exit.x, p.y - exit.y) < 10) this.finish(true);
+  }
+
+  snapshot(): Snapshot {
+    const s: Snapshot = {
+      tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
+      ids: [this.id], names: [this.name], gear: [this.gear], ready: [false], ack: [this.controls.ack],
+      players: [{ ...this.p }], events: this.events,
+      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), xp: this.earned, level: levelFor(this.xp) },
+    };
+    this.events = [];
+    return s;
+  }
+
+  private begin() {
+    const level = levelFor(this.xp); // levels gained in the last dungeon count from here
+    this.dungeon = makeDungeon(this.nextSeed());
+    this.random = seeded(this.dungeon.seed ^ 0x5bd1e995); // its own rolls, apart from the ones that made the map
+    this.p = { ...spawn(0, { ...this.loadout, level }), ...this.dungeon.start, face: 'down' };
+    // One beetle in every room except the first, at least a tile away from the walls.
+    const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
+    this.monsters = this.dungeon.rooms.slice(1).map(r => beetle(within(r.x, r.w), within(r.y, r.h), level));
+    this.over = this.won = false; this.earned = 0; this.started = this.tick;
+    this.trail = []; this.struck.clear();
+  }
+  private reward(b: Beetle) {
+    const n = BEETLE.xp * b.level;
+    this.xp += n; this.earned += n;
+    this.emit('dead', -1, n, b);
+    this.onXp(n);
+  }
+  private finish(won: boolean) { this.over = true; this.won = won; this.emit('end', won ? 0 : -1); }
+  // Where the player saw this monster when they swung, never further back than maxRewind.
+  private seen(i: number) {
+    const back = Math.max(1, Math.min(this.trail.length, this.tick - Math.round(this.controls.view)));
+    return this.trail[this.trail.length - back]?.[i];
+  }
+  private emit(type: FightEvent['type'], who: number, n?: number, at?: { x: number; y: number }) {
+    this.events.push({ type, who, tick: this.tick, n, x: at?.x, y: at?.y });
+  }
+}

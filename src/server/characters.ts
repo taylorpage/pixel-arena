@@ -37,6 +37,11 @@ export async function saveFight(redId: string, blueId: string, winner: number) {
     [redId, blueId, winner < 0 ? 'draw' : winner ? 'blue' : 'red']);
 }
 
+// Adds to what is saved, so it is safe alongside other changes to the same character.
+export async function addXp(characterId: string, amount: number) {
+  await database().query('UPDATE characters SET xp = xp + $1 WHERE id = $2', [amount, characterId]);
+}
+
 // The only way to create an item. Loot will use this too.
 export async function grantItem(db: Pool | PoolClient, characterId: string, key: string, equip = false) {
   const kind = itemKind(key);

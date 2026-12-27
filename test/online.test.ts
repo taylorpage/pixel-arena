@@ -6,9 +6,11 @@ import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { NetGame } from '../src/client/net.js';
 import { grantItem } from '../src/server/characters.js';
+import { makeDungeon } from '../src/shared/dungeon.js';
 import { closeDatabase, database } from '../src/server/database.js';
 import type { Character } from '../src/shared/items.js';
 import type { FightEvent } from '../src/shared/fight.js';
+import { trainer } from './trainer.js';
 import { DIRS, xpForLevel, type Input, type Loadout } from '../src/shared/rules.js';
 
 const PORT = Number(process.env.TEST_PORT) || 2599, URL = `ws://localhost:${PORT}`, API = `http://localhost:${PORT}`;
@@ -195,6 +197,31 @@ test('a character can only be in one arena at a time', async () => {
   assert.equal(joins.filter(j => j.status === 'fulfilled').length, 1);
   await assert.rejects(() => new NetGame().connect(URL, headers), { code: 409 });
   await windows[joins.findIndex(j => j.status === 'fulfilled')].leave();
+});
+
+test('a dungeon runs on the server, saves XP, and counts as playing', async () => {
+  const headers = { Cookie: accounts[0].cookie, Origin: CLIENT_ORIGIN }, n = new NetGame(), start = xpForLevel(5);
+  const saved = async () => (await database().query('SELECT xp FROM characters WHERE id = $1', [accounts[0].characterId])).rows[0].xp as number;
+  await database().query('UPDATE characters SET xp = $1 WHERE id = $2', [start, accounts[0].characterId]);
+  n.lag = 60;
+  await n.connect(URL, headers, 'dungeon');
+  for (const where of ['arena', 'dungeon'] as const) await assert.rejects(() => new NetGame().connect(URL, headers, where), { code: 409 });
+  const act = trainer(), end = Date.now() + 40_000;
+  const loop = setInterval(() => n.update(() => act(n.dungeon!, n.mine!, n.monsters)), 16);
+  while (!n.snap?.dungeon?.xp && Date.now() < end) { // a bot can fall, so let it try again
+    if (n.snap?.phase === 'over') n.rematch();
+    await new Promise(r => setTimeout(r, 50));
+  }
+  clearInterval(loop);
+  assert.deepEqual(n.dungeon, makeDungeon(n.snap!.dungeon!.seed), 'both sides should have the same map');
+  const seed = n.dungeon!.seed;
+  n.rematch();
+  while (n.dungeon!.seed === seed && Date.now() < end) await new Promise(r => setTimeout(r, 20));
+  assert.notEqual(n.dungeon!.seed, seed);
+  assert.equal(n.snap!.dungeon!.xp, 0);
+  await n.leave();
+  assert.ok(await saved() > start && (await saved() - start) % 50 === 0, `saved ${await saved() - start} XP`); // 10 for each of the beetle's 5 levels
+  await database().query('UPDATE characters SET xp = 0 WHERE id = $1', [accounts[0].characterId]);
 });
 
 test('quitting a fight is saved as a loss before the connection closes', async () => {

@@ -44,15 +44,13 @@ function itemButton(item: Item, label: string) {
   return b;
 }
 
-export const currentCharacter = () => character;
-
 export function renderHome(c: Character) {
   character = c; selected = null; busy = false;
   setMessage('');
   render();
 }
 
-// After the arena: fights change the record. Items stay as shown, because the player may be changing them right now.
+// After the arena or a dungeon: these change the record and XP. Items stay as shown, because the player may be changing them right now.
 export async function refreshHome() {
   const owner = character.id;
   try {
@@ -63,7 +61,7 @@ export async function refreshHome() {
     render();
   } catch (error) {
     console.error(error);
-    if (character.id === owner) setMessage('Could not update your record. Reload the page to see your latest fights.');
+    if (character.id === owner) setMessage('Could not update your character. Reload the page to see your latest fights and XP.');
   }
 }
 
@@ -132,7 +130,7 @@ function renderDetail(carried: number) {
   const item = character.items.find(i => i.id === selected), kind = item && itemKind(item.key);
   if (!item || !kind) {
     $('home-detail').replaceChildren(el('p', 'note', item ? 'This item is not in the game any more.'
-      : carried ? 'Select an item to see what it does.' : 'Your backpack is empty. Loot will come from dungeons, which are not open yet.'));
+      : carried ? 'Select an item to see what it does.' : 'Your backpack is empty. Loot will come from dungeons later.'));
     return;
   }
   const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${TYPE_NAMES[kind.type]}. ${bonus(kind)}.`)];

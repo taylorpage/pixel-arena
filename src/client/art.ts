@@ -53,6 +53,19 @@ export function stairs() {
   return c;
 }
 
+const BEETLE = [
+  '....kkkkkkkk....', '...kqqppppppk...', '..kqqpppnppppk..', '.kkqppppnppppkk.', 'k.kpppppnppppk.k', '.kkpppppnppppkk.',
+  'k.kkppppnpppkk.k', '..knnnnnnnnnnk..', '.kkneennnneenkk.', 'k..knnnnnnnnk..k', '....kkkkkkkk....',
+];
+// Three pictures: from the front, from behind (no eyes), and white for the moment it is hit.
+export function beetleFrames(): [string, HTMLCanvasElement][] {
+  const pal = { k: '#1d1024', p: '#6a4aa3', q: '#a57ae0', n: '#412c6b', e: '#f8e26a' };
+  return [
+    ['front', sprite(BEETLE, pal)], ['back', sprite(BEETLE, { ...pal, e: pal.n })],
+    ['white', sprite(BEETLE, Object.fromEntries(Object.keys(pal).map(k => [k, '#ffffff'])))],
+  ];
+}
+
 const SWORD = [
   '.........kkk', '........kwwk', '.......kwwgk', '......kwwgk.', '.....kwwgk..', '....kwwgk...',
   '.kkkwwgk....', '.kykwgk.....', '..kykk......', '.khkyk......', 'khk.kk......', 'kk..........',
