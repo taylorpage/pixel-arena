@@ -193,6 +193,8 @@ setupAccountUi((character, email) => {
   characterName = character.name;
   $('account-email').textContent = email;
   $('character-label').textContent = characterName;
+  // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
+  game.scale.getParentBounds();
   game.scale.refresh();
   show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
 }, () => {
