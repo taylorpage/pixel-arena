@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** to be chosen. The gear menu in dungeons was just built. See [Next session](#next-session). Work on dungeon size and monsters is on hold, because the developer is very happy with both.
+**Current focus:** the developer is playtesting dungeons with the new gear menu and the testing items. See [Next session](#next-session). Work on dungeon size and monsters is on hold, because the developer is very happy with both.
 
 ## The game
 
@@ -251,7 +251,15 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-Nothing is agreed yet. Ask the developer how the gear menu feels in play, then pick the next step with them.
+**Start by asking what the developer noticed while playing,** then pick the next step with them. Nothing is agreed yet.
+
+Built on 27 December 2026 and merged into `main`: the gear menu in dungeons, red for gear that can still be lost, and the Crystal of life and Swift feather for testing.
+
+Not yet tried in live play, only in tests:
+
+- Opening the gear menu while a beetle charges. Everything should freeze, then carry on from the same spot.
+- Beetle hits while wearing the crystal: number, knockback and stagger, but no health lost.
+- Whether 2.5 times the speed is comfortable in hallways. It is `speed` in `items.ts`.
 
 Suggested but not confirmed:
 
@@ -259,7 +267,7 @@ Suggested but not confirmed:
 2. Make better gear more likely at higher levels.
 3. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
 
-On hold: a second monster, changes to the dungeon size, and the market, including selling items for gold.
+On hold, by the developer's choice: a second monster, changes to the dungeon size, and the market, including selling items for gold. Do not suggest these as the next step.
 
 Every main page piece suggested so far is built.
 
