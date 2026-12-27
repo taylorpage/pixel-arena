@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have only random hallways to walk through so far.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have only random rooms and hallways to walk through so far.
 
-**Current focus:** the main page has every piece suggested so far. Dungeon generation is next, in small steps. See [Next session](#next-session).
+**Current focus:** dungeon generation, in small steps. Rooms joined by hallways are built. See [Next session](#next-session).
 
 ## The game
 
@@ -67,7 +67,7 @@ Check these with the developer before building them.
 - [x] **1. Combat room:** one hero, one sword and shield, one monster
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
-- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: random hallways to walk through
+- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: random rooms and hallways to walk through
 - [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; gold and XP are saved but nothing in the game earns or spends them yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
@@ -81,7 +81,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Random hallways:** a first test of dungeon generation, opened from the main page. Two hallways, one to the stairs and one to a dead end, different every time. There are no monsters or loot. It runs only in the browser, because nothing is won there yet.
+- **Random dungeon:** a first test of dungeon generation, opened from the main page. Three or four rooms of random sizes joined by hallways, different every time, with stairs to find. There are no monsters or loot. It runs only in the browser, because nothing is won there yet.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning items, gold or XP by playing. Use `npm run give`.
 
@@ -135,7 +135,7 @@ If something does not start:
 | `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page after sign-in: character, stats, gold, XP, equipment and backpack |
-| `src/shared/dungeon.ts` | Random hallways from a seed. The same seed always gives the same map |
+| `src/shared/dungeon.ts` | Random rooms and hallways from a seed. The same seed always gives the same map |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation, input checks |
 | `src/server/index.ts` | Account API and Colyseus room that runs the match |
@@ -199,12 +199,15 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The server creates the dungeon and rolls the loot
 - Items, gold and XP are saved on the character. Give loot with `grantItem` in `characters.ts`.
 
-**How the hallways work now**
+**How generation works now**
 
-- `hallways(seed)` in `dungeon.ts` plans on an 11 x 8 grid whose cells are 4 tiles: 2 of floor and 2 of wall. That gap stops separate hallways from merging.
-- The main hallway has 3 to 5 straight stretches of 2 to 4 cells, turning after each. The side hallway has 1 or 2. A try that leaves the grid, crosses itself or ends near its start is thrown away.
+- `makeDungeon(seed)` in `dungeon.ts` uses a 3 x 3 grid of places, 14 x 10 tiles each with 7 tiles between them. A place holds at most one room, 7 to 12 tiles wide and 5 to 9 high.
+- The second room leads off the first and the third off the second. A fourth, when there is one, leads off any of them, so it can be a dead end.
+- The stairs are in the room the most hallways from the start, always at least two.
+- Hallways are 3 tiles wide, because the developer found 2 too narrow. They turn only in the gaps between places, so they never touch each other or another room.
+- The result also lists the rooms, in tiles, for placing monsters and chests later.
 - `walk` in `main.ts` runs it in the browser, in the same Phaser scene as the arena, with a camera that follows the player.
-- To see a map again, call `hallways` with the number shown above the game. The page cannot open a chosen number yet.
+- To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
 **What has to change in the code**
 
@@ -231,8 +234,8 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with dungeon generation, in small steps.
 
-1. Ask how the hallways felt: length, width and number of turns. The developer had not given feedback on them yet.
-2. Suggested next step, not confirmed: a room or two joined by the hallways. After that, one monster (the horned beetle), run by the server.
+1. Ask how the rooms and the wider hallways felt: room sizes, number of rooms and distance between them. The developer had not given feedback on them yet.
+2. Suggested next step, not confirmed: one monster (the horned beetle), run by the server.
 3. Settle open question 1 before building loot or exits.
 
 Every main page piece suggested so far is built.

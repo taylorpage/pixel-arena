@@ -1,11 +1,12 @@
 // Random dungeons. The same seed always gives the same dungeon, so the server and browser can agree on one.
 import { T } from './rules.js';
 
-// Hallways are planned on a coarse grid. Each cell is 2 tiles of floor and 2 of wall,
-// so hallways that pass side by side never merge by accident.
-const COLS = 11, ROWS = 8, CELL = 4, WIDE = 2, EDGE = 2;
-type Cell = { x: number; y: number };
-export type Dungeon = { seed: number; map: string[]; start: Cell; exit: Cell }; // start and exit are in pixels
+// The map is a 3 x 3 grid of places, each with space for one room, and a gap between places.
+// Hallways turn only inside a gap, so they never run into another room or hallway. Sizes are in tiles.
+const GRID = 3, PLACE = { w: 14, h: 10 }, GAP = 7, EDGE = 2, WIDE = 3;
+type Point = { x: number; y: number };
+export type Room = Point & { w: number; h: number }; // in tiles
+export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point }; // start and exit are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -18,47 +19,59 @@ export function seeded(seed: number) {
   };
 }
 
-// One hallway from the entrance to the exit, and a second that branches off to a dead end.
-export function hallways(seed: number): Dungeon {
+// Three or four rooms joined by hallways. You start in one, and the stairs are in the one the most hallways away.
+export function makeDungeon(seed: number): Dungeon {
   const random = seeded(seed), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const tiles = Array.from({ length: 2 * EDGE + GRID * PLACE.h + (GRID - 1) * GAP }, () =>
+    Array<string>(2 * EDGE + GRID * PLACE.w + (GRID - 1) * GAP).fill('#'));
+  const dig = (x: number, y: number, w: number, h: number) => { for (let j = y; j < y + h; j++) tiles[j].fill('.', x, x + w); };
 
-  // Straight stretches with a left or right turn between them. Null if it runs off the grid or into a hallway.
-  function hallway(from: Cell, stretches: number, taken: Cell[]): Cell[] | null {
-    const cells = [from];
-    let sideways = random() < 0.5;
-    for (let i = 0; i < stretches; i++, sideways = !sideways) {
-      const way = random() < 0.5 ? -1 : 1;
-      for (let n = int(2, 4); n > 0; n--) {
-        const last = cells[cells.length - 1];
-        const next = sideways ? { x: last.x + way, y: last.y } : { x: last.x, y: last.y + way };
-        if (next.x < 0 || next.y < 0 || next.x >= COLS || next.y >= ROWS) return null;
-        if ([...taken, ...cells].some(c => c.x === next.x && c.y === next.y)) return null;
-        cells.push(next);
-      }
-    }
-    return cells;
+  function room(at: Point, steps: number) {
+    const w = int(7, 12), h = int(5, 9);
+    const x = EDGE + at.x * (PLACE.w + GAP) + int(0, PLACE.w - w), y = EDGE + at.y * (PLACE.h + GAP) + int(0, PLACE.h - h);
+    dig(x, y, w, h);
+    return { x, y, w, h, at, steps }; // steps: how many hallways it is from the start
   }
 
-  for (;;) { // most tries fail early and cost almost nothing
-    const main = hallway({ x: int(0, COLS - 1), y: int(0, ROWS - 1) }, int(3, 5), []);
-    const side = main && hallway(main[int(1, main.length - 2)], int(1, 2), main);
-    if (!main || !side) continue;
-    const first = main[0], last = main[main.length - 1];
-    if (Math.abs(first.x - last.x) + Math.abs(first.y - last.y) < 4) continue; // it curled back to where it began
-    return { seed, map: carve([main, side]), start: middle(first), exit: middle(last) };
-  }
-}
-
-const corner = (c: Cell) => ({ x: EDGE + c.x * CELL, y: EDGE + c.y * CELL });
-const middle = (c: Cell) => ({ x: (corner(c).x + WIDE / 2) * T, y: (corner(c).y + WIDE / 2) * T });
-
-function carve(paths: Cell[][]) {
-  const tiles = Array.from({ length: EDGE + ROWS * CELL }, () => Array<string>(EDGE + COLS * CELL).fill('#'));
-  for (const path of paths) for (let i = 1; i < path.length; i++) {
-    const a = corner(path[i - 1]), b = corner(path[i]);
-    for (let y = Math.min(a.y, b.y); y < Math.max(a.y, b.y) + WIDE; y++) {
-      for (let x = Math.min(a.x, b.x); x < Math.max(a.x, b.x) + WIDE; x++) tiles[y][x] = '.';
+  // Where a hallway leaves one room and enters the next. A sideways shift of 1 or 2 tiles would only leave a snag in the wall.
+  function doors(a: number, aSize: number, b: number, bSize: number) {
+    for (;;) {
+      const from = a + int(0, aSize - WIDE), to = b + int(0, bSize - WIDE);
+      if (from === to || Math.abs(from - to) >= WIDE) return [from, to];
     }
   }
-  return tiles.map(row => row.join(''));
+
+  // Straight to the middle of the gap, along it, then straight on.
+  function join(a: Room & { at: Point }, b: Room & { at: Point }) {
+    if (a.at.x > b.at.x || a.at.y > b.at.y) [a, b] = [b, a];
+    if (a.at.y === b.at.y) {
+      const [from, to] = doors(a.y, a.h, b.y, b.h), turn = EDGE + b.at.x * (PLACE.w + GAP) - (GAP + WIDE) / 2;
+      dig(a.x + a.w, from, turn - a.x - a.w, WIDE);
+      dig(turn, Math.min(from, to), WIDE, Math.abs(from - to) + WIDE);
+      dig(turn + WIDE, to, b.x - turn - WIDE, WIDE);
+    } else {
+      const [from, to] = doors(a.x, a.w, b.x, b.w), turn = EDGE + b.at.y * (PLACE.h + GAP) - (GAP + WIDE) / 2;
+      dig(from, a.y + a.h, WIDE, turn - a.y - a.h);
+      dig(Math.min(from, to), turn, Math.abs(from - to) + WIDE, WIDE);
+      dig(to, turn + WIDE, WIDE, b.y - turn - WIDE);
+    }
+  }
+
+  const count = int(3, 4), rooms = [room({ x: int(0, GRID - 1), y: int(0, GRID - 1) }, 0)];
+  while (rooms.length < count) {
+    // The second room always leads off the first, and the third off the second, so the stairs are always at least two hallways away.
+    const from = rooms.length < 3 ? rooms[rooms.length - 1] : rooms[int(0, rooms.length - 1)];
+    const way = [[1, 0], [-1, 0], [0, 1], [0, -1]][int(0, 3)], at = { x: from.at.x + way[0], y: from.at.y + way[1] };
+    if (at.x < 0 || at.y < 0 || at.x >= GRID || at.y >= GRID || rooms.some(r => r.at.x === at.x && r.at.y === at.y)) continue;
+    const next = room(at, from.steps + 1);
+    join(from, next);
+    rooms.push(next);
+  }
+  const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
+  return {
+    seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })),
+    start: middle(rooms[0]), exit: middle(last),
+  };
 }
+
+const middle = (r: Room) => ({ x: (r.x + Math.floor(r.w / 2)) * T, y: (r.y + Math.floor(r.h / 2)) * T });

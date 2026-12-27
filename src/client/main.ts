@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
-import { hallways, type Dungeon } from '../shared/dungeon.js';
+import { makeDungeon, type Dungeon } from '../shared/dungeon.js';
 import { gearOf, loadoutOf, type Gear } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, spawn, stepPlayer, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
@@ -17,7 +17,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let net: NetGame | null = null;
 let joining: NetGame | null = null; // still connecting; cleared by signing out
 let characterName = '';
-// A walk through random hallways. Only this browser runs it, because nothing is won or saved there yet.
+// A walk through a random dungeon. Only this browser runs it, because nothing is won or saved there yet.
 let walk: { dungeon: Dungeon; p: Player; gear: Gear; time: number; done: boolean } | null = null;
 
 /* ---- keyboard ---- */
@@ -79,8 +79,8 @@ class Arena extends Phaser.Scene {
   // Shows a dungeon, or the arena when there is none.
   place(d: Dungeon | null) {
     this.backdrop.setTexture('room');
-    if (this.textures.exists('hallways')) this.textures.remove('hallways');
-    if (d) { this.textures.addCanvas('hallways', room(d.map)); this.backdrop.setTexture('hallways'); }
+    if (this.textures.exists('dungeon')) this.textures.remove('dungeon');
+    if (d) { this.textures.addCanvas('dungeon', room(d.map)); this.backdrop.setTexture('dungeon'); }
     this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
     this.cameras.main.setScroll(0, 0);
   }
@@ -108,7 +108,7 @@ class Arena extends Phaser.Scene {
       if (Math.hypot(p.x - exit.x, p.y - exit.y) < 10) {
         w.done = true;
         beep(300, 0.5, 900);
-        show('You found the way out', 'The next hallways will be different.', 'New hallways');
+        show('You found the way out', 'The next dungeon will be different.', 'New dungeon');
         $('go').focus();
       }
     }
@@ -254,10 +254,10 @@ function openGame(dungeon: boolean) {
   game.scale.refresh();
 }
 function startWalk() {
-  const c = currentCharacter(), dungeon = hallways(1 + Math.floor(Math.random() * 999_999));
+  const c = currentCharacter(), dungeon = makeDungeon(1 + Math.floor(Math.random() * 999_999));
   walk = { dungeon, p: { ...spawn(0, loadoutOf(c)), ...dungeon.start, face: 'down' }, gear: gearOf(c.items), time: 0, done: false };
   arena.place(dungeon);
-  $('dungeon-seed').textContent = `Hallways number ${dungeon.seed}. Find the stairs.`;
+  $('dungeon-seed').textContent = `Dungeon number ${dungeon.seed}. Find the stairs.`;
   show('', '', '');
 }
 $('enter-arena').onclick = () => { openGame(false); $('go').focus(); };
@@ -266,7 +266,7 @@ $('enter-dungeon').onclick = () => {
   openGame(true);
   startWalk();
 };
-$('new-hallways').onclick = () => { $('new-hallways').blur(); startWalk(); };
+$('new-dungeon').onclick = () => { $('new-dungeon').blur(); startWalk(); };
 $('leave-arena').onclick = () => {
   const phase = net?.snap?.phase;
   if ((phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
