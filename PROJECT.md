@@ -24,6 +24,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Arena combat | Real time, starting with 1v1 |
 | What wins fights | Mostly training, not skill. The controls stay simple |
 | Actions | Move, attack, and block if a shield is equipped |
+| Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
 | Holding block too long | Breaks your guard. You cannot block again until it refills |
@@ -144,7 +145,7 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 ## Known limits
 
 - Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged. How much XP each level needs is undecided.
-- The arena draws every sword and shield the same, whatever is equipped.
+- The arena draws every fighter the same, whatever they wear. Only the picture on the main page shows gear.
 - Every account can create one level-1 character. Levels are loaded from PostgreSQL by the server; there is not yet a way to train or level up.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.

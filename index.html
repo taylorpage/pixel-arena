@@ -43,15 +43,17 @@
   <section id="home-page" hidden>
     <div class="home">
       <section class="panel">
-        <div id="home-portrait" class="portrait" aria-hidden="true"></div>
         <h2 id="home-name"></h2>
         <p class="facts"><span id="home-level"></span><span id="home-xp"></span><span id="home-gold" class="gold"></span></p>
+        <div class="doll">
+          <ul id="home-armor" aria-label="Armor worn"></ul>
+          <div id="home-portrait" class="portrait" aria-hidden="true"></div>
+          <ul id="home-hands" aria-label="Weapon, shield and accessories worn"></ul>
+        </div>
         <dl id="home-stats" class="stats"></dl>
         <button id="enter-arena" type="button">Enter the arena</button>
       </section>
       <section class="panel">
-        <h2>Equipped</h2>
-        <ul id="home-gear" class="gear-list"></ul>
         <div class="heading"><h2>Backpack</h2><span id="home-count" class="note"></span></div>
         <div id="home-backpack" class="backpack"></div>
         <div id="home-detail" class="detail"></div>

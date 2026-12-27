@@ -36,23 +36,23 @@ input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--red
 .panel{background:var(--deep);padding:20px;border-bottom:8px solid #120816}
 #enter-arena,.detail button{width:100%}
 .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 0;color:var(--soft)}.gold{color:#f8e26a}
-#home-name{font-size:30px;margin:14px 0 0;overflow-wrap:anywhere}
+#home-name{font-size:30px;margin:0;overflow-wrap:anywhere}
 .portrait canvas,.slot canvas{display:block;image-rendering:pixelated}
-.portrait canvas{width:100%}
+.portrait{position:relative;overflow:hidden;background:#4c7f7b}.portrait canvas{position:absolute;top:50%;width:100%;transform:translateY(-50%)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 20px}
 .stats div{background:var(--bg);padding:8px 10px}
 .stats dt{color:var(--soft);font-size:14px}.stats dd{margin:0;font:700 24px/1.1 "Pixelify Sans",ui-monospace,monospace}.stats .extra{min-height:1.5em;font:13px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;color:#9fd6a8}
-.gear-list{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:10px}
-.gear{display:flex;align-items:center;gap:12px;padding:4px}.gear strong,.gear .note{display:block}
-button.gear{width:100%;background:none;color:inherit;text-align:left;font:inherit}
-button.gear:hover,button.slot:hover{background:#4b2d50}
-button[aria-pressed=true].gear{background:#4b2d50}button[aria-pressed=true].slot{border-color:#f8e26a}
-button.slot{padding:0;min-height:0}
+.doll{display:grid;grid-template-columns:64px 1fr 64px;gap:10px;margin-top:14px}
+.doll ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.doll li{text-align:center}
+.slot-name{display:block;font-size:12px;line-height:1.5;color:var(--soft)}
+button.slot{padding:0;min-height:0;width:100%}button.slot:hover{background:#4b2d50}
+button[aria-pressed=true].slot{border-color:#f8e26a;background:#4b2d50}
 .heading{display:flex;justify-content:space-between;align-items:baseline}
-.detail{min-height:150px;background:var(--bg);padding:12px 14px}.detail p{margin:0 0 10px}
+.detail{min-height:150px;background:var(--bg);padding:12px 14px}.detail p{margin:0 0 10px}.detail button+p{margin-top:14px}
 .detail h3{margin:0;font:700 20px/1.3 "Pixelify Sans",ui-monospace,monospace}
 #home-message{min-height:1.5em;margin:8px 0 0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .slot{display:grid;place-items:center;aspect-ratio:1;background:var(--bg);border:2px solid #4b2d50}
-.gear .slot{flex:0 0 56px}.slot canvas{width:36px;height:36px;max-width:80%;max-height:80%}
+.slot canvas{width:36px;height:36px;max-width:80%;max-height:80%}
 .backpack{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px}
 #leave-arena{margin-bottom:12px}

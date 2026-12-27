@@ -278,7 +278,7 @@ export function configureAuthRoutes(app: Application) {
         return;
       }
       if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new ItemError(404, 'You do not have that item.');
-      res.json({ character: await setEquipped(account.id, id, action === 'equip') });
+      res.json({ character: await setEquipped(account.id, id, action === 'equip', bodyRecord(req)?.slot) });
     } catch (error) {
       if (error instanceof ItemError) res.status(error.status).json({ error: error.message });
       else reportServerError(res, 'Could not change equipment.', error);

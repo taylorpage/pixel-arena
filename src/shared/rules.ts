@@ -39,7 +39,7 @@ export const RULES = {
 
 export type Face = 'up' | 'down' | 'left' | 'right';
 export type Input = { x: number; y: number; attack: boolean; block: boolean };
-export type Loadout = { level: number; shield: boolean; atk?: number; def?: number }; // atk and def: added by gear
+export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number }; // hp, atk and def: added by gear
 export type Player = {
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number; shield: boolean;
@@ -52,11 +52,12 @@ export const DIRS: Record<Face, [number, number]> = { up: [0, -1], down: [0, 1],
 const HW = 5, HH = 5;
 
 // Stats come from training, plus whatever gear adds.
-export const stats = (l: number, atk = 0, def = 0) => ({ hp: 40 + 12 * (l - 1), atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def });
+export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; atk?: number; def?: number } = {}) =>
+  ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
 
-export function spawn(slot: number, { level, shield, atk, def }: Loadout): Player {
-  const s = stats(level, atk, def);
+export function spawn(slot: number, { level, shield, ...gear }: Loadout): Player {
+  const s = stats(level, gear);
   return {
     x: slot ? 184 : 56, y: 92, vx: 0, vy: 0, face: slot ? 'left' : 'right',
     level, hp: s.hp, max: s.hp, atk: s.atk, def: s.def, shield,

@@ -1,6 +1,6 @@
 // Saved characters and what they own.
 import type { Pool, PoolClient } from 'pg';
-import { itemKind, type Character } from '../shared/items.js';
+import { itemKind, slotsFor, type Character, type Slot } from '../shared/items.js';
 import { database, transaction } from './database.js';
 
 export class ItemError extends Error {
@@ -10,7 +10,7 @@ export class ItemError extends Error {
 export async function loadCharacter(accountId: string, db: Pool | PoolClient = database()): Promise<Character | null> {
   const result = await db.query<Character>(`
     SELECT c.id, c.name, c.level, c.xp, c.gold, COALESCE((
-      SELECT json_agg(json_build_object('id', i.id, 'key', i.item_key, 'equipped', i.equipped_slot IS NOT NULL)
+      SELECT json_agg(json_build_object('id', i.id, 'key', i.item_key, 'slot', i.equipped_slot)
                       ORDER BY i.created_at, i.id)
       FROM items i WHERE i.character_id = c.id
     ), '[]') AS items
@@ -24,7 +24,7 @@ export async function grantItem(db: Pool | PoolClient, characterId: string, key:
   const kind = itemKind(key);
   if (!kind) throw new Error(`There is no item called "${key}".`);
   await db.query('INSERT INTO items (character_id, item_key, equipped_slot) VALUES ($1, $2, $3)',
-    [characterId, key, equip ? kind.slot : null]);
+    [characterId, key, equip ? slotsFor(kind.type)[0] : null]);
 }
 
 export function createCharacter(accountId: string, name: string, shield: boolean) {
@@ -38,18 +38,27 @@ export function createCharacter(accountId: string, name: string, shield: boolean
 }
 
 // Puts an item on, swapping out whatever was in its slot, or takes it off.
-export function setEquipped(accountId: string, itemId: string, equip: boolean) {
+// Accessories fit two slots. Without a wanted slot they go in a free one.
+export function setEquipped(accountId: string, itemId: string, equip: boolean, wanted?: unknown) {
   return transaction(async db => {
     // Locking the character makes simultaneous changes take turns.
     const { rows: [owner] } = await db.query<{ id: string }>(
       'SELECT id FROM characters WHERE account_id = $1 FOR UPDATE', [accountId]);
-    const { rows: [item] } = await db.query<{ item_key: string }>(
-      'SELECT item_key FROM items WHERE id = $1 AND character_id = $2', [itemId, owner?.id]);
-    const slot = item && itemKind(item.item_key)?.slot;
-    if (!slot) throw new ItemError(404, 'You do not have that item.');
-    if (!equip && slot === 'weapon') throw new ItemError(400, 'You always need a weapon. Equip another one to swap it.');
-    if (equip) await db.query('UPDATE items SET equipped_slot = NULL WHERE character_id = $1 AND equipped_slot = $2', [owner.id, slot]);
-    await db.query('UPDATE items SET equipped_slot = $1 WHERE id = $2', [equip ? slot : null, itemId]);
+    const { rows: [item] } = await db.query<{ item_key: string; equipped_slot: Slot | null }>(
+      'SELECT item_key, equipped_slot FROM items WHERE id = $1 AND character_id = $2', [itemId, owner?.id]);
+    const kind = item && itemKind(item.item_key);
+    if (!kind) throw new ItemError(404, 'You do not have that item.');
+    if (!equip && kind.type === 'weapon') throw new ItemError(400, 'You always need a weapon. Equip another one to swap it.');
+    let slot: Slot | null = null;
+    if (equip) {
+      const fits = slotsFor(kind.type);
+      if (wanted !== undefined && !fits.includes(wanted as Slot)) throw new ItemError(400, 'That item does not go there.');
+      const { rows: worn } = await db.query<{ equipped_slot: Slot }>(
+        'SELECT equipped_slot FROM items WHERE character_id = $1 AND equipped_slot = ANY($2::text[])', [owner.id, fits]);
+      slot = wanted as Slot | undefined ?? item.equipped_slot ?? fits.find(s => !worn.some(w => w.equipped_slot === s)) ?? fits[0];
+      await db.query('UPDATE items SET equipped_slot = NULL WHERE character_id = $1 AND equipped_slot = $2', [owner.id, slot]);
+    }
+    await db.query('UPDATE items SET equipped_slot = $1 WHERE id = $2', [slot, itemId]);
     return await loadCharacter(accountId, db) as Character;
   });
 }

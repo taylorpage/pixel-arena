@@ -1,4 +1,5 @@
 // Original placeholder sprites, written as text so they are easy to edit.
+import type { Slot } from '../shared/items.js';
 import { MAP, T } from '../shared/rules.js';
 
 const PAL: Record<string, string> = { k: '#1d1024', h: '#7a3f2c', s: '#f2bd90', r: '#d8483c', d: '#992f3b', b: '#5a3b4f', y: '#f3e3c3' };
@@ -62,6 +63,26 @@ const ARMOR = [
   '.kkk....kkk.', 'kwwwkkkkwwwk', 'kwggwwwwggwk', 'kwggggggggwk', '.kkwggggwkk.', '..kwggggwk..',
   '..kwggggwk..', '..krrrrrrk..', '..kwggggwk..', '..kwggggwk..', '..kwwwwwwk..', '..kkkkkkkk..',
 ];
+const HELM = [
+  '....kkkk....', '..kkwwwwkk..', '.kwwwwwwggk.', '.kwwwwwgggk.', 'kwwwwwggggk.', 'kwwkkkkkkggk',
+  'kwwkrrrrkggk', 'kwgk....kggk', 'kwgk....kggk', 'kwgk....kggk', '.kkk....kkk.', '............',
+];
+const GLOVES = [
+  '.kkkk..kkkk.', 'kwggk..kggwk', 'kwggk..kggwk', 'krrrk..krrrk', 'kwggkkkkggwk', 'kwgggkkgggwk',
+  'kwggwkkwggwk', 'kwggwkkwggwk', 'kwgggkkgggwk', '.kggk..kggk.', '..kk....kk..', '............',
+];
+const BOOTS = [
+  '.kkkk..kkkk.', '.kwgk..kwgk.', '.krrk..krrk.', '.kwgk..kwgk.', '.kwgk..kwgk.', '.kwgkk.kwgkk',
+  '.kwgggkkwggk', '.kwggggkwggk', '.kkkkkkkkkkk', '............', '............', '............',
+];
+const RING = [
+  '....kkkk....', '...krrrrk...', '...krrrrk...', '....krrk....', '..kkwwwwkk..', '.kwwkkkkggk.',
+  '.kwk....kgk.', '.kwk....kgk.', '.kwk....kgk.', '.kwwkkkkggk.', '..kkggggkk..', '....kkkk....',
+];
+const AMULET = [
+  '.kk......kk.', '.kwk....kwk.', '.kwk....kwk.', '..kwk..kwk..', '..kwk..kwk..', '...kwkkwk...',
+  '....kggk....', '...kgrrgk...', '..kgrrrrgk..', '...kgrrgk...', '....kggk....', '.....kk.....',
+];
 // w: light edge, g: main color, r: trim
 const ICONS: Record<string, [string[], Record<string, string>]> = {
   'training-sword': [SWORD, { w: '#d9a877', g: '#a8703f' }],
@@ -69,6 +90,15 @@ const ICONS: Record<string, [string[], Record<string, string>]> = {
   'steel-sword': [SWORD, { w: '#ffffff', g: '#8fd0e8' }],
   'wooden-shield': [SHIELD, { w: '#d9a877', g: '#a8703f' }],
   'iron-shield': [SHIELD, { w: '#cfd6d8', g: '#8d9aa3' }],
+  'leather-cap': [HELM, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
+  'iron-helm': [HELM, { w: '#cfd6d8', g: '#8d9aa3' }],
+  'leather-gloves': [GLOVES, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
+  'iron-gauntlets': [GLOVES, { w: '#cfd6d8', g: '#8d9aa3' }],
+  'leather-boots': [BOOTS, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
+  'iron-boots': [BOOTS, { w: '#cfd6d8', g: '#8d9aa3' }],
+  'power-ring': [RING, { w: '#f8e26a', g: '#c79a35', r: '#d8483c' }],
+  'guard-amulet': [AMULET, { w: '#cfd6d8', g: '#8d9aa3', r: '#4793cf' }],
+  'health-charm': [AMULET, { w: '#f8e26a', g: '#c79a35', r: '#5fb868' }],
   'leather-armor': [ARMOR, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
   'iron-armor': [ARMOR, { w: '#cfd6d8', g: '#8d9aa3' }],
 };
@@ -76,10 +106,27 @@ export function itemIcon(key: string) {
   const [rows, colors] = ICONS[key] ?? [SHIELD, { w: '#ff00ff', g: '#ff00ff' }]; // loud, so missing art is noticed
   return sprite(rows, { ...PAL, ...colors });
 }
-export function portrait() { // the hero standing on the arena floor
-  const { c, x } = canvas(48, 32), hero = sprite([...BODY.down, ...LEGS], PAL);
-  x.drawImage(room(), 5 * T, 4 * T, 48, 32, 0, 0, 48, 32);
-  x.fillStyle = '#1b0e204d'; x.fillRect(18, 21, 12, 4);
-  x.drawImage(hero, 18, 9);
+// The hero standing on the arena floor, wearing what is in each slot.
+// Taller than needed: the page fits the width and trims the floor above and below.
+export function portrait(wearing: (slot: Slot) => string | undefined) {
+  const { c, x } = canvas(40, 110);
+  x.drawImage(room(), 5 * T, 2 * T, 40, 110, 0, 0, 40, 110);
+  x.fillStyle = '#1b0e204d'; x.fillRect(14, 60, 12, 4);
+  const look = (slot: Slot) => { const key = wearing(slot); return key ? ICONS[key]?.[1] : undefined; };
+  const head = look('head'), chest = look('chest'), hands = look('hands'), feet = look('feet');
+  // Give each covered part its own letters, so it can take the colors of the item worn there.
+  const rows = [...BODY.down, ...LEGS].map((row, j) =>
+    j < 4 && head ? row.replace(/h/g, j === 0 || j === 3 ? 'G' : 'W')
+    : (j === 9 || j === 10) && hands ? row.replace(/s/g, 'N')
+    : j >= BODY.down.length && feet ? row.replace(/b/g, 'F') : row);
+  const pal: Record<string, string> = { ...PAL };
+  if (head) { pal.W = head.w; pal.G = head.g; }
+  if (hands) pal.N = hands.g;
+  if (feet) pal.F = feet.g;
+  if (chest) { pal.r = chest.g; pal.d = chest.w; }
+  x.drawImage(sprite(rows, pal), 14, 48);
+  const weapon = wearing('weapon'), shield = wearing('shield');
+  if (weapon) x.drawImage(itemIcon(weapon), 25, 47);
+  if (shield) x.drawImage(itemIcon(shield), 4, 52);
   return c;
 }

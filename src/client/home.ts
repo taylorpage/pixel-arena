@@ -1,12 +1,19 @@
 // The main page: your character, their stats, what they wear and what they carry.
-import { itemKind, loadoutOf, SLOTS, type Character, type Item, type ItemKind } from '../shared/items.js';
+import { itemKind, loadoutOf, SLOTS, slotsFor, type Character, type Item, type ItemKind, type ItemType, type Slot } from '../shared/items.js';
 import { stats } from '../shared/rules.js';
 import { readCharacter, request } from './account.js';
 import { itemIcon, portrait } from './art.js';
 
 const MIN_CELLS = 12, ROW = 6; // the backpack has no limit; it only never looks smaller than this
-const SLOT_NAMES = { weapon: 'Weapon', shield: 'Shield', armor: 'Armor' };
-const EMPTY = { weapon: 'No weapon', shield: 'No shield. You cannot block.', armor: 'No armor' };
+const SLOT_NAMES: Record<Slot, string> = {
+  head: 'Head', chest: 'Chest', hands: 'Hands', feet: 'Feet',
+  weapon: 'Weapon', shield: 'Shield', accessory1: 'Accessory', accessory2: 'Accessory',
+};
+const TYPE_NAMES: Record<ItemType, string> = {
+  head: 'Helmet', chest: 'Chest piece', hands: 'Gloves', feet: 'Boots',
+  weapon: 'Weapon', shield: 'Shield', accessory: 'Accessory',
+};
+const STATS = [['Health', 'hp'], ['Attack', 'atk'], ['Defense', 'def']] as const;
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 let character: Character;
@@ -18,18 +25,24 @@ function el(tag: string, className = '', ...children: (Node | string)[]) {
   e.className = className; e.append(...children);
   return e;
 }
-const statsOf = (c: Character) => { const l = loadoutOf(c); return stats(l.level, l.atk, l.def); };
-const bonus = (k: ItemKind) =>
-  [k.atk && `+${k.atk} attack`, k.def && `+${k.def} defense`].filter(Boolean).join(', ') || 'No bonus';
+const statsOf = (items: Item[]) => { const l = loadoutOf({ level: character.level, items }); return stats(l.level, l); };
+const bonus = (k: ItemKind) => STATS.filter(([, s]) => k[s]).map(([label, s]) => `+${k[s]} ${label.toLowerCase()}`).join(', ') || 'No bonus';
+const nameOf = (item: Item) => itemKind(item.key)?.name ?? 'Unknown item';
+const wornIn = (slot: Slot) => character.items.find(i => i.slot === slot);
+const setMessage = (text: string) => { $('home-message').textContent = text; };
 
-function itemButton(item: Item, className: string, ...children: (Node | string)[]) {
-  const b = el('button', className, ...children) as HTMLButtonElement;
-  b.type = 'button'; b.dataset.item = item.id;
+function itemButton(item: Item, label: string) {
+  const b = el('button', 'slot', itemIcon(item.key)) as HTMLButtonElement;
+  b.type = 'button'; b.dataset.item = item.id; b.title = label;
+  b.setAttribute('aria-label', label);
   b.setAttribute('aria-pressed', String(item.id === selected));
-  b.onclick = () => { selected = item.id === selected ? null : item.id; setMessage(''); render(); };
+  b.onclick = () => {
+    selected = item.id === selected ? null : item.id;
+    setMessage(''); render();
+    if (selected) $('home-detail').scrollIntoView({ block: 'nearest' }); // on phones it can be off screen
+  };
   return b;
 }
-const setMessage = (text: string) => { $('home-message').textContent = text; };
 
 export function renderHome(c: Character) {
   character = c; selected = null; busy = false;
@@ -38,36 +51,43 @@ export function renderHome(c: Character) {
 }
 
 function render() {
-  const c = character, base = stats(c.level), now = statsOf(c);
+  const c = character, base = stats(c.level), now = statsOf(c.items);
   const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
-  $('home-portrait').replaceChildren(portrait());
+  $('home-portrait').replaceChildren(portrait(slot => wornIn(slot)?.key));
   $('home-name').textContent = c.name;
   $('home-level').textContent = `Level ${c.level}`;
   $('home-xp').textContent = `${c.xp.toLocaleString()} XP`;
   $('home-gold').textContent = `${c.gold.toLocaleString()} gold`;
-  $('home-stats').replaceChildren(...([['Health', 'hp'], ['Attack', 'atk'], ['Defense', 'def']] as const).map(([label, k]) => {
+  $('home-stats').replaceChildren(...STATS.map(([label, k]) => {
     const extra = now[k] - base[k];
     return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `+${extra} from gear` : ''));
   }));
 
-  $('home-gear').replaceChildren(...SLOTS.map(slot => {
-    const item = c.items.find(i => i.equipped && itemKind(i.key)?.slot === slot), kind = item && itemKind(item.key);
-    if (!item || !kind) return el('li', 'gear', el('span', 'slot'), el('span', '', el('strong', '', SLOT_NAMES[slot]), el('span', 'note', EMPTY[slot])));
-    return el('li', '', itemButton(item, 'gear', el('span', 'slot', itemIcon(item.key)),
-      el('span', '', el('strong', '', kind.name), el('span', 'note', bonus(kind)))));
-  }));
+  for (const [list, slots] of [['home-armor', SLOTS.slice(0, 4)], ['home-hands', SLOTS.slice(4)]] as const) {
+    $(list).replaceChildren(...slots.map(slot => {
+      const item = wornIn(slot);
+      const cell = item ? itemButton(item, `${SLOT_NAMES[slot]}: ${nameOf(item)}`) : el('span', 'slot');
+      return el('li', '', cell, el('span', 'slot-name', SLOT_NAMES[slot], ...(item ? [] : [el('span', 'sr-only', ': empty')])));
+    }));
+  }
 
-  const bag = c.items.filter(i => !i.equipped);
-  const cells: HTMLElement[] = bag.map(i => {
-    const b = itemButton(i, 'slot', itemIcon(i.key));
-    b.setAttribute('aria-label', itemKind(i.key)?.name ?? 'Unknown item');
-    return b;
-  });
+  const bag = c.items.filter(i => !i.slot);
+  const cells: HTMLElement[] = bag.map(i => itemButton(i, nameOf(i)));
   while (cells.length < MIN_CELLS || cells.length % ROW) cells.push(el('span', 'slot'));
   $('home-backpack').replaceChildren(...cells);
   $('home-count').textContent = bag.length === 1 ? '1 item' : `${bag.length} items`;
   renderDetail(bag.length);
   if (focused) document.querySelector<HTMLElement>(`[data-item="${focused}"]`)?.focus();
+}
+
+// What would change if this item moved to a slot, or to the backpack.
+function effect(item: Item, to: Slot | null) {
+  const now = statsOf(character.items);
+  const items = character.items.map(i => (i === item ? { ...i, slot: to } : to && i.slot === to ? { ...i, slot: null } : i));
+  const after = statsOf(items);
+  const changes = STATS.filter(([, k]) => now[k] !== after[k]).map(([label, k]) => `${label} ${now[k]} → ${after[k]}`);
+  if (item.slot === 'shield' && !to) changes.push('You will not be able to block');
+  return changes.length ? changes.join('. ') : 'Your stats stay the same.';
 }
 
 function renderDetail(carried: number) {
@@ -77,37 +97,40 @@ function renderDetail(carried: number) {
       : carried ? 'Select an item to see what it does.' : 'Your backpack is empty. Loot will come from dungeons, which are not open yet.'));
     return;
   }
-  const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${SLOT_NAMES[kind.slot]}. ${bonus(kind)}.`)];
-  // What would change: put this item on (taking off what is in its slot), or take it off.
-  const after = statsOf({ ...character, items: character.items.map(i =>
-    i === item ? { ...i, equipped: !item.equipped } : !item.equipped && itemKind(i.key)?.slot === kind.slot ? { ...i, equipped: false } : i) });
-  const now = statsOf(character);
-  if (item.equipped && kind.slot === 'weapon') parts.push(el('p', '', 'You always need a weapon. Equip another one to swap it.'));
+  const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${TYPE_NAMES[kind.type]}. ${bonus(kind)}.`)];
+  const option = (text: string, to: Slot | null) => {
+    const b = el('button', '', text) as HTMLButtonElement;
+    b.type = 'button'; b.disabled = busy; b.onclick = () => void change(item, to);
+    parts.push(el('p', '', effect(item, to)), b);
+  };
+  if (item.slot === 'weapon') parts.push(el('p', '', 'You always need a weapon. Equip another one to swap it.'));
+  else if (item.slot) option('Take off', null);
   else {
-    const changes = ([['Attack', 'atk'], ['Defense', 'def']] as const).filter(([, k]) => now[k] !== after[k]).map(([label, k]) => `${label} ${now[k]} → ${after[k]}`);
-    if (item.equipped && kind.slot === 'shield') changes.push('You will not be able to block');
-    parts.push(el('p', '', changes.length ? changes.join('. ') : 'Your stats stay the same.'));
-    const b = el('button', '', item.equipped ? 'Take off' : 'Equip') as HTMLButtonElement;
-    b.type = 'button'; b.disabled = busy; b.onclick = () => void change(item);
-    parts.push(b);
+    // With both accessory slots full, choose which one to replace.
+    const slots = slotsFor(kind.type), free = slots.find(s => !wornIn(s));
+    if (free || slots.length === 1) option('Equip', free ?? slots[0]);
+    else for (const s of slots) option(`Swap with ${nameOf(wornIn(s)!)}`, s);
   }
   $('home-detail').replaceChildren(...parts);
 }
 
-async function change(item: Item) {
+async function change(item: Item, to: Slot | null) {
   if (busy) return;
   const owner = character.id;
   busy = true; setMessage(''); render();
   try {
-    const data = await request(`/api/items/${item.id}/${item.equipped ? 'unequip' : 'equip'}`, { method: 'POST' }) as { character?: unknown } | null;
+    const data = await request(`/api/items/${item.id}/${to ? 'equip' : 'unequip'}`, {
+      method: 'POST', body: JSON.stringify(to ? { slot: to } : {}),
+    }) as { character?: unknown } | null;
     const updated = readCharacter(data?.character ?? null);
     if (!updated) throw new Error('The server did not return a character.');
     if (character.id !== owner) return; // someone else signed in meanwhile
     character = updated;
-    setMessage(`${itemKind(item.key)?.name} ${item.equipped ? 'taken off' : 'equipped'}.`);
+    setMessage(`${nameOf(item)} ${to ? 'equipped' : 'taken off'}.`);
   } catch (error) {
-    if (character.id === owner) setMessage(error instanceof Error ? error.message : 'Could not change equipment.');
+    if (character.id !== owner) return;
+    setMessage(error instanceof Error ? error.message : 'Could not change equipment.');
   }
   busy = false; render();
-  document.querySelector<HTMLElement>(`[data-item="${item.id}"]`)?.focus();
+  document.querySelector<HTMLElement>(`[data-item="${item.id}"]`)?.focus({ preventScroll: true });
 }

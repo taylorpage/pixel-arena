@@ -26,7 +26,7 @@ export class Fight {
   join(id: string, want: Loadout, name: string): number {
     const i = this.slots.indexOf(null);
     if (i < 0) return -1;
-    const loadout = { level: Math.max(1, Math.min(10, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, atk: num(want?.atk), def: num(want?.def) };
+    const loadout = { level: Math.max(1, Math.min(10, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def) };
     this.slots[i] = { id, name, loadout, p: spawn(i, loadout), ready: false, queue: [], ack: 0, lastSeq: 0, starved: 0, budget: 0, view: 0 };
     if (this.slots.every(Boolean)) this.begin();
     return i;

@@ -1,4 +1,4 @@
-import type { Character, Item } from '../shared/items.js';
+import { SLOTS, type Character, type Item } from '../shared/items.js';
 
 type Account = { email: string; character: Character | null };
 
@@ -8,7 +8,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isItem = (value: unknown): value is Item =>
-  isRecord(value) && typeof value.id === 'string' && typeof value.key === 'string' && typeof value.equipped === 'boolean';
+  isRecord(value) && typeof value.id === 'string' && typeof value.key === 'string' &&
+  (value.slot === null || (SLOTS as readonly unknown[]).includes(value.slot));
 
 export function readCharacter(value: unknown): Character | null {
   if (value === null) return null;

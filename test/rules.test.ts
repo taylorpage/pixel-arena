@@ -27,12 +27,13 @@ test('holding block breaks your guard, and it must refill before you can block a
   stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, true);
 });
 test('gear adds to stats, and starter gear changes nothing', () => {
-  const item = (key: string, equipped = true) => ({ id: key, key, equipped });
+  const item = (key: string, worn = true) => ({ id: key, key, slot: worn ? 'weapon' as const : null }); // any slot counts as worn
   const wear = (...items: ReturnType<typeof item>[]) => spawn(0, loadoutOf({ level: 1, items }));
   const plain = spawn(0, { level: 1, shield: true });
   assert.deepEqual(wear(item('training-sword'), item('wooden-shield')), plain);
-  const geared = wear(item('iron-sword'), item('iron-armor'), item('steel-sword', false), item('gone-from-the-game'), item('toString'));
-  assert.equal(geared.atk, plain.atk + 2); assert.equal(geared.def, plain.def + 3); assert.equal(geared.shield, false);
+  const geared = wear(item('iron-sword'), item('iron-armor'), item('iron-helm'), item('power-ring'), item('health-charm'), item('steel-sword', false), item('gone-from-the-game'), item('toString'));
+  assert.equal(geared.atk, plain.atk + 3); assert.equal(geared.def, plain.def + 4);
+  assert.equal(geared.max, plain.max + 6); assert.equal(geared.hp, geared.max); assert.equal(geared.shield, false);
 });
 test('no shield means no blocking', () => {
   const p = spawn(0, { level: 1, shield: false }); stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, false);

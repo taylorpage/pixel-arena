@@ -208,9 +208,11 @@ test('training decides the fight', async () => {
 });
 test('items: starter gear, swapping, and only your own', async () => {
   const [mine, other] = accounts;
-  const change = async (id: string, action: string, cookie = mine.cookie, origin = CLIENT_ORIGIN) => {
-    const response = await fetch(`${API}/api/items/${id}/${action}`, { method: 'POST', headers: { Origin: origin, Cookie: cookie } });
-    return { status: response.status, worn: ((await response.json() as { character?: Character }).character?.items ?? []).filter(i => i.equipped).map(i => i.key).sort() };
+  const change = async (id: string, action: string, cookie = mine.cookie, origin = CLIENT_ORIGIN, slot?: string) => {
+    const response = await fetch(`${API}/api/items/${id}/${action}`, {
+      method: 'POST', headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ slot }),
+    });
+    return { status: response.status, worn: ((await response.json() as { character?: Character }).character?.items ?? []).filter(i => i.slot).map(i => i.key).sort() };
   };
   const load = async () => ((await (await fetch(`${API}/api/me`, { headers: { Cookie: mine.cookie } })).json()) as { account: { character: Character } }).account.character;
   const start = await load(), id = (key: string, c: Character) => c.items.find(i => i.key === key)!.id;
@@ -234,8 +236,19 @@ test('items: starter gear, swapping, and only your own', async () => {
   const race = await Promise.all([...swords, ...swords].map(s => change(s, 'equip')));
   assert.ok(race.every(r => r.status === 200));
   const end = await load();
-  assert.equal(end.items.filter(i => i.equipped && i.key.endsWith('sword')).length, 1);
+  assert.equal(end.items.filter(i => i.slot === 'weapon' && i.key.endsWith('sword')).length, 1);
   assert.equal(end.items.length, 5);
+
+  // Two accessories at once: free slots fill first, and a chosen slot is swapped.
+  for (const key of ['power-ring', 'guard-amulet', 'health-charm', 'iron-helm']) await grantItem(database(), mine.characterId, key);
+  const more = await load(), put = (key: string, slot?: string) => change(id(key, more), 'equip', undefined, undefined, slot);
+  await put('power-ring'); await put('guard-amulet');
+  await put('power-ring'); // already on, so it stays where it is
+  assert.equal((await put('health-charm', 'accessory2')).status, 200);
+  assert.equal((await put('iron-helm', 'feet')).status, 400);
+  assert.equal((await put('iron-helm')).status, 200);
+  const slots = Object.fromEntries((await load()).items.filter(i => i.slot).map(i => [i.slot, i.key]));
+  assert.deepEqual([slots.accessory1, slots.accessory2, slots.head, slots.feet], ['power-ring', 'health-charm', 'iron-helm', undefined]);
 });
 
 // Last, because it uses up this address's allowance.
