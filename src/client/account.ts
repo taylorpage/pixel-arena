@@ -38,6 +38,9 @@ export async function request(path: string, options: RequestInit = {}) {
     ...options,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...options.headers },
+  }).catch(error => {
+    console.error(error); // browsers only say something like "NetworkError"
+    throw new Error('Could not reach the game server. Check your connection and try again.');
   });
   const data: unknown = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
@@ -88,6 +91,9 @@ export function setupAccountUi(
   $('auth-switch').addEventListener('click', () => {
     mode = mode === 'register' ? 'login' : 'register';
     $('auth-heading').textContent = mode === 'register' ? 'Create your account' : 'Sign in';
+    $('auth-note').textContent = mode === 'register'
+      ? 'Sign up to save your character. Your password needs at least 12 characters.'
+      : 'Welcome back. Sign in to play your character.';
     authSubmit.textContent = mode === 'register' ? 'Create account' : 'Sign in';
     $('password').setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
     $('auth-switch').textContent = mode === 'register'

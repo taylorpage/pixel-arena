@@ -56,4 +56,4 @@ button[aria-pressed=true].slot{border-color:#f8e26a;background:#4b2d50}
 .slot{display:grid;place-items:center;aspect-ratio:1;background:var(--bg);border:2px solid #4b2d50}
 .slot canvas{width:36px;height:36px;max-width:80%;max-height:80%}
 .backpack{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px}
-#leave-arena{margin-bottom:12px}
+#leave-arena{margin-bottom:12px}#auth-switch{margin-top:12px}
