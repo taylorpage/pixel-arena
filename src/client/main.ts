@@ -5,7 +5,7 @@ import type { Dungeon } from '../shared/dungeon.js';
 import type { Gear } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { chest, beetleFrames, heroFrames, itemColors, room, stairs } from './art.js';
+import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, room, shield, stairs } from './art.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
 
@@ -63,8 +63,10 @@ function beep(from: number, time: number, to = from, type: OscillatorType = 'squ
 }
 
 /* ---- the arena and dungeons ---- */
+const snap = (v: number) => Math.round(v * DETAIL) / DETAIL; // to the nearest pixel of the art
 class Arena extends Phaser.Scene {
   heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = []; chests: Phaser.GameObjects.Image[] = [];
+  swords: Phaser.GameObjects.Image[] = []; shields: Phaser.GameObjects.Image[] = [];
   shown: Dungeon | null = null;
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
   banner!: Phaser.GameObjects.Text;
@@ -72,24 +74,38 @@ class Arena extends Phaser.Scene {
   lastPos = [{ x: 0, y: 0, still: 0 }, { x: 0, y: 0, still: 0 }];
 
   create() {
+    this.cameras.main.setOrigin(0).setZoom(DETAIL); // everything below is placed in world pixels
     this.textures.addCanvas('room', room());
     this.textures.addCanvas('stairs', stairs());
     for (const opened of [false, true]) this.textures.addCanvas(`chest-${opened}`, chest(opened));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
-    this.backdrop = this.add.image(0, 0, 'room').setOrigin(0);
-    this.exit = this.add.image(0, 0, 'stairs').setVisible(false);
+    this.backdrop = this.add.image(0, 0, 'room').setOrigin(0).setScale(1 / DETAIL);
+    this.exit = this.add.image(0, 0, 'stairs').setScale(1 / DETAIL).setVisible(false);
     this.under = this.add.graphics().setDepth(5);
-    this.heroes = [0, 1].map(i => this.add.image(0, 0, `${this.look(i, {})}-down-0`).setOrigin(0.5, 8 / 14).setVisible(false).setDepth(10));
+    this.heroes = [0, 1].map(i => this.add.image(0, 0, `${this.look(i, {})}-down-0`).setOrigin(HERO.x / HERO.w, HERO.y / HERO.h).setScale(1 / DETAIL).setVisible(false));
+    this.swords = [0, 1].map(() => this.add.image(0, 0, this.blade()).setOrigin(BLADE.x / BLADE.w, (BLADE.y + 0.5) / BLADE.h).setScale(1 / DETAIL).setVisible(false));
+    this.shields = [0, 1].map(i => this.add.image(0, 0, this.shield(undefined, i, 'front', 'low')).setScale(1 / DETAIL).setVisible(false));
     this.over = this.add.graphics().setDepth(500);
-    this.banner = this.add.text(W / 2, 62, '', { fontFamily: '"Pixelify Sans", monospace', fontSize: '26px', color: '#f6e9dc', stroke: '#1d1024', strokeThickness: 5 }).setOrigin(0.5).setDepth(900);
+    this.banner = this.add.text(W / 2, 62, '', { fontFamily: '"Pixelify Sans", monospace', fontSize: '26px', color: '#f6e9dc', stroke: '#1d1024', strokeThickness: 5, resolution: DETAIL }).setOrigin(0.5).setDepth(900);
   }
 
   // Draws a fighter's pictures the first time an outfit is seen. Returns the start of their names.
-  look(i: number, { head, chest, hands, feet }: Gear) {
-    const key = `hero${i}-${[head, chest, hands, feet].join()}`;
+  look(i: number, { head, chest, hands, feet, accessory1, accessory2 }: Gear) {
+    const key = `hero${i}-${[head, chest, hands, feet, accessory1, accessory2].join()}`;
     if (!this.textures.exists(`${key}-down-0`)) {
-      for (const [frame, c] of heroFrames(i, { head, chest, hands, feet })) this.textures.addCanvas(`${key}-${frame}`, c);
+      for (const [frame, c] of heroFrames(i, { head, chest, hands, feet, accessory1, accessory2 })) this.textures.addCanvas(`${key}-${frame}`, c);
     }
+    return key;
+  }
+
+  blade(item?: string) {
+    const key = `blade-${item}`;
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, blade(item));
+    return key;
+  }
+  shield(...of: Parameters<typeof shield>) {
+    const key = `shield-${of.join()}`;
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, shield(...of));
     return key;
   }
 
@@ -101,13 +117,13 @@ class Arena extends Phaser.Scene {
     if (d) { this.textures.addCanvas('dungeon', room(d.map)); this.backdrop.setTexture('dungeon'); }
     this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
     for (const c of this.chests) c.destroy();
-    this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setDepth(1));
+    this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setScale(1 / DETAIL).setDepth(1));
     this.cameras.main.setScroll(0, 0);
   }
 
   update(time: number, delta: number) {
     this.under.clear(); this.over.clear();
-    for (const h of [...this.heroes, ...this.beetles]) h.setVisible(false);
+    for (const h of [...this.heroes, ...this.beetles, ...this.swords, ...this.shields]) h.setVisible(false);
     net?.update(read);
     const s = net?.snap, d = net?.dungeon ?? null;
     if (d !== this.shown) this.place(d);
@@ -123,22 +139,22 @@ class Arena extends Phaser.Scene {
   }
 
   follow(p: Player, map: string[]) {
-    const at = (p: number, view: number, size: number) => Math.round(Math.max(0, Math.min(size - view, p - view / 2)));
+    const at = (p: number, view: number, size: number) => snap(Math.max(0, Math.min(size - view, p - view / 2)));
     this.cameras.main.setScroll(at(p.x, W, map[0].length * T), at(p.y, H, map.length * T));
   }
 
   beetle(i: number, b: Beetle, time: number) {
-    const im = this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setOrigin(0.5, 6 / 11);
+    const im = this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setOrigin(0.5, 14 / 26).setScale(1 / DETAIL);
     if (b.hp <= 0) return;
     const ready = b.mode === 'ready', shake = ready && !calm.matches ? (Math.floor(time / 33) % 2 ? 1 : -1) : 0;
-    const x = Math.round(b.x) + shake, y = Math.round(b.y), [dx, dy] = DIRS[b.face];
+    const x = snap(b.x) + shake, y = snap(b.y), [dx, dy] = DIRS[b.face];
     im.setTexture(`beetle-${b.flash > 3 ? 'white' : b.face === 'up' ? 'back' : 'front'}`).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
-    const px = (g: Phaser.GameObjects.Graphics, c: number, a: number, b: number, w: number, h: number) => g.fillStyle(c).fillRect(Math.round(a), Math.round(b), w, h);
+    const px = (g: Phaser.GameObjects.Graphics, c: number, a: number, b: number, w: number, h: number) => g.fillStyle(c).fillRect(snap(a), snap(b), w, h);
     this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 7, y + 3, 14, 5);
     const back = b.face === 'up' ? this.under : this.over;
-    for (const edge of [1, 0]) for (let k = 0; k < 7; k++) { // the horn: its outline, then its color
-      const w = k < 3 ? 4 : k < 5 ? 3 : 2;
-      px(back, edge ? 0x1d1024 : ready ? 0xff8d7d : 0xf3e3c3, x + dx * (6 + k) - w / 2 - edge, y + dy * (4 + k) - w / 2 - edge, w + 2 * edge, w + 2 * edge);
+    for (const edge of [0.5, 0]) for (let k = 0; k < 14; k++) { // the horn: its outline, then its color
+      const w = 4 - Math.floor(k / 3) * 0.5, color = ready ? 0xff8d7d : k % 4 === 3 ? 0xcfb48f : 0xf3e3c3;
+      px(back, edge ? 0x1d1024 : color, x + dx * (6 + k / 2) - w / 2 - edge, y + dy * (4 + k / 2) - w / 2 - edge, w + 2 * edge, w + 2 * edge);
     }
     if (ready) { px(this.over, 0x1d1024, x - 2, y - 22, 4, 10); px(this.over, 0xe2503f, x - 1, y - 21, 2, 5); px(this.over, 0xe2503f, x - 1, y - 15, 2, 2); }
     if (b.mode === 'stun') this.dizzy(x, y - 10, time);
@@ -148,37 +164,32 @@ class Arena extends Phaser.Scene {
   dizzy(x: number, y: number, time: number) {
     for (let k = 0; k < 3; k++) {
       const a = time / 160 + k * 2.1;
-      this.over.fillStyle(0xf8e26a).fillRect(Math.round(x + Math.cos(a) * 8), Math.round(y + Math.sin(a) * 3), 2, 2);
+      this.over.fillStyle(0xf8e26a).fillRect(snap(x + Math.cos(a) * 8), snap(y + Math.sin(a) * 3), 2, 2);
     }
   }
 
   fighter(i: number, p: Player, gear: Gear, time: number, dead: boolean) {
     if (dead) return;
-    const x = Math.round(p.x), y = Math.round(p.y), last = this.lastPos[i];
+    const x = snap(p.x), y = snap(p.y), depth = 10 + y / 10, last = this.lastPos[i];
     if (Math.hypot(p.x - last.x, p.y - last.y) > 0.15) last.still = 0; else last.still++;
     last.x = p.x; last.y = p.y;
     const frame = last.still < 5 ? Math.floor(time / (p.blocking ? 190 : 110)) % 4 : 0;
     const flash = p.safe > 4 && Math.floor(time / 50) % 2 === 0;
-    this.heroes[i].setTexture(`${this.look(i, gear)}-${p.face}-${frame}`).setPosition(x, y).setVisible(!flash).setDepth(10 + y / 10); // lower on screen is in front, but always below the gear at 500
-    const back = p.face === 'up' ? this.under : this.over; // gear is behind you when you face away
-    const px = (g: Phaser.GameObjects.Graphics, c: number, a: number, b: number, w: number, h: number) => g.fillStyle(c).fillRect(Math.round(a), Math.round(b), w, h);
-    this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 6, y + 4, 12, 4);
+    this.heroes[i].setTexture(`${this.look(i, gear)}-${p.face}-${frame}`).setPosition(x, y).setVisible(!flash).setDepth(depth); // lower on screen is in front
+    this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 6.5, y + 4, 13, 4);
     if (flash) return;
-    const [dx, dy] = DIRS[p.face];
-    const paint = (item: string | undefined, part: 'w' | 'g', plain: string) => parseInt((itemColors(item)?.[part] ?? plain).slice(1), 16);
+    const [dx, dy] = DIRS[p.face], held = p.face === 'up' ? depth - 0.04 : depth + 0.04; // gear is behind you when you face away
     if (p.shield) {
-      const up = p.blocking, w = dx ? 4 : 9;
-      const sx = Math.round(x + dx * (up ? 8 : 5) + (dy && !up ? -6 * dy : 0)), sy = Math.round(y + dy * (up ? 6 : 2) + (dx ? 1 : 0));
-      px(back, 0x1d1024, sx - (w >> 1) - 1, sy - 5, w + 2, 11);
-      px(back, p.broken ? 0x6d5a6c : up ? paint(gear.shield, 'w', '#e7f2ee') : paint(gear.shield, 'g', '#9fc4bd'), sx - (w >> 1), sy - 4, w, 9);
-      px(back, i ? 0x4793cf : 0xd8483c, sx - (w >> 1) + (dx ? 1 : 3), sy - 2, dx ? 2 : 3, 5);
+      const up = p.blocking, view = dx ? 'side' : dy < 0 ? 'back' : 'front';
+      this.shields[i].setTexture(this.shield(gear.shield, i, view, p.broken ? 'broken' : up ? 'up' : 'low')).setFlipX(dx < 0).setVisible(true).setDepth(held + 0.01)
+        .setPosition(snap(x + dx * (up ? 8 : 6) + (dy && !up ? -6 * dy : 0)), snap(y + dy * (up ? (dy < 0 ? 13 : 6) : 2) + (dx ? 2 : 1)));
     }
-    const all = RULES.windup + RULES.active;
+    const all = RULES.windup + RULES.active, sword = this.swords[i].setTexture(this.blade(gear.weapon)).setVisible(true).setDepth(held);
     if (p.swing && p.swing <= all + 4) {
       const a = Math.atan2(dy, dx) - 1.3 + Math.min(1, p.swing / all) * 2.4;
-      for (let r = 6; r < 20; r++) px(back, r < 9 ? 0x7a3f2c : 0x1d1024, x + Math.cos(a) * r - 1, y + Math.sin(a) * r - 1, 3, 3);
-      for (let r = 9; r < 20; r++) px(back, paint(gear.weapon, 'w', '#ffffff'), x + Math.cos(a) * r, y + Math.sin(a) * r, 1, 1);
-    }
+      sword.setPosition(x + Math.cos(a) * 6, y + Math.sin(a) * 6).setRotation(a);
+    } else if (dx) sword.setPosition(x + dx * 2, y + 4).setRotation(dx > 0 ? -0.45 : Math.PI + 0.45); // at rest, pointing ahead, clear of the face
+    else sword.setPosition(x + dy * 7.5, y + 1.5).setRotation(-Math.PI / 2 + dy * 0.2);
     if (p.stagger) this.dizzy(x, y - 12, time);
   }
 
@@ -188,7 +199,7 @@ class Arena extends Phaser.Scene {
       const dot = this.add.rectangle(p.x, p.y, 2, 2, color).setDepth(600);
       this.tweens.add({ targets: dot, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, alpha: 0, duration: 320, onComplete: () => dot.destroy() });
     }
-    const t = this.add.text(p.x, p.y - 14, text, { fontFamily: '"Pixelify Sans", monospace', fontSize: '10px', color: '#' + color.toString(16).padStart(6, '0'), stroke: '#1d1024', strokeThickness: 2 }).setOrigin(0.5).setDepth(700);
+    const t = this.add.text(p.x, p.y - 14, text, { fontFamily: '"Pixelify Sans", monospace', fontSize: '10px', color: '#' + color.toString(16).padStart(6, '0'), stroke: '#1d1024', strokeThickness: 2, resolution: DETAIL }).setOrigin(0.5).setDepth(700);
     this.tweens.add({ targets: t, y: t.y - 14, duration: 700, onComplete: () => t.destroy() });
     if (shake && !calm.matches) this.cameras.main.shake(100, shake);
   }
@@ -219,7 +230,7 @@ class Arena extends Phaser.Scene {
 
 const arena = new Arena('arena');
 const game = new Phaser.Game({
-  type: Phaser.AUTO, parent: 'game', width: W, height: H, pixelArt: true, backgroundColor: '#1b0e20', banner: false,
+  type: Phaser.AUTO, parent: 'game', width: W * DETAIL, height: H * DETAIL, pixelArt: true, backgroundColor: '#1b0e20', banner: false,
   scale: { mode: Phaser.Scale.FIT }, input: { keyboard: false }, audio: { noAudio: true }, scene: arena,
 });
 

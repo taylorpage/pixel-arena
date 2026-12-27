@@ -27,6 +27,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | What wins fights | Mostly training, not skill. The controls stay simple |
 | Actions | Move, attack, and block if a shield is equipped |
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. The mouse does not aim: you face the way you last moved |
+| Art style | Pixel art with two art pixels for each world pixel, so gear is easy to see on the character. The world, speeds and hitboxes did not change |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
 | Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
@@ -86,7 +87,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, wins and losses, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column. In a dungeon, a meter shows your level and XP live, and reaching a level is announced on screen. The extra strength still waits for the next dungeon.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
-- **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
+- **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends raise health by 10 each until the dungeon ends. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning items or gold by playing. Use `npm run give`.
@@ -125,7 +126,7 @@ If something does not start:
 - Each feature gets its own branch, such as `feat/armor-slots`, then a fast-forward merge into `main`. Commit messages follow [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md).
 - `npm run dev` restarts the server on every change to its files, and the server applies new migrations to the local database when it starts. Finish a migration before saving it there.
 - Never edit a migration that has been applied. Add the next number instead.
-- To add an item: add it to `ITEMS` in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. No migration needed.
+- To add an item: add it to `ITEMS` in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. Its colors there are also used on the character. Keys starting with `iron-` or `steel-` are drawn as metal plates, all others as leather. No migration needed.
 - To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `home.ts`, and write a migration, because the database checks slot names.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
 - The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
@@ -150,7 +151,7 @@ If something does not start:
 | `src/server/index.ts` | Account API and Colyseus rooms that run matches and dungeons |
 | `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
 | `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the page around the game |
-| `src/client/art.ts` | Placeholder sprites, written as text |
+| `src/client/art.ts` | All the art. The hero is drawn in layers, one for each piece of gear. Icons are written as text |
 | `test/` | `rules.test.ts`, `dungeon.test.ts`, `run.test.ts` and `online.test.ts`. `trainer.ts` is a bot that plays dungeons |
 
 ### Rules for the code
@@ -183,12 +184,12 @@ The developer likes these numbers. Do not change them without asking.
 | Player stats at level L | Health 40 + 12(L-1), attack 5 + 2(L-1), defense 2(L-1) |
 | Damage | attack x 12 / (12 + defense), rounded, at least 1 |
 
-The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
+The room is 240 x 176 world pixels, or 15 x 11 tiles of 16. It is drawn at 480 x 352 (`DETAIL` in `art.ts`).
 
 ## Known limits
 
 - Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged.
-- Accessories are not drawn on fighters, and a weapon shows in the arena only while it swings.
+- Amulets show only from the front, and rings as a small dot on the hand. The backpack icons are still in the older, coarser style.
 - Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; only beetles give XP.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.

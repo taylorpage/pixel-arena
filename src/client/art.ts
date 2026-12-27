@@ -1,17 +1,12 @@
-// Original placeholder sprites, written as text so they are easy to edit.
+// All the art. Icons are written as text; everything in the game world is drawn from small blocks of color.
 import type { Gear } from '../shared/items.js';
 import { MAP, T } from '../shared/rules.js';
 
-const PAL: Record<string, string> = { k: '#1d1024', h: '#7a3f2c', s: '#f2bd90', r: '#d8483c', d: '#992f3b', b: '#5a3b4f', y: '#f3e3c3' };
-const BLUE = { ...PAL, h: '#d9b25c', r: '#4793cf', d: '#2f639c' };
-const LEGS = ['..kbbkkbbk..', '..kkk..kkk..'], STEP = ['..kbbkkkkk..', '..kkk.......'];
-const HEAD = ['...kkkkkk...', '..khhhhhhk..', '.khhhhhhhhk.'];
-const BODY = {
-  down: [...HEAD, '.khhsssshhk.', '.khsksskshk.', '.khsksskshk.', '..kssssssk..', '..kyyyyyyk..', '.krrrrrrrrk.', 'ksrrrrrrrrsk', 'ksrrddddrrsk', '.kkrrrrrrkk.'],
-  up: [...HEAD, '.khhhhhhhhk.', '.khhhhhhhhk.', '.khhhhhhhhk.', '..khhhhhhk..', '..kyyyyyyk..', '.krrryyrrrk.', 'ksrrryyrrrsk', 'ksrrddddrrsk', '.kkrrrrrrkk.'],
-  right: [...HEAD, '.khhhhssssk.', '.khhhsskssk.', '.khhhsskssk.', '..khssssssk.', '..kyyyyyyk..', '..krrrrrrk..', '..krrsrrrk..', '..krrssrrk..', '..kkrrrrkk..'],
-};
-const flip = (rows: string[]) => rows.map(r => [...r].reverse().join(''));
+// Pictures have DETAIL pixels for each pixel of the game world, which itself stays 240 x 176.
+export const DETAIL = 2;
+const K = '#1d1024', TILE = T * DETAIL;
+const PAL: Record<string, string> = { k: K, r: '#d8483c' };
+const TEAM = ['#d8483c', '#4793cf'], HAIR = ['#8a4a30', '#d9b25c'], SKIN = '#f2bd90';
 
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -22,24 +17,57 @@ function sprite(rows: string[], pal: Record<string, string>) {
   rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, j, 1, 1); } }));
   return c;
 }
+// Darker below 0, lighter above. Shadows lean purple and highlights lean cream, like the rest of the palette.
+function shade(color: string, by: number) {
+  const to = by < 0 ? [0x2a, 0x12, 0x38] : [0xff, 0xf4, 0xdc], k = Math.abs(by);
+  return '#' + to.map((t, i) => Math.round(parseInt(color.slice(1 + i * 2, 3 + i * 2), 16) * (1 - k) + t * k).toString(16).padStart(2, '0')).join('');
+}
+// A small grid to draw on with blocks of color. finish() puts a dark outline around whatever was drawn.
+function pen(w: number, h: number, top = 0) { // top: empty rows above y = 0
+  h += top;
+  const grid = Array.from({ length: h }, () => Array<string>(w).fill(''));
+  const R = (c: string, x: number, y: number, rw: number, rh = 1) => {
+    y += top;
+    for (let j = Math.max(0, y); j < Math.min(h, y + rh); j++) for (let i = Math.max(0, x); i < Math.min(w, x + rw); i++) grid[j][i] = c;
+  };
+  const M = (c: string, x: number, y: number, rw: number, rh = 1) => { R(c, x, y, rw, rh); R(c, w - x - rw, y, rw, rh); }; // and its mirror image
+  const finish = (flipped = false) => {
+    const { c, x } = canvas(w, h), at = (i: number, j: number) => grid[j]?.[i];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const color = grid[j][i] || (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1) ? K : '');
+      if (color) { x.fillStyle = color; x.fillRect(flipped ? w - 1 - i : i, j, 1, 1); }
+    }
+    return c;
+  };
+  return { R, M, finish };
+}
+
 export function room(map = MAP) {
-  const { c, x } = canvas(map[0].length * T, map.length * T);
+  const { c, x } = canvas(map[0].length * TILE, map.length * TILE);
   const near = [-1, 0, 1], floor = (i: number, j: number) => map[j]?.[i] === '.';
   const R = (col: string, a: number, b: number, w: number, h: number) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
+  R('#1b0e20', 0, 0, c.width, c.height); // solid rock, away from any floor
   map.forEach((row, j) => [...row].forEach((ch, i) => {
-    const a = i * T, b = j * T, v = (i * 7 + j * 13 + i * j * 3) % 11;
+    const a = i * TILE, b = j * TILE, v = (i * 7 + j * 13 + i * j * 3) % 11;
     if (ch === '.') {
-      R('#4c7f7b', a, b, T, T); R('#437370', a, b + 15, T, 1); R('#437370', a + 15, b, 1, T);
-      if (v < 3) { R('#5b9089', a + 4, b + 5, 3, 1); R('#437370', a + 9, b + 10, 4, 1); }
-      if (map[j - 1]?.[i] === '#') R('#33595b', a, b, T, 4);
-      if (row[i - 1] === '#') R('#3b6664', a, b, 3, T);
-    } else if (!near.some(dy => near.some(dx => floor(i + dx, j + dy)))) {
-      R('#1b0e20', a, b, T, T); // solid rock, away from any floor
-    } else {
-      R('#7d4a63', a, b, T, T); R('#96607a', a, b, T, 2); R('#5a3049', a, b + 7, T, 1); R('#5a3049', a, b + 15, T, 1);
-      R('#5a3049', a + (j % 2 ? 4 : 11), b + 2, 1, 5); R('#5a3049', a + (j % 2 ? 11 : 4), b + 8, 1, 7);
+      R(v % 3 ? '#4c7f7b' : '#4a7b78', a, b, 32, 32);
+      R('#568a84', a, b, 31, 1); R('#568a84', a, b, 1, 31); R('#3d6a69', a, b + 31, 32, 1); R('#3d6a69', a + 31, b, 1, 32);
+      if (v < 3) { R('#5b9089', a + 7, b + 9, 7, 1); R('#5b9089', a + 9, b + 10, 3, 1); R('#437370', a + 18, b + 21, 8, 1); R('#437370', a + 20, b + 22, 3, 1); }
+      if (v === 5) { R('#3d6a69', a + 20, b, 1, 6); R('#3d6a69', a + 19, b + 6, 1, 5); R('#3d6a69', a + 17, b + 11, 2, 1); R('#3d6a69', a + 20, b + 9, 4, 1); } // a crack
+      if (v === 8) { R('#5c9a6c', a + 3, b + 26, 6, 3); R('#5c9a6c', a + 5, b + 24, 3, 2); R('#74b37c', a + 5, b + 25, 2, 1); R('#74b37c', a + 4, b + 27, 1, 1); } // moss
+      if (map[j - 1]?.[i] === '#') { R('#2f5356', a, b, 32, 7); R('#3a6263', a, b + 7, 32, 3); }
+      if (row[i - 1] === '#') { R('#36605f', a, b, 5, 32); R('#407070', a + 5, b, 2, 32); }
+    } else if (near.some(dy => near.some(dx => floor(i + dx, j + dy)))) {
+      R('#5a3049', a, b, 32, 32); // mortar, then bricks: each has a light top edge and a dark bottom one
+      const brick = (bx: number, by: number, w: number, tone: number) => {
+        const color = ['#7d4a63', '#754560', '#855069'][tone % 3];
+        R(color, a + bx, b + by, w, 13); R(shade(color, 0.18), a + bx, b + by, w, 2); R(shade(color, -0.22), a + bx, b + by + 11, w, 2);
+      };
+      const cut = j % 2 ? 9 : 21;
+      brick(0, 1, cut, v); brick(cut + 2, 1, 30 - cut, v + 1); brick(0, 17, 30 - cut, v + 2); brick(32 - cut, 17, cut, v);
+      if (v === 4) { R('#96607a', a + 5, b + 6, 3, 1); R('#5a3049', a + 22, b + 23, 4, 1); }
       if (floor(i, j - 1) && floor(i, j + 1) && floor(i - 1, j) && floor(i + 1, j)) // a pillar
-        { R('#b07a90', a, b, T, 3); R('#40203a', a, b + 13, T, 3); }
+        { R('#b07a90', a, b, 32, 5); R('#c99aad', a, b, 32, 1); R('#40203a', a, b + 27, 32, 5); }
     }
   }));
   return c;
@@ -47,34 +75,46 @@ export function room(map = MAP) {
 
 // Stairs down, two tiles wide, which mark the way out of a dungeon.
 export function stairs() {
-  const { c, x } = canvas(2 * T, 2 * T);
-  x.fillStyle = '#1d1024'; x.fillRect(4, 4, 24, 24);
-  ['#f3e3c3', '#cdb3c4', '#8b6f86', '#5a3b4f'].forEach((color, i) => { x.fillStyle = color; x.fillRect(6, 6 + i * 5, 20, 4); });
-  return c;
+  const { R, finish } = pen(64, 64);
+  R('#8b6f86', 8, 8, 48, 48); R('#a88ca2', 8, 8, 48, 2); R('#5a3b4f', 8, 54, 48, 2); R(K, 12, 12, 40, 40);
+  ['#f3e3c3', '#d9c3c0', '#b096a8', '#806a80', '#54405a'].forEach((color, i) => {
+    R(color, 13 + i, 13 + i * 8, 38 - i * 2, 6); R(shade(color, 0.4), 13 + i, 13 + i * 8, 38 - i * 2, 1); R(shade(color, -0.35), 13 + i, 18 + i * 8, 38 - i * 2, 1);
+  });
+  return finish();
 }
 
-const BEETLE = [
-  '....kkkkkkkk....', '...kqqppppppk...', '..kqqpppnppppk..', '.kkqppppnppppkk.', 'k.kpppppnppppk.k', '.kkpppppnppppkk.',
-  'k.kkppppnpppkk.k', '..knnnnnnnnnnk..', '.kkneennnneenkk.', 'k..knnnnnnnnk..k', '....kkkkkkkk....',
-];
-// Three pictures: from the front, from behind (no eyes), and white for the moment it is hit.
-const CHEST = [
-  '.kkkkkkkkkkkk.', 'kwwwwwwwwwwwwk', 'kggggggggggggk', 'kggggggggggggk', 'kkkkkyyyykkkkk',
-  'kgggkykkykgggk', 'kggggyyyyggggk', 'kggggggggggggk', 'kddddddddddddk', '.kkkkkkkkkkkk.',
-];
-const OPENED = [
-  '.kkkkkkkkkkkk.', 'kggggggggggggk', 'kddddddddddddk', 'kkkkkkkkkkkkkk', 'knnnnnnnnnnnnk',
-  'knnnnnnnnnnnnk', 'kkkkkkkkkkkkkk', 'kggggggggggggk', 'kddddddddddddk', '.kkkkkkkkkkkk.',
-];
-export const chest = (opened: boolean) =>
-  sprite(opened ? OPENED : CHEST, { k: '#1d1024', w: '#e0a868', g: '#b5723c', d: '#7a4428', y: '#f8e26a', n: '#38203a' });
+export function chest(opened: boolean) {
+  const { R, M, finish } = pen(32, 26), wood = '#b5723c', gold = '#f0c84e';
+  R(wood, 3, 13, 26, 11); R(shade(wood, -0.3), 3, 21, 26, 3); R(shade(wood, -0.18), 3, 17, 26, 1); // the box
+  if (opened) {
+    R(shade(wood, -0.15), 3, 2, 26, 6); R(shade(wood, 0.15), 4, 1, 24, 2); R(shade(wood, -0.4), 3, 7, 26, 1);
+    R('#38203a', 4, 8, 24, 6); R('#21122a', 4, 8, 24, 2);
+  } else {
+    R(wood, 3, 5, 26, 7); R(shade(wood, 0.12), 4, 3, 24, 4); R(shade(wood, 0.35), 5, 3, 22, 1); R(K, 3, 12, 26, 1);
+  }
+  for (const [y, h] of opened ? [[1, 7], [14, 10]] : [[3, 9], [13, 11]]) { M(gold, 6, y, 3, h); M(shade(gold, 0.5), 6, y, 1, h); M(shade(gold, -0.35), 8, y, 1, h); }
+  if (opened) R(gold, 14, 14, 4, 3);
+  else { R(K, 12, 9, 8, 9); R(gold, 13, 10, 6, 7); R(shade(gold, 0.5), 13, 10, 6, 1); R(K, 15, 12, 2, 3); }
+  return finish();
+}
 
+// Three pictures: from the front, from behind (no eyes), and white for the moment it is hit.
 export function beetleFrames(): [string, HTMLCanvasElement][] {
-  const pal = { k: '#1d1024', p: '#6a4aa3', q: '#a57ae0', n: '#412c6b', e: '#f8e26a' };
-  return [
-    ['front', sprite(BEETLE, pal)], ['back', sprite(BEETLE, { ...pal, e: pal.n })],
-    ['white', sprite(BEETLE, Object.fromEntries(Object.keys(pal).map(k => [k, '#ffffff'])))],
-  ];
+  const draw = (back: boolean, only?: string) => {
+    const { R, M, finish } = pen(34, 26), is = (c: string) => only ?? c, shell = '#6a4aa3';
+    for (const [y, w] of [[8, 5], [13, 6], [18, 5]]) { M(is('#33224f'), 7 - w, y, w + 1, 2); M(is('#33224f'), 7 - w, y + 1, 2, 3); } // legs
+    [10, 14, 18, 20, 22, 22, 24, 24, 24, 24, 24, 24, 22, 22].forEach((w, i) => R(is(shade(shell, i > 10 ? -0.25 : 0)), 17 - w / 2, 2 + i, w)); // shell
+    R(is('#a57ae0'), 10, 4, 6, 2); R(is('#a57ae0'), 8, 6, 5, 3); R(is('#c9a8f2'), 10, 5, 3, 1); R(is('#c9a8f2'), 8, 7, 2, 1);
+    M(is('#543a86'), 8, 11, 3, 3); M(is('#543a86'), 12, 8, 2, 2);
+    R(is('#33224f'), 16, 2, 2, 14); R(is('#33224f'), 6, 15, 22, 1);
+    if (back) { R(is(shade(shell, -0.25)), 7, 16, 20, 4); R(is(shade(shell, -0.4)), 9, 20, 16, 2); R(is('#33224f'), 16, 16, 2, 6); }
+    else {
+      R(is('#412c6b'), 6, 16, 22, 5); R(is('#412c6b'), 8, 21, 18, 2); R(is('#574089'), 8, 16, 18, 1);
+      M(is('#f8e26a'), 8, 17, 4, 3); M(is('#fff6c9'), 8, 17, 2, 1); M(is(K), 10, 18, 2, 2);
+    }
+    return finish();
+  };
+  return [['front', draw(false)], ['back', draw(true)], ['white', draw(false, '#ffffff')]];
 }
 
 const SWORD = [
@@ -134,44 +174,153 @@ export function itemIcon(key: string) {
 }
 export const itemColors = (key?: string) => (key ? ICONS[key]?.[1] : undefined);
 
-type HeroFace = keyof typeof BODY;
-// One picture of the hero in their armor. With a side, that side's color stays on the collar and belt
-// over a chest piece, so two players in the same armor can still be told apart.
-function hero(face: HeroFace, legs: string[], gear: Gear, side?: number) {
-  const head = itemColors(gear.head), chest = itemColors(gear.chest), hands = itemColors(gear.hands), feet = itemColors(gear.feet);
-  const helmet = face === 'down' ? 4 : 7; // from the back and side it covers all the hair
-  // Give each covered part its own letters, so it can take the colors of the item worn there.
-  const rows = [...BODY[face], ...legs].map((row, j) =>
-    j < helmet && head ? row.replace(/h/g, j === 0 || j >= 3 ? 'G' : 'W')
-    : (j === 9 || j === 10) && hands ? row.replace(/s/g, 'N')
-    : j >= BODY[face].length && feet ? row.replace(/b/g, 'F') : row);
-  const pal: Record<string, string> = { ...(side ? BLUE : PAL) }, color = pal.r;
-  if (head) { pal.W = head.w; pal.G = head.g; }
-  if (hands) pal.N = hands.w; // the light shade, or gloves vanish against a matching chest piece
-  if (feet) pal.F = feet.g;
-  if (chest) { pal.r = chest.g; pal.d = chest.w; }
-  if (chest && side !== undefined) pal.y = pal.d = color;
-  return { rows, pal };
+// Metal gear is drawn as plates, everything else as leather or cloth. New items need no art here beyond their colors.
+const metal = (key?: string) => !!key && /^(iron|steel)-/.test(key);
+type HeroFace = 'down' | 'up' | 'right' | 'left';
+export const HERO = { w: 32, h: 40, x: 16, y: 26 }; // x, y: the point that stands on the fighter's position
+
+// One picture of the hero, drawn from the feet up, one layer for each thing they wear.
+// Their side's color stays on the collar, belt and helmet crest, so two players in the same armor can still be told apart.
+function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
+  const { R, M, finish } = pen(HERO.w, HERO.h - 2, 2), team = TEAM[side], hair = HAIR[side];
+  const step = [0, 1, 0, -1][frame], up = step ? 1 : 0; // the body rises a little with each step
+  const c = { head: itemColors(gear.head), chest: itemColors(gear.chest), hands: itemColors(gear.hands), feet: itemColors(gear.feet) };
+  const worn = [gear.accessory1, gear.accessory2].filter(k => k !== undefined);
+  const jewel = itemColors(worn.find(k => ICONS[k]?.[0] === AMULET)), ring = itemColors(worn.find(k => ICONS[k]?.[0] === RING));
+  const cloth = '#54456e', back = face === 'up', sideways = face === 'left' || face === 'right';
+
+  const leg = (x: number, lift: number, dark: boolean) => {
+    const t = (color: string) => (dark ? shade(color, -0.3) : color), boot = c.feet?.g ?? '#6e4334', tall = c.feet ? 7 : 4;
+    R(t(cloth), x, 27, 5, 9 - lift); R(t(shade(cloth, -0.25)), x + 4, 27, 1, 9 - lift);
+    R(t(boot), x, 37 - tall - lift, 5, tall); R(t(shade(boot, -0.35)), x, 36 - lift, 5, 1);
+    if (sideways) R(t(boot), x + 5, 34 - lift, 2, 3);
+    if (c.feet) { R(t(c.feet.w), x, 30 - lift, 5, 2); if (metal(gear.feet)) { R(t(c.feet.w), x + 1, 32 - lift, 1, 4); R(t(shade(boot, -0.35)), x, 33 - lift, 5, 1); } }
+  };
+  const arm = (x: number, dy: number, dark = false) => {
+    const t = (color: string) => (dark ? shade(color, -0.3) : color), y = 19 - up + dy, sleeve = c.chest && metal(gear.chest) ? '#6b6478' : team;
+    R(t(sleeve), x, y, 4, 5); R(t(shade(sleeve, -0.25)), x, y + 4, 4, 1);
+    if (c.hands) { R(t(c.hands.g), x, y + 4, 4, 5); R(t(c.hands.w), x, y + 4, 4, metal(gear.hands) ? 2 : 1); if (metal(gear.hands)) R(t(shade(c.hands.g, -0.4)), x, y + 7, 4, 1); }
+    else R(t(SKIN), x, y + 5, 4, 3);
+    if (ring && !dark) R(ring.r ?? ring.g, x + 1, y + 7, 2, 1);
+  };
+  const y = 18 - up;
+
+  if (sideways) {
+    if (step) { leg(step > 0 ? 9 : 16, 1, true); leg(step > 0 ? 16 : 9, 0, false); } else { leg(14, 0, true); leg(12, 0, false); }
+    arm(17 - step * 2, 0, true);
+    // Body
+    R(team, 11, y, 10, 11); R(shade(team, -0.28), 11, y, 3, 11);
+    if (c.chest) {
+      R(c.chest.g, 11, y + 1, 10, 7); R(shade(c.chest.g, -0.3), 11, y + 1, 3, 7); R(c.chest.w, 18, y + 1, 2, 5);
+      if (metal(gear.chest)) { R(c.chest.g, 20, y + 2, 2, 4); R(shade(c.chest.g, -0.2), 11, y + 9, 10, 3); }
+    }
+    R(shade(team, -0.1), 11, y + 8, 10, 1); R('#f3e3c3', 18, y + 8, 2, 1);
+    arm(14 + step * 2, 0);
+    if (c.chest) { const m = metal(gear.chest); R(c.chest.g, 13 + step, y, 6, m ? 5 : 3); R(c.chest.w, 13 + step, y, 6, m ? 2 : 1); if (m) R(shade(c.chest.g, -0.35), 13 + step, y + 4, 6, 1); }
+    // Head
+    const h = 3 - up;
+    R(hair, 10, h, 12, 1); R(hair, 8, h + 1, 15, 2); R(hair, 7, h + 3, 17, 10); R(hair, 8, h + 13, 9, 2);
+    R(SKIN, 15, h + 6, 9, 9); R(SKIN, 24, h + 10, 1, 2); R(shade(SKIN, -0.15), 15, h + 14, 8, 1); R(hair, 14, h + 5, 10, 2); R(hair, 14, h + 7, 3, 2);
+    R(shade(hair, 0.25), 11, h + 2, 7, 1); R(shade(hair, 0.25), 9, h + 4, 3, 1); R(shade(hair, -0.3), 7, h + 10, 6, 3); R(shade(hair, -0.3), 8, h + 13, 8, 2);
+    R(SKIN, 13, h + 9, 2, 3); R(K, 20, h + 8, 2, 4); R('#ffffff', 20, h + 8, 1, 1); R('#e8937c', 18, h + 12, 2, 1);
+    if (c.head) {
+      const { w, g } = c.head, d = shade(g, -0.35);
+      R(g, 10, h - 1, 12, 2); R(g, 8, h + 1, 15, 2); R(g, 7, h + 3, 18, 4); R(w, 12, h, 8, 1); R(w, 10, h + 2, 5, 2);
+      if (metal(gear.head)) {
+        R(g, 7, h + 7, 11, 8); R(d, 7, h + 12, 10, 3); R(w, 15, h + 7, 2, 7); R(w, 7, h + 6, 18, 1); R(g, 23, h + 7, 2, 4);
+        R(team, 8, h - 3, 12, 3); R(shade(team, 0.3), 10, h - 3, 9, 1); R(team, 5, h - 1, 4, 5); R(shade(team, -0.3), 5, h + 2, 2, 3);
+      } else { R(d, 7, h + 6, 19, 1); R(g, 10, h + 7, 4, 7); R(w, 10, h + 7, 1, 6); }
+    }
+    return finish(face === 'left');
+  }
+
+  leg(10, step > 0 ? 2 : 0, false); leg(17, step < 0 ? 2 : 0, false);
+  arm(5, step); arm(23, -step);
+  // Body
+  R(team, 9, y, 14, 11); R(shade(team, -0.28), 19, y + 1, 4, 10); R(shade(team, 0.2), 10, y + 2, 2, 5); R(shade(team, -0.4), 9, y + 10, 14, 1);
+  if (c.chest) {
+    const { w, g } = c.chest, d = shade(g, -0.35);
+    if (metal(gear.chest)) {
+      R(g, 9, y + 1, 14, 7); R(d, 20, y + 1, 3, 7); R(w, 10, y + 2, 4, 3); R(back ? d : w, 15, y + 1, 2, 7); R(d, 17, y + 3, 1, 5); R(d, 10, y + 6, 12, 1);
+      M(g, 9, y + 9, 6, 3); M(d, 9, y + 11, 6, 1); M(w, 9, y + 9, 6, 1);
+      M(g, 4, y, 6, 5); M(w, 5, y, 4, 2); M(d, 4, y + 4, 6, 1); // shoulder plates
+    } else {
+      R(g, 9, y + 1, 14, 9); R(d, 20, y + 1, 3, 9); M(w, 9, y + 1, 2, 9); M(g, 6, y, 4, 3); M(w, 6, y, 4, 1);
+      if (!back) { R(team, 14, y + 1, 4, 7); for (const j of [2, 4, 6]) R('#f3e3c3', 14, y + j, 4, 1); } // laces
+      else R(d, 15, y + 1, 2, 9);
+    }
+  }
+  R(shade(team, -0.1), 9, y + 8, 14, 1); R(shade(team, -0.45), 9, y + 9, 14, 1); if (!back) R('#f8e26a', 14, y + 8, 4, 2);
+  if (!back) R(c.chest ? team : '#f3e3c3', 12, y, 8, 1);
+  if (jewel && !back) { M(jewel.w, 12, y + 1, 1, 2); M(jewel.w, 13, y + 3, 1, 1); R(jewel.g, 14, y + 3, 4, 4); R(jewel.r ?? jewel.w, 15, y + 4, 2, 2); }
+  // Head
+  const h = 3 - up;
+  R(hair, 11, h, 10, 1); R(hair, 9, h + 1, 14, 2); R(hair, 7, h + 3, 18, 10); R(hair, 8, h + 13, 16, 2);
+  R(shade(hair, 0.25), 11, h + 2, 7, 1); R(shade(hair, 0.25), 9, h + 4, 4, 1);
+  if (back) { R(shade(hair, -0.3), 7, h + 10, 18, 3); R(shade(hair, -0.3), 9, h + 13, 14, 2); for (const x of [10, 15, 20]) R(shade(hair, -0.3), x, h + 7, 1, 4); }
+  else {
+    R(SKIN, 9, h + 7, 14, 7); R(SKIN, 10, h + 14, 12, 1); R(shade(SKIN, -0.15), 11, h + 14, 10, 1); M(shade(hair, -0.3), 7, h + 9, 2, 4);
+    R(hair, 9, h + 6, 14, 1); R(hair, 9, h + 7, 4, 1); R(hair, 15, h + 7, 5, 1); R(hair, 9, h + 8, 2, 1);
+    M(K, 11, h + 8, 2, 4); M('#ffffff', 11, h + 8, 1, 1); M('#e8937c', 9, h + 12, 2, 1); R('#b8695a', 15, h + 13, 2, 1);
+  }
+  if (c.head) {
+    const { w, g } = c.head, d = shade(g, -0.35);
+    R(g, 11, h - 1, 10, 2); R(g, 9, h + 1, 14, 2); R(g, 7, h + 3, 18, 4); R(d, 22, h + 3, 3, 4); R(w, 12, h, 6, 1); R(w, 10, h + 2, 4, 2);
+    if (metal(gear.head)) {
+      if (back) { R(g, 7, h + 6, 18, 9); R(d, 21, h + 5, 4, 10); R(d, 7, h + 12, 18, 1); R(w, 9, h + 6, 2, 5); }
+      else { M(g, 7, h + 6, 3, 9); M(g, 9, h + 12, 3, 3); R(w, 7, h + 6, 18, 1); R(w, 15, h + 6, 2, 6); M(d, 9, h + 7, 1, 5); }
+      R(team, 14, h - 3, 4, 7); R(shade(team, 0.3), 14, h - 3, 1, 6); R(shade(team, -0.3), 17, h - 2, 1, 6); // crest
+      if (back) R(team, 14, h + 4, 4, 7);
+    } else {
+      R(d, 15, h, 2, 6); R(d, 7, h + 6, 18, 1);
+      if (back) { R(g, 7, h + 7, 18, 5); R(d, 7, h + 11, 18, 1); } else { M(g, 6, h + 7, 3, 6); M(w, 6, h + 7, 1, 5); }
+    }
+  }
+  return finish();
 }
 
-// Every walking picture of an arena fighter. Names look like left-2: facing, frame.
-export function heroFrames(side: number, gear: Gear) {
-  return (['down', 'up', 'right', 'left'] as const).flatMap(face =>
-    [LEGS, STEP, LEGS, flip(STEP)].map((legs, f): [string, HTMLCanvasElement] => {
-      const left = face === 'left', { rows, pal } = hero(left ? 'right' : face, left ? flip(legs) : legs, gear, side);
-      return [`${face}-${f}`, sprite(left ? flip(rows) : rows, pal)];
-    }));
+// Every walking picture of a fighter. Names look like left-2: facing, frame.
+export const heroFrames = (side: number, gear: Gear) => (['down', 'up', 'right', 'left'] as const).flatMap(face =>
+  [0, 1, 2, 3].map((frame): [string, HTMLCanvasElement] => [`${face}-${frame}`, hero(face, frame, gear, side)]));
+
+// A sword pointing right, held by the grip at its left end.
+export const BLADE = { w: 36, h: 11, x: 4, y: 5 };
+export function blade(key = 'training-sword') {
+  const { R, finish } = pen(BLADE.w, BLADE.h), { w, g } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' }, wide = key === 'steel-sword' ? 1 : 0;
+  R('#f0c84e', 1, 4, 2, 3); R('#7a3f2c', 3, 4, 5, 3); R('#a05a3c', 3, 4, 5, 1); // pommel and grip
+  R(metal(key) ? '#f0c84e' : shade(g, -0.3), 8, 1, 2, 9); R(shade(g, -0.35), 8, 8, 2, 2);
+  R(g, 10, 3 - wide, 21, 5 + 2 * wide); R(w, 10, 3 - wide, 21, 2 + wide); R(shade(g, -0.3), 10, 7 + wide, 21, 1); R(g, 31, 4 - wide, 2, 3 + 2 * wide); R(w, 31, 4, 3, 2);
+  if (metal(key)) R(shade(g, -0.2), 11, 5, 15, 1);
+  return finish();
+}
+
+// A shield as seen from the front, the side or behind. It lights up while raised and turns grey when the guard is broken.
+export function shield(key: string | undefined, side: number, view: 'front' | 'side' | 'back', state: 'low' | 'up' | 'broken') {
+  const base = itemColors(key) ?? { w: '#e7f2ee', g: '#9fc4bd' }, tone = (color: string) => (state === 'broken' ? '#6d5a6c' : state === 'up' ? shade(color, 0.22) : color);
+  const g = tone(base.g), w = state === 'up' ? '#fff8e6' : tone(base.w), d = shade(g, -0.35), team = state === 'broken' ? '#8b6f86' : TEAM[side];
+  if (view === 'side') {
+    const { R, finish } = pen(9, 24);
+    R(g, 2, 3, 5, 17); R(g, 3, 1, 3, 21); R(w, 5, 3, 2, 17); R(w, 4, 1, 2, 2); R(team, 5, 8, 3, 6); R(d, 2, 3, 1, 17);
+    return finish();
+  }
+  const { R, M, finish } = pen(20, 24);
+  const rows = [16, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 16, 16, 14, 14, 12, 10, 8, 6, 4];
+  rows.forEach((n, i) => { R(w, 10 - n / 2, 1 + i, n); if (i > 1 && n > 4) R(g, 12 - n / 2, 1 + i, n - 4); });
+  R(d, 15, 3, 1, 12);
+  if (view === 'back') { R(d, 5, 7, 10, 2); R('#7a3f2c', 8, 5, 4, 8); return finish(); }
+  if (!metal(key)) { R(d, 6, 3, 1, 13); R(d, 13, 3, 1, 13); } else M(w, 3, 5, 1, 1);
+  R(team, 8, 5, 4, 11); R(team, 5, 8, 10, 4); R(shade(team, 0.3), 8, 5, 1, 11); R(shade(team, -0.25), 5, 11, 10, 1); // emblem
+  return finish();
 }
 
 // The hero standing on the arena floor, wearing their gear.
 // Taller than needed: the page fits the width and trims the floor above and below.
 export function portrait(gear: Gear) {
-  const { c, x } = canvas(40, 110);
-  x.drawImage(room(), 5 * T, 2 * T, 40, 110, 0, 0, 40, 110);
-  x.fillStyle = '#1b0e204d'; x.fillRect(14, 60, 12, 4);
-  const { rows, pal } = hero('down', LEGS, gear);
-  x.drawImage(sprite(rows, pal), 14, 48);
-  if (gear.weapon) x.drawImage(itemIcon(gear.weapon), 25, 47);
-  if (gear.shield) x.drawImage(itemIcon(gear.shield), 4, 52);
+  const { c, x } = canvas(80, 220);
+  x.drawImage(room(), 5 * TILE, 2 * TILE, 80, 220, 0, 0, 80, 220);
+  x.fillStyle = '#1b0e204d'; x.fillRect(27, 124, 26, 8);
+  if (gear.weapon) { x.save(); x.translate(55, 119); x.rotate(-Math.PI / 2); x.drawImage(blade(gear.weapon), -BLADE.x - 2, -BLADE.y); x.restore(); }
+  x.drawImage(hero('down', 0, gear), 24, 90);
+  if (gear.shield) x.drawImage(shield(gear.shield, 0, 'front', 'low'), 15, 106);
   return c;
 }
