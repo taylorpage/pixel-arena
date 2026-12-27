@@ -22,22 +22,34 @@ function sprite(rows: string[], pal: Record<string, string>) {
   rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, j, 1, 1); } }));
   return c;
 }
-export function room() {
-  const { c, x } = canvas(MAP[0].length * T, MAP.length * T);
+export function room(map = MAP) {
+  const { c, x } = canvas(map[0].length * T, map.length * T);
+  const near = [-1, 0, 1], floor = (i: number, j: number) => map[j]?.[i] === '.';
   const R = (col: string, a: number, b: number, w: number, h: number) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
-  MAP.forEach((row, j) => [...row].forEach((ch, i) => {
+  map.forEach((row, j) => [...row].forEach((ch, i) => {
     const a = i * T, b = j * T, v = (i * 7 + j * 13 + i * j * 3) % 11;
     if (ch === '.') {
       R('#4c7f7b', a, b, T, T); R('#437370', a, b + 15, T, 1); R('#437370', a + 15, b, 1, T);
       if (v < 3) { R('#5b9089', a + 4, b + 5, 3, 1); R('#437370', a + 9, b + 10, 4, 1); }
-      if (MAP[j - 1]?.[i] === '#') R('#33595b', a, b, T, 4);
+      if (map[j - 1]?.[i] === '#') R('#33595b', a, b, T, 4);
       if (row[i - 1] === '#') R('#3b6664', a, b, 3, T);
+    } else if (!near.some(dy => near.some(dx => floor(i + dx, j + dy)))) {
+      R('#1b0e20', a, b, T, T); // solid rock, away from any floor
     } else {
       R('#7d4a63', a, b, T, T); R('#96607a', a, b, T, 2); R('#5a3049', a, b + 7, T, 1); R('#5a3049', a, b + 15, T, 1);
       R('#5a3049', a + (j % 2 ? 4 : 11), b + 2, 1, 5); R('#5a3049', a + (j % 2 ? 11 : 4), b + 8, 1, 7);
-      if (j > 0 && j < MAP.length - 1 && i > 0 && i < row.length - 1) { R('#b07a90', a, b, T, 3); R('#40203a', a, b + 13, T, 3); }
+      if (floor(i, j - 1) && floor(i, j + 1) && floor(i - 1, j) && floor(i + 1, j)) // a pillar
+        { R('#b07a90', a, b, T, 3); R('#40203a', a, b + 13, T, 3); }
     }
   }));
+  return c;
+}
+
+// Stairs down, two tiles wide, which mark the way out of a dungeon.
+export function stairs() {
+  const { c, x } = canvas(2 * T, 2 * T);
+  x.fillStyle = '#1d1024'; x.fillRect(4, 4, 24, 24);
+  ['#f3e3c3', '#cdb3c4', '#8b6f86', '#5a3b4f'].forEach((color, i) => { x.fillStyle = color; x.fillRect(6, 6 + i * 5, 20, 4); });
   return c;
 }
 

@@ -44,6 +44,8 @@ function itemButton(item: Item, label: string) {
   return b;
 }
 
+export const currentCharacter = () => character;
+
 export function renderHome(c: Character) {
   character = c; selected = null; busy = false;
   setMessage('');

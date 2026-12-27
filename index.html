@@ -54,6 +54,7 @@
         </div>
         <dl id="home-stats" class="stats"></dl>
         <button id="enter-arena" type="button">Enter the arena</button>
+        <button id="enter-dungeon" class="secondary" type="button">Walk the random hallways</button>
       </section>
       <section class="panel">
         <div class="heading"><h2>Backpack</h2><span id="home-count" class="note"></span></div>
@@ -67,7 +68,8 @@
   <section id="game-page" hidden>
     <button id="leave-arena" class="secondary" type="button">Back to character</button>
     <section class="case">
-      <div class="hud">
+      <div id="dungeon-bar" class="dungeon-bar" hidden><span id="dungeon-seed"></span><button id="new-hallways" class="secondary" type="button">New hallways</button></div>
+      <div id="hud" class="hud">
         <div id="p0"><div class="name"><span class="who">Red</span><span class="hp"></span></div><div class="bar"><i></i></div><div class="guard"><i></i></div></div>
         <div id="p1"><div class="name"><span class="who">Blue</span><span class="hp"></span></div><div class="bar"><i></i></div><div class="guard"><i></i></div></div>
       </div>
@@ -77,7 +79,7 @@
       </div>
     </section>
     <div class="low">
-      <section>
+      <section id="connection">
         <h2>Connection</h2>
         <label for="lag">Fake lag, round trip <output id="lag-o">0 ms</output><input id="lag" type="range" min="0" max="300" step="20" value="0"></label>
         <label for="jitter">Random extra delay <output id="jitter-o">0 ms</output><input id="jitter" type="range" min="0" max="100" step="10" value="0"></label>
@@ -86,7 +88,7 @@
       <section>
         <h2>Controls</h2>
         <p>Move with the arrow keys or WASD. Attack with J or Space. Hold K or Shift to block.</p>
-        <p class="note">Blocking a sword staggers the attacker. The thin bar is your guard: if it runs out, you cannot block until it refills.</p>
+        <p id="block-help" class="note">Blocking a sword staggers the attacker. The thin bar is your guard: if it runs out, you cannot block until it refills.</p>
       </section>
     </div>
   </section>

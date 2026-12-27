@@ -3,7 +3,8 @@
 
 export const W = 240, H = 176, T = 16, TPS = 60;
 
-export const MAP = [
+// Maps are rows of tiles: '.' is floor, anything else is solid. This one is the arena.
+export const MAP: readonly string[] = [
   '###############',
   '#.............#',
   '#.............#',
@@ -75,12 +76,12 @@ export function spawn(slot: number, { level, shield, ...gear }: Loadout): Player
   };
 }
 
-const solid = (x: number, y: number) => MAP[Math.floor(y / T)]?.[Math.floor(x / T)] !== '.';
-const stuck = (x: number, y: number) =>
-  solid(x - HW, y - HH) || solid(x + HW, y - HH) || solid(x - HW, y + HH) || solid(x + HW, y + HH);
-function move(p: Player, dx: number, dy: number) {
-  if (dx && !stuck(p.x + dx, p.y)) p.x += dx;
-  if (dy && !stuck(p.x, p.y + dy)) p.y += dy;
+const solid = (map: readonly string[], x: number, y: number) => map[Math.floor(y / T)]?.[Math.floor(x / T)] !== '.';
+const stuck = (map: readonly string[], x: number, y: number) =>
+  solid(map, x - HW, y - HH) || solid(map, x + HW, y - HH) || solid(map, x - HW, y + HH) || solid(map, x + HW, y + HH);
+function move(p: Player, dx: number, dy: number, map: readonly string[]) {
+  if (dx && !stuck(map, p.x + dx, p.y)) p.x += dx;
+  if (dy && !stuck(map, p.x, p.y + dy)) p.y += dy;
 }
 const faceOf = (x: number, y: number): Face =>
   Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
@@ -89,11 +90,11 @@ export const swinging = (p: Player) => p.swing > RULES.windup && p.swing <= RULE
 
 // One tick of one player: moving, swinging, blocking. It never touches the other player,
 // which is what lets the browser replay it safely. Returns true when a swing starts.
-export function stepPlayer(p: Player, input: Input, live = true): boolean {
+export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boolean {
   const R = RULES;
   if (p.safe) p.safe--;
   if (p.vx || p.vy) {
-    move(p, p.vx, p.vy);
+    move(p, p.vx, p.vy, map);
     p.vx *= 0.82; p.vy *= 0.82;
     if (Math.abs(p.vx) + Math.abs(p.vy) < 0.1) p.vx = p.vy = 0;
   }
@@ -120,7 +121,7 @@ export function stepPlayer(p: Player, input: Input, live = true): boolean {
         if (!diagonal || dx * x + dy * y <= 0) p.face = faceOf(x, y);
       }
       const v = R.walk * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1);
-      move(p, x * v, y * v);
+      move(p, x * v, y * v, map);
     }
   }
 

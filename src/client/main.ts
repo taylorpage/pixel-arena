@@ -1,10 +1,11 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
-import type { Gear } from '../shared/items.js';
-import { DIRS, H, RULES, TPS, W, type Input, type Player } from '../shared/rules.js';
+import { hallways, type Dungeon } from '../shared/dungeon.js';
+import { gearOf, loadoutOf, type Gear } from '../shared/items.js';
+import { DIRS, H, RULES, T, TPS, W, spawn, stepPlayer, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { heroFrames, itemColors, room } from './art.js';
-import { refreshHome, renderHome } from './home.js';
+import { heroFrames, itemColors, room, stairs } from './art.js';
+import { currentCharacter, refreshHome, renderHome } from './home.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -16,6 +17,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let net: NetGame | null = null;
 let joining: NetGame | null = null; // still connecting; cleared by signing out
 let characterName = '';
+// A walk through random hallways. Only this browser runs it, because nothing is won or saved there yet.
+let walk: { dungeon: Dungeon; p: Player; gear: Gear; time: number; done: boolean } | null = null;
 
 /* ---- keyboard ---- */
 const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', ShiftLeft: 'b', ShiftRight: 'b' };
@@ -50,11 +53,14 @@ class Arena extends Phaser.Scene {
   heroes: Phaser.GameObjects.Image[] = [];
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
   banner!: Phaser.GameObjects.Text;
+  backdrop!: Phaser.GameObjects.Image; exit!: Phaser.GameObjects.Image;
   lastPos = [{ x: 0, y: 0, still: 0 }, { x: 0, y: 0, still: 0 }];
 
   create() {
     this.textures.addCanvas('room', room());
-    this.add.image(0, 0, 'room').setOrigin(0);
+    this.textures.addCanvas('stairs', stairs());
+    this.backdrop = this.add.image(0, 0, 'room').setOrigin(0);
+    this.exit = this.add.image(0, 0, 'stairs').setVisible(false);
     this.under = this.add.graphics().setDepth(5);
     this.heroes = [0, 1].map(i => this.add.image(0, 0, `${this.look(i, {})}-down-0`).setOrigin(0.5, 8 / 14).setVisible(false).setDepth(10));
     this.over = this.add.graphics().setDepth(500);
@@ -70,17 +76,45 @@ class Arena extends Phaser.Scene {
     return key;
   }
 
-  update(time: number) {
-    net?.update(read);
+  // Shows a dungeon, or the arena when there is none.
+  place(d: Dungeon | null) {
+    this.backdrop.setTexture('room');
+    if (this.textures.exists('hallways')) this.textures.remove('hallways');
+    if (d) { this.textures.addCanvas('hallways', room(d.map)); this.backdrop.setTexture('hallways'); }
+    this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
+    this.cameras.main.setScroll(0, 0);
+  }
+
+  update(time: number, delta: number) {
     this.under.clear(); this.over.clear();
-    const s = net?.snap;
     this.heroes.forEach(h => h.setVisible(false));
+    if (walk) { this.stroll(walk, time, delta); return; }
+    net?.update(read);
+    const s = net?.snap;
     if (net && s) for (let i = 0; i < 2; i++) {
       const p = i === net.slot ? net.mine : net.foe;
       if (p) this.fighter(i, p, s.gear[i] ?? {}, time, s.phase === 'over' && s.winner === 1 - i && p.hp <= 0);
     }
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
     hud();
+  }
+
+  stroll(w: NonNullable<typeof walk>, time: number, delta: number) {
+    const { p, dungeon: { map, exit } } = w;
+    w.time = Math.min(w.time + (delta * TPS) / 1000, 10);
+    for (; w.time >= 1; w.time--) {
+      if (w.done) continue;
+      if (stepPlayer(p, read(), true, map)) beep(420, 0.08, 180, 'triangle');
+      if (Math.hypot(p.x - exit.x, p.y - exit.y) < 10) {
+        w.done = true;
+        beep(300, 0.5, 900);
+        show('You found the way out', 'The next hallways will be different.', 'New hallways');
+        $('go').focus();
+      }
+    }
+    this.fighter(0, p, w.gear, time, false);
+    const follow = (at: number, view: number, size: number) => Math.round(Math.max(0, Math.min(size - view, at - view / 2)));
+    this.cameras.main.setScroll(follow(p.x, W, map[0].length * T), follow(p.y, H, map.length * T));
   }
 
   fighter(i: number, p: Player, gear: Gear, time: number, dead: boolean) {
@@ -90,7 +124,7 @@ class Arena extends Phaser.Scene {
     last.x = p.x; last.y = p.y;
     const frame = last.still < 5 ? Math.floor(time / (p.blocking ? 190 : 110)) % 4 : 0;
     const flash = p.safe > 4 && Math.floor(time / 50) % 2 === 0;
-    this.heroes[i].setTexture(`${this.look(i, gear)}-${p.face}-${frame}`).setPosition(x, y).setVisible(!flash).setDepth(10 + y);
+    this.heroes[i].setTexture(`${this.look(i, gear)}-${p.face}-${frame}`).setPosition(x, y).setVisible(!flash).setDepth(10 + y / 10); // lower on screen is in front, but always below the gear at 500
     const back = p.face === 'up' ? this.under : this.over; // gear is behind you when you face away
     const px = (g: Phaser.GameObjects.Graphics, c: number, a: number, b: number, w: number, h: number) => g.fillStyle(c).fillRect(Math.round(a), Math.round(b), w, h);
     this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 6, y + 4, 12, 4);
@@ -174,6 +208,7 @@ function show(title: string, text: string, button: string) {
 $('go').onclick = async () => {
   audio ??= new AudioContext(); void audio.resume();
   $('go').blur();
+  if (walk) { startWalk(); return; }
   if (net) { net.rematch(); return; }
   const n = new NetGame();
   n.lag = +field('lag').value; n.jitter = +field('jitter').value;
@@ -204,18 +239,34 @@ setInterval(() => { $('net').textContent = net ? `Measured round trip: ${Math.ro
 function leaveArena() {
   const active = net;
   net = joining = null;
+  if (walk) { walk = null; arena.place(null); }
   held.clear();
   show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
   return active?.leave().catch(error => console.error('Could not leave the arena.', error));
 }
 
-$('enter-arena').onclick = () => {
+function openGame(dungeon: boolean) {
   setStage('game');
+  for (const id of ['hud', 'connection', 'block-help']) $(id).hidden = dungeon;
+  $('dungeon-bar').hidden = !dungeon;
   // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
   game.scale.getParentBounds();
   game.scale.refresh();
-  $('go').focus();
+}
+function startWalk() {
+  const c = currentCharacter(), dungeon = hallways(1 + Math.floor(Math.random() * 999_999));
+  walk = { dungeon, p: { ...spawn(0, loadoutOf(c)), ...dungeon.start, face: 'down' }, gear: gearOf(c.items), time: 0, done: false };
+  arena.place(dungeon);
+  $('dungeon-seed').textContent = `Hallways number ${dungeon.seed}. Find the stairs.`;
+  show('', '', '');
+}
+$('enter-arena').onclick = () => { openGame(false); $('go').focus(); };
+$('enter-dungeon').onclick = () => {
+  audio ??= new AudioContext(); void audio.resume();
+  openGame(true);
+  startWalk();
 };
+$('new-hallways').onclick = () => { $('new-hallways').blur(); startWalk(); };
 $('leave-arena').onclick = () => {
   const phase = net?.snap?.phase;
   if ((phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;

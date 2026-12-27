@@ -43,7 +43,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 
 ## Commands
 
-- `npm test`: rule and account tests, plus authenticated bots fighting through the real server with fake lag (about 45 seconds; PostgreSQL must be running)
+- `npm test`: rule, dungeon and account tests, plus authenticated bots fighting through the real server with fake lag (about 45 seconds; PostgreSQL must be running)
 - `npm run check`: type check
 - `npm run give -- "Character name" iron-sword`: give a character an item, or `gold 100` or `xp 100`. For development, until dungeons hand out loot. Run it with no arguments to list the items.
 - `npm run build`: build the browser part. For deployment, keep the frontend and API on the same site for the current `SameSite=Lax` session cookie, set `CLIENT_ORIGIN` to the frontend origin, set `NODE_ENV=production`, set `TRUST_PROXY_HOPS` to the number of reverse proxies in front of the server (so sign-in limits apply per player), and configure `VITE_SERVER` and `VITE_API`.
