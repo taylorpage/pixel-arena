@@ -6,7 +6,7 @@ import { loadoutOf, type Gear, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
-import { GearView, itemName } from './gear.js';
+import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
 
@@ -253,6 +253,7 @@ const game = new Phaser.Game({
 });
 
 /* ---- page around the game ---- */
+const shownGear = ['', '']; // so the lists are only made again when gear changes
 function hud() {
   const s = net?.snap;
   for (let i = 0; i < 2; i++) {
@@ -261,6 +262,8 @@ function hud() {
     box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p && !s?.dungeon ? `, level ${p.level}` : '');
     box.querySelector('.hp')!.textContent = !p ? '' : p.endless ? 'Unlimited' : `${p.hp} / ${p.max}`;
     set('.bar i', p ? p.hp / p.max : 0); set('.guard i', p?.shield ? p.guard / RULES.guard : 0);
+    const gear = (p && s?.gear[i]) || {}, worn = JSON.stringify([gear, !!s?.dungeon]);
+    if (worn !== shownGear[i]) { shownGear[i] = worn; $(`worn${i}`).replaceChildren(...wornText(gear, !!s?.dungeon)); }
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
   if (!net || !s) return;

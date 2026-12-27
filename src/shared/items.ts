@@ -17,7 +17,7 @@ export const NO_PERKS = {
   revive: 0, // above 0: get up again after falling, once per dungeon
 };
 export type Perks = typeof NO_PERKS;
-export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; drop?: number } & Partial<Perks>;
+export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; drop?: number; common?: boolean } & Partial<Perks>;
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
 export type RunItem = Item & { found?: boolean }; // found: picked up in the current dungeon, so not saved yet
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
@@ -29,22 +29,23 @@ export type Character = {
 export const slotsFor = (type: ItemType): Slot[] => (type === 'accessory' ? ['accessory1', 'accessory2'] : [type]);
 
 // Starter gear adds nothing, so a new character fights exactly as before.
+// common: basic gear, so its name is not shown on screen while playing.
 // drop: how often dungeon chests hold it, compared with the others. Without one, they never do.
 // The other numbers are first guesses. For scale, one level is worth 12 health, 2 attack and 2 defense.
 export const ITEMS: Record<string, ItemKind> = {
-  'training-sword': { name: 'Training sword', type: 'weapon' },
-  'iron-sword': { name: 'Iron sword', type: 'weapon', atk: 2, drop: 6 },
+  'training-sword': { name: 'Training sword', type: 'weapon', common: true },
+  'iron-sword': { name: 'Iron sword', type: 'weapon', atk: 2, drop: 6, common: true },
   'steel-sword': { name: 'Steel sword', type: 'weapon', atk: 4, drop: 2 },
-  'wooden-shield': { name: 'Wooden shield', type: 'shield' },
-  'iron-shield': { name: 'Iron shield', type: 'shield', def: 1, drop: 6 },
-  'leather-cap': { name: 'Leather cap', type: 'head', hp: 2, drop: 10 },
-  'iron-helm': { name: 'Iron helm', type: 'head', def: 1, drop: 5 },
-  'leather-armor': { name: 'Leather vest', type: 'chest', def: 1, drop: 10 },
-  'iron-armor': { name: 'Iron chestplate', type: 'chest', def: 3, drop: 3 },
-  'leather-gloves': { name: 'Leather gloves', type: 'hands', hp: 2, drop: 10 },
-  'iron-gauntlets': { name: 'Iron gauntlets', type: 'hands', atk: 1, drop: 5 },
-  'leather-boots': { name: 'Leather boots', type: 'feet', hp: 2, drop: 10 },
-  'iron-boots': { name: 'Iron boots', type: 'feet', def: 1, drop: 5 },
+  'wooden-shield': { name: 'Wooden shield', type: 'shield', common: true },
+  'iron-shield': { name: 'Iron shield', type: 'shield', def: 1, drop: 6, common: true },
+  'leather-cap': { name: 'Leather cap', type: 'head', hp: 2, drop: 10, common: true },
+  'iron-helm': { name: 'Iron helm', type: 'head', def: 1, drop: 5, common: true },
+  'leather-armor': { name: 'Leather vest', type: 'chest', def: 1, drop: 10, common: true },
+  'iron-armor': { name: 'Iron chestplate', type: 'chest', def: 3, drop: 3, common: true },
+  'leather-gloves': { name: 'Leather gloves', type: 'hands', hp: 2, drop: 10, common: true },
+  'iron-gauntlets': { name: 'Iron gauntlets', type: 'hands', atk: 1, drop: 5, common: true },
+  'leather-boots': { name: 'Leather boots', type: 'feet', hp: 2, drop: 10, common: true },
+  'iron-boots': { name: 'Iron boots', type: 'feet', def: 1, drop: 5, common: true },
   'power-ring': { name: 'Ring of power', type: 'accessory', atk: 1, drop: 3 },
   'guard-amulet': { name: 'Guard amulet', type: 'accessory', def: 1, drop: 3 },
   'health-charm': { name: 'Health charm', type: 'accessory', hp: 6, drop: 4 },

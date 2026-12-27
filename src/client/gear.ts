@@ -1,6 +1,6 @@
 // What a character wears and carries, with a comparison before every change.
 // The main page and the dungeon's gear menu each have one.
-import { gearOf, itemKind, loadoutOf, moveItem, perksOf, SLOTS, slotsFor, type ItemKind, type ItemType, type Perks, type RunItem, type Slot } from '../shared/items.js';
+import { gearOf, itemKind, loadoutOf, moveItem, perksOf, SLOTS, slotsFor, type Gear, type ItemKind, type ItemType, type Perks, type RunItem, type Slot } from '../shared/items.js';
 import { stats } from '../shared/rules.js';
 import { itemIcon, portrait } from './art.js';
 
@@ -43,6 +43,34 @@ const bonus = (k: ItemKind) => {
   return [added, special && `In dungeons: ${special}`].filter(Boolean).join('. ') || 'No bonus';
 };
 export const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
+
+// Shorter words for the corner of the screen. The item's name already tells the rest.
+const SHORT: [keyof Effects, (n: number) => string][] = [
+  ['endless', () => 'Unlimited health'],
+  ['speed', n => `${n}x speed`],
+  ['leech', n => `+${n} health per hit`],
+  ['thorns', n => `+${n} thorns`],
+  ['crit', n => `+${percent(n)} double damage`],
+  ['xp', n => `+${percent(n)} XP`],
+  ['heal', n => `+${percent(n)} health per beetle`],
+  ['hearts', n => `+${n} health per heart`],
+  ['regen', n => `+${n} health every 10s`],
+  ['revive', () => '1 second life per dungeon'],
+];
+// The names of a fighter's better gear, then what everything they wear adds up to. Effects do nothing in the arena.
+export function wornText(gear: Gear, inDungeon: boolean) {
+  const items = Object.entries(gear).map(([slot, key]) => ({ id: slot, key, slot })) as RunItem[];
+  const list = (className: string, label: string, rows: HTMLElement[]) => {
+    const ul = el('ul', className, ...rows);
+    ul.setAttribute('aria-label', label);
+    return rows.length ? [ul] : [];
+  };
+  const names = SLOTS.flatMap(slot => { const kind = itemKind(gear[slot] ?? ''); return kind && !kind.common ? [el('li', '', kind.name)] : []; });
+  const all = { ...loadoutOf({ level: 1, items }), ...perksOf(items) };
+  const bonuses = STATS.filter(([, s]) => all[s]).map(([label, s]) => el('li', all[s] < 0 ? 'minus' : '', `${signed(all[s])} ${label.toLowerCase()}`));
+  if (inDungeon) bonuses.push(...SHORT.map(p => perk(all, p)).filter(Boolean).map(text => el('li', '', text)));
+  return [...list('', 'Special gear worn', names), ...list('bonuses', 'Bonuses from all gear', bonuses)];
+}
 
 type Owner = { level: number; items: RunItem[]; hearts?: number }; // hearts: maximum health added by hearts in this dungeon
 
