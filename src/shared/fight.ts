@@ -1,5 +1,5 @@
 // A whole online fight, as the server sees it. No network code, so tests can run it directly.
-import { IDLE, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type Input, type Loadout, type Player } from './rules.js';
+import { IDLE, MAX_LEVEL, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type Input, type Loadout, type Player } from './rules.js';
 
 export type Cmd = Input & { seq: number; view: number }; // view: the tick at which this player saw the other one
 export type Phase = 'wait' | 'count' | 'fight' | 'over';
@@ -26,7 +26,7 @@ export class Fight {
   join(id: string, want: Loadout, name: string): number {
     const i = this.slots.indexOf(null);
     if (i < 0) return -1;
-    const loadout = { level: Math.max(1, Math.min(10, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def) };
+    const loadout = { level: Math.max(1, Math.min(MAX_LEVEL, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def) };
     this.slots[i] = { id, name, loadout, p: spawn(i, loadout), ready: false, queue: [], ack: 0, lastSeq: 0, starved: 0, budget: 0, view: 0 };
     if (this.slots.every(Boolean)) this.begin();
     return i;

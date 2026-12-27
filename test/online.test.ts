@@ -9,7 +9,7 @@ import { grantItem } from '../src/server/characters.js';
 import { closeDatabase, database } from '../src/server/database.js';
 import type { Character } from '../src/shared/items.js';
 import type { FightEvent } from '../src/shared/fight.js';
-import { DIRS, type Input, type Loadout } from '../src/shared/rules.js';
+import { DIRS, xpForLevel, type Input, type Loadout } from '../src/shared/rules.js';
 
 const PORT = Number(process.env.TEST_PORT) || 2599, URL = `ws://localhost:${PORT}`, API = `http://localhost:${PORT}`;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
@@ -93,7 +93,7 @@ function brain(n: NetGame): Input {
 async function fight(lag: number, jitter: number, loadouts: Loadout[]) {
   const nets = [new NetGame(), new NetGame()], seen: Record<string, number> = {};
   await Promise.all(loadouts.map((loadout, i) =>
-    database().query('UPDATE characters SET level = $1 WHERE id = $2', [loadout.level, accounts[i].characterId])));
+    database().query('UPDATE characters SET xp = $1 WHERE id = $2', [xpForLevel(loadout.level), accounts[i].characterId])));
   nets[0].onEvent = (e: FightEvent) => { seen[e.type] = (seen[e.type] ?? 0) + 1; };
   for (const [i, n] of nets.entries()) {
     n.lag = lag; n.jitter = jitter;
@@ -133,9 +133,14 @@ test('accounts save characters and require the configured browser origin', async
   assert.deepEqual(await emptyAccount.json(), { account: { email, character: null } });
 
   const characterResponse = await createCharacter(cookie, characterName);
-  assert.equal(characterResponse.status, 201, await characterResponse.text());
+  const created = await characterResponse.text();
+  assert.equal(characterResponse.status, 201, created);
+  const { character: fresh } = JSON.parse(created) as { character: Character };
+  assert.deepEqual([fresh.level, fresh.xp, fresh.gold], [1, 0, 0]);
+  await database().query('UPDATE characters SET xp = 300 WHERE id = $1', [fresh.id]);
   const saved = await fetch(`${API}/api/me`, { headers: { Cookie: cookie } });
-  assert.equal((await saved.json() as { account: { character: { name: string } } }).account.character.name, characterName);
+  const { account: { character } } = await saved.json() as { account: { character: Character } };
+  assert.deepEqual([character.name, character.level, character.xp], [characterName, 3, 300]); // the level follows from XP
 
   const duplicate = await createCharacter(cookie, characterName);
   assert.equal(duplicate.status, 409);
@@ -216,7 +221,7 @@ test('items: starter gear, swapping, and only your own', async () => {
   };
   const load = async () => ((await (await fetch(`${API}/api/me`, { headers: { Cookie: mine.cookie } })).json()) as { account: { character: Character } }).account.character;
   const start = await load(), id = (key: string, c: Character) => c.items.find(i => i.key === key)!.id;
-  assert.deepEqual([start.gold, start.xp, start.items.map(i => i.key).sort()], [0, 0, ['training-sword', 'wooden-shield']]);
+  assert.deepEqual([start.gold, start.items.map(i => i.key).sort()], [0, ['training-sword', 'wooden-shield']]);
 
   for (const key of ['iron-sword', 'steel-sword', 'leather-armor']) await grantItem(database(), mine.characterId, key);
   await assert.rejects(() => grantItem(database(), mine.characterId, 'no-such-item'));

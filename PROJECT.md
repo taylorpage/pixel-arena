@@ -2,7 +2,7 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment and the main page, which belong to step 5, were built early. Dungeons have not been started.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have not been started.
 
 **Current focus:** the main page, where players see their character and items, and the saved data behind it. The developer wants this to have everything it needs before more arena work. See [Next session](#next-session).
 
@@ -37,6 +37,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Dying in a dungeon | You lose that run's loot and keep your XP |
 | Arena stakes | A wager of gold, items or both. Each player offers what they are willing to lose, and both must press Agree |
 | Money | In-game gold only |
+| Levelling up | Automatic. Each level needs 100 more XP than the last: 100 for level 2, 200 more for level 3, and so on. Level 10 is the highest and takes 4,500 XP in total |
 | Gold's later use | A market for items and stat upgrades |
 
 ### Suggested, not confirmed
@@ -59,8 +60,7 @@ Check these with the developer before building them.
 2. Does the market sell players' items, only the game's, or both?
 3. Must both wager offers be worth about the same?
 4. Is there a limit on stats bought with gold?
-5. How much XP does each level need? This blocks levelling up and an XP bar on the main page.
-6. Are the item bonuses in `src/shared/items.ts` right? They are guesses. A full iron set with the iron shield gives 6 defense and 1 attack, about three levels' worth of defense.
+5. Are the item bonuses in `src/shared/items.ts` right? They are guesses. A full iron set with the iron shield gives 6 defense and 1 attack, about three levels' worth of defense.
 
 ## Build order
 
@@ -68,7 +68,7 @@ Check these with the developer before building them.
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
 - [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit
-- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory and equipment are done, on the main page; gold and XP are saved but nothing earns or spends them yet
+- [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; gold and XP are saved but nothing in the game earns or spends them yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
 
@@ -77,7 +77,8 @@ Left out of the first version: guilds, chat, team battles and large shared world
 ## What works today
 
 - **Accounts:** sign up, sign in and out, with a seven-day session. One character per account.
-- **Main page:** opens after signing in. Shows the character wearing their gear, level, XP, gold, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
+- **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
+- **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights. Leaving mid-fight asks first, because it is a loss.
 - **Not possible yet:** earning items, gold or XP by playing. Use `npm run give`.
@@ -118,6 +119,7 @@ If something does not start:
 - Never edit a migration that has been applied. Add the next number instead.
 - To add an item: add it to `ITEMS` in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. No migration needed.
 - To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `home.ts`, and write a migration, because the database checks slot names.
+- To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
 - The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
 
 ### Files
@@ -173,9 +175,9 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 
 ## Known limits
 
-- Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged. How much XP each level needs is undecided.
+- Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged.
 - The arena draws every fighter the same, whatever they wear. Only the picture on the main page shows gear.
-- Every account can create one level-1 character. Levels are loaded from PostgreSQL by the server; there is not yet a way to train or level up.
+- Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; nothing in the game gives XP yet.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
 - A character can be in only one arena at a time. The server tracks this in memory, so running several server processes would need shared tracking.
@@ -218,10 +220,9 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with the main page. Suggested next pieces, none confirmed, so ask which to build:
 
-1. **Levelling up:** an XP bar and levels, once open question 5 is answered.
-2. **Win and loss record** on the main page. This needs fight results saved.
-3. **Clearer sign-in page:** in sign-in mode it still says "Sign up to save your character", and when the server is down it shows the browser's raw "NetworkError".
-4. **Gear visible in the arena,** where every fighter still looks the same.
+1. **Win and loss record** on the main page. This needs fight results saved.
+2. **Clearer sign-in page:** in sign-in mode it still says "Sign up to save your character", and when the server is down it shows the browser's raw "NetworkError".
+3. **Gear visible in the arena,** where every fighter still looks the same.
 
 After that come dungeons, which hand out the loot. Answer open question 1 and agree the plan above before writing any code for them.
 

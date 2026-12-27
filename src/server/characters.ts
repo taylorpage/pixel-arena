@@ -1,6 +1,7 @@
 // Saved characters and what they own.
 import type { Pool, PoolClient } from 'pg';
 import { itemKind, slotsFor, type Character, type Slot } from '../shared/items.js';
+import { levelFor } from '../shared/rules.js';
 import { database, transaction } from './database.js';
 
 export class ItemError extends Error {
@@ -8,15 +9,16 @@ export class ItemError extends Error {
 }
 
 export async function loadCharacter(accountId: string, db: Pool | PoolClient = database()): Promise<Character | null> {
-  const result = await db.query<Character>(`
-    SELECT c.id, c.name, c.level, c.xp, c.gold, COALESCE((
+  const result = await db.query<Omit<Character, 'level'>>(`
+    SELECT c.id, c.name, c.xp, c.gold, COALESCE((
       SELECT json_agg(json_build_object('id', i.id, 'key', i.item_key, 'slot', i.equipped_slot)
                       ORDER BY i.created_at, i.id)
       FROM items i WHERE i.character_id = c.id
     ), '[]') AS items
     FROM characters c WHERE c.account_id = $1
   `, [accountId]);
-  return result.rows[0] ?? null;
+  const row = result.rows[0];
+  return row ? { ...row, level: levelFor(row.xp) } : null;
 }
 
 // The only way to create an item. Loot will use this too.

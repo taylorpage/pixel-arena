@@ -1,6 +1,6 @@
 // The main page: your character, their stats, what they wear and what they carry.
 import { itemKind, loadoutOf, SLOTS, slotsFor, type Character, type Item, type ItemKind, type ItemType, type Slot } from '../shared/items.js';
-import { stats } from '../shared/rules.js';
+import { MAX_LEVEL, stats, xpForLevel } from '../shared/rules.js';
 import { readCharacter, request } from './account.js';
 import { itemIcon, portrait } from './art.js';
 
@@ -56,7 +56,7 @@ function render() {
   $('home-portrait').replaceChildren(portrait(slot => wornIn(slot)?.key));
   $('home-name').textContent = c.name;
   $('home-level').textContent = `Level ${c.level}`;
-  $('home-xp').textContent = `${c.xp.toLocaleString()} XP`;
+  renderXp();
   $('home-gold').textContent = `${c.gold.toLocaleString()} gold`;
   $('home-stats').replaceChildren(...STATS.map(([label, k]) => {
     const extra = now[k] - base[k];
@@ -78,6 +78,20 @@ function render() {
   $('home-count').textContent = bag.length === 1 ? '1 item' : `${bag.length} items`;
   renderDetail(bag.length);
   if (focused) document.querySelector<HTMLElement>(`[data-item="${focused}"]`)?.focus();
+}
+
+// Progress within the current level. XP earned past the last level is kept, but the bar just stays full.
+function renderXp() {
+  const { level, xp } = character, start = xpForLevel(level), max = level >= MAX_LEVEL;
+  const need = xpForLevel(level + 1) - start, have = max ? need : xp - start;
+  const text = max ? `Highest level reached. ${xp.toLocaleString()} XP in total`
+    : `${have.toLocaleString()} of ${need.toLocaleString()} XP to level ${level + 1}`;
+  const bar = $('home-xp-bar');
+  bar.setAttribute('aria-valuemax', String(need));
+  bar.setAttribute('aria-valuenow', String(have));
+  bar.setAttribute('aria-valuetext', text);
+  (bar.firstElementChild as HTMLElement).style.width = `${(have / need) * 100}%`;
+  $('home-xp').textContent = text;
 }
 
 // What would change if this item moved to a slot, or to the backpack.

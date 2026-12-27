@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { loadoutOf } from '../src/shared/items.js';
 import { test } from 'node:test';
 import { Fight } from '../src/shared/fight.js';
-import { IDLE, RULES, applyHit, spawn, stepPlayer, type Face } from '../src/shared/rules.js';
+import { IDLE, MAX_LEVEL, RULES, applyHit, levelFor, spawn, stepPlayer, xpForLevel, type Face } from '../src/shared/rules.js';
 
 const pair = (face: Face) => {
   const a = spawn(0, { level: 1, shield: true }), d = spawn(1, { level: 1, shield: true });
@@ -25,6 +25,16 @@ test('holding block breaks your guard, and it must refill before you can block a
   assert.equal(p.blocking, false);
   for (let i = 0; i < 300; i++) stepPlayer(p, IDLE);
   stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, true);
+});
+test('each level needs 100 more XP than the last, up to the highest level', () => {
+  assert.deepEqual([0, 99, 100, 299, 300].map(levelFor), [1, 1, 2, 2, 3]);
+  for (let l = 1; l < MAX_LEVEL; l++) {
+    assert.equal(xpForLevel(l + 1) - xpForLevel(l), 100 * l);
+    assert.equal(levelFor(xpForLevel(l + 1) - 1), l);
+    assert.equal(levelFor(xpForLevel(l + 1)), l + 1);
+  }
+  assert.equal(xpForLevel(MAX_LEVEL), 4500);
+  assert.equal(levelFor(2_000_000_000), MAX_LEVEL);
 });
 test('gear adds to stats, and starter gear changes nothing', () => {
   const item = (key: string, worn = true) => ({ id: key, key, slot: worn ? 'weapon' as const : null }); // any slot counts as worn

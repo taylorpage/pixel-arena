@@ -52,6 +52,15 @@ export const DIRS: Record<Face, [number, number]> = { up: [0, -1], down: [0, 1],
 const HW = 5, HH = 5;
 
 // Stats come from training, plus whatever gear adds.
+// Level follows from total XP, so only XP is saved. Each level needs 100 more XP than the one before.
+export const MAX_LEVEL = 10;
+export const xpForLevel = (l: number) => 50 * l * (l - 1); // total XP at which level l starts
+export function levelFor(xp: number) {
+  let l = 1;
+  while (l < MAX_LEVEL && xp >= xpForLevel(l + 1)) l++;
+  return l;
+}
+
 export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; atk?: number; def?: number } = {}) =>
   ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
