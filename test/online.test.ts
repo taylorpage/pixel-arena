@@ -5,7 +5,7 @@ import { createHash, randomUUID, scryptSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { NetGame } from '../src/client/net.js';
-import { grantItem } from '../src/server/characters.js';
+import { grantItem, saveLoot } from '../src/server/characters.js';
 import { makeDungeon } from '../src/shared/dungeon.js';
 import { closeDatabase, database } from '../src/server/database.js';
 import type { Character } from '../src/shared/items.js';
@@ -310,6 +310,12 @@ test('items: starter gear, swapping, and only your own', async () => {
 });
 
 // Its own server, because it has to be stopped.
+test('loot from a dungeon is saved whole or not at all', async () => {
+  const owned = async () => (await database().query("SELECT item_key FROM items WHERE character_id = $1 AND item_key IN ('power-ring', 'iron-boots') AND equipped_slot IS NULL", [accounts[1].characterId])).rows.length;
+  const start = await owned();
+  await assert.rejects(() => saveLoot(accounts[1].characterId, ['power-ring', 'not-an-item'])); assert.equal(await owned(), start);
+  await saveLoot(accounts[1].characterId, ['power-ring', 'iron-boots']); assert.equal(await owned(), start + 2);
+});
 test('stopping the server mid-fight is not saved as a result', { skip: process.platform === 'win32' }, async () => {
   const port = PORT + 100, before = await records(), nets = [new NetGame(), new NetGame()];
   const other = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], {

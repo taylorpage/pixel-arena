@@ -1,4 +1,4 @@
-// Developer tool, until dungeons hand out loot: npm run give -- "Character name" iron-sword
+// Developer tool: npm run give -- "Character name" iron-sword
 import 'dotenv/config';
 import { ITEMS } from '../shared/items.js';
 import { levelFor } from '../shared/rules.js';

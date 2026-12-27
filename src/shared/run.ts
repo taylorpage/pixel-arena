@@ -3,18 +3,22 @@ import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from './beetle.js'
 import { Controls } from './controls.js';
 import { makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { FightEvent, Snapshot } from './fight.js';
-import type { Gear } from './items.js';
+import { pickLoot, type Gear } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
 
-// A chest holds a heart: more health, and a higher limit, until the dungeon ends. Distances are in pixels.
-export const CHEST = { hp: 10, reach: 12 };
+// A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
+// gear: the share that hold gear. Every dungeon has at least one. Distances are in pixels.
+export const CHEST = { hp: 10, reach: 12, gear: 0.5 };
 
 export class Run {
   tick = 0; over = false; won = false;
   dungeon!: Dungeon; p!: Player; monsters: Beetle[] = [];
   opened: boolean[] = []; // for each of the dungeon's chests
+  contents: (string | null)[] = []; // the item in each chest, null for a heart. Never send this to the browser
+  loot: string[] = []; // gear found here, which is only kept by taking the stairs
   earned = 0; // XP in this dungeon
   onXp = (_amount: number) => {};
+  onLoot = (_items: string[]) => {}; // called once, when the player gets out with gear
   private controls = new Controls();
   private events: FightEvent[] = [];
   private random!: () => number;
@@ -22,9 +26,10 @@ export class Run {
   private struck = new Set<Beetle>(); // already hit by the current swing
   private trail: { x: number; y: number }[][] = []; // where the monsters were, for lag compensation
 
-  // xp is the character's total. nextSeed picks each new dungeon.
+  // xp is the character's total. nextSeed picks each new dungeon. lootSeed must stay secret and must not follow from
+  // nextSeed, which the browser knows, or a player could work out what every chest holds.
   constructor(private id: string, private name: string, private loadout: Omit<Loadout, 'level'>, private gear: Gear,
-    private xp: number, private nextSeed: () => number) { this.begin(); }
+    private xp: number, private nextSeed: () => number, private lootSeed: () => number) { this.begin(); }
 
   input(m: unknown) { this.controls.receive(m); }
 
@@ -51,6 +56,8 @@ export class Run {
     chests.forEach((c, i) => {
       if (this.opened[i] || Math.hypot(p.x - c.x, p.y - c.y) >= CHEST.reach) return;
       this.opened[i] = true;
+      const item = this.contents[i];
+      if (item) { this.loot.push(item); this.emit('loot', -1, undefined, c, item); return; }
       p.max += CHEST.hp; p.hp += CHEST.hp;
       this.emit('chest', -1, CHEST.hp, c);
     });
@@ -71,7 +78,7 @@ export class Run {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
       ids: [this.id], names: [this.name], gear: [this.gear], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], xp: this.earned, total: this.xp, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], loot: [...this.loot], xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -86,6 +93,9 @@ export class Run {
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
     this.monsters = this.dungeon.rooms.slice(1).map(r => beetle(within(r.x, r.w), within(r.y, r.h), level));
     this.opened = this.dungeon.chests.map(() => false);
+    const roll = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
+    this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
+    this.loot = [];
     this.over = this.won = false; this.earned = 0; this.started = this.tick;
     this.trail = []; this.struck.clear();
   }
@@ -98,13 +108,17 @@ export class Run {
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
   }
-  private finish(won: boolean) { this.over = true; this.won = won; this.emit('end', won ? 0 : -1); }
+  private finish(won: boolean) {
+    this.over = true; this.won = won;
+    this.emit('end', won ? 0 : -1);
+    if (won && this.loot.length) this.onLoot([...this.loot]);
+  }
   // Where the player saw this monster when they swung, never further back than maxRewind.
   private seen(i: number) {
     const back = Math.max(1, Math.min(this.trail.length, this.tick - Math.round(this.controls.view)));
     return this.trail[this.trail.length - back]?.[i];
   }
-  private emit(type: FightEvent['type'], who: number, n?: number, at?: { x: number; y: number }) {
-    this.events.push({ type, who, tick: this.tick, n, x: at?.x, y: at?.y });
+  private emit(type: FightEvent['type'], who: number, n?: number, at?: { x: number; y: number }, item?: string) {
+    this.events.push({ type, who, tick: this.tick, n, x: at?.x, y: at?.y, item });
   }
 }

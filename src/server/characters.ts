@@ -42,13 +42,18 @@ export async function addXp(characterId: string, amount: number) {
   await database().query('UPDATE characters SET xp = xp + $1 WHERE id = $2', [amount, characterId]);
 }
 
-// The only way to create an item. Loot will use this too.
+// The only way to create an item.
 export async function grantItem(db: Pool | PoolClient, characterId: string, key: string, equip = false) {
   const kind = itemKind(key);
   if (!kind) throw new Error(`There is no item called "${key}".`);
   await db.query('INSERT INTO items (character_id, item_key, equipped_slot) VALUES ($1, $2, $3)',
     [characterId, key, equip ? slotsFor(kind.type)[0] : null]);
 }
+
+// Gear carried out of a dungeon: all of it, or none if something fails.
+export const saveLoot = (characterId: string, keys: string[]) => transaction(async db => {
+  for (const key of keys) await grantItem(db, characterId, key);
+});
 
 export function createCharacter(accountId: string, name: string, shield: boolean) {
   return transaction(async db => {

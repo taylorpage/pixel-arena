@@ -2,10 +2,10 @@ import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
 import type { Beetle } from '../shared/beetle.js';
 import type { Dungeon } from '../shared/dungeon.js';
-import type { Gear } from '../shared/items.js';
+import { itemKind, type Gear } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, room, shield, stairs } from './art.js';
+import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
 
@@ -193,14 +193,14 @@ class Arena extends Phaser.Scene {
     if (p.stagger) this.dizzy(x, y - 12, time);
   }
 
-  burst(p: { x: number; y: number }, color: number, text: string, shake: number) {
+  burst(p: { x: number; y: number }, color: number, text: string, shake: number, stay = 700) {
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * 6.28, d = 12 + (k % 3) * 6;
       const dot = this.add.rectangle(p.x, p.y, 2, 2, color).setDepth(600);
       this.tweens.add({ targets: dot, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, alpha: 0, duration: 320, onComplete: () => dot.destroy() });
     }
     const t = this.add.text(p.x, p.y - 14, text, { fontFamily: '"Pixelify Sans", monospace', fontSize: '10px', color: '#' + color.toString(16).padStart(6, '0'), stroke: '#1d1024', strokeThickness: 2, resolution: DETAIL }).setOrigin(0.5).setDepth(700);
-    this.tweens.add({ targets: t, y: t.y - 14, duration: 700, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: t.y - 14, duration: stay, onComplete: () => t.destroy() });
     if (shake && !calm.matches) this.cameras.main.shake(100, shake);
   }
 
@@ -217,10 +217,22 @@ class Arena extends Phaser.Scene {
     else if (p && e.type === 'break') { this.burst(p, 0xffffff, 'GUARD BREAK', 0.01); beep(700, 0.35, 80); }
   }
 
-  monsterEvent({ type, n }: FightEvent, at: { x: number; y: number }) {
+  // The item itself rises out of the chest.
+  found(at: { x: number; y: number }, item: string) {
+    const key = `icon-${item}`;
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, itemIcon(item));
+    const im = this.add.image(at.x, at.y - 6, key).setDepth(650);
+    this.tweens.add({ targets: im, y: at.y - 22, duration: 500, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: im, alpha: 0, delay: 1300, duration: 300, onComplete: () => im.destroy() });
+    this.burst({ x: at.x, y: at.y - 20 }, 0xf8e26a, itemName(item), 0, 1600);
+    beep(500, 0.5, 1500, 'triangle');
+  }
+
+  monsterEvent({ type, n, item }: FightEvent, at: { x: number; y: number }) {
     if (type === 'hit') { this.burst(at, 0xffffff, `${n}`, 0); beep(200, 0.12, 90); }
     else if (type === 'crack') { this.burst(at, 0xf8e26a, `${n}`, 0.004); beep(260, 0.16, 90); }
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
+    else if (type === 'loot' && item) this.found(at, item);
     else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }
     else if (type === 'wall') { this.burst(at, 0xb07a90, '', 0.004); beep(80, 0.15, 50); }
     else if (type === 'ready') beep(110, 0.2, 160);
@@ -247,7 +259,7 @@ function hud() {
   }
   if (!net || !s) return;
   if (s.dungeon) {
-    const { seed, monsters, opened, xp, total, level } = s.dungeon;
+    const { seed, monsters, opened, loot, xp, total, level } = s.dungeon, items = loot.map(itemName).join(', ');
     if (total !== shownXp) {
       shownXp = total;
       $('dungeon-level').textContent = `Level ${level}`;
@@ -255,9 +267,12 @@ function hud() {
     }
     const count = (n: number, what: string) => `${n || 'no'} ${what}${n === 1 ? '' : 's'}`;
     $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${count(monsters.filter(b => b.hp > 0).length, 'beetle')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
+    $('dungeon-loot').textContent = !items ? 'No gear found yet.'
+      : s.phase !== 'over' ? `Carrying: ${items}. Take the stairs to keep it.` : s.winner === 0 ? `Kept: ${items}.` : `Lost: ${items}.`;
     if (s.phase !== 'over') { show('', '', ''); return; }
+    const gear = !items ? '' : s.winner === 0 ? ` You kept: ${items}.` : ` You lost: ${items}.`;
     const gained = level > s.players[0]!.level ? ` You reached level ${level}. Your new strength counts from the next dungeon.` : '';
-    show(s.winner === 0 ? 'You found the way out' : 'You fell', `You earned ${xp} XP.${gained}`, 'New dungeon');
+    show(s.winner === 0 ? 'You found the way out' : 'You fell', `You earned ${xp} XP.${gear}${gained}`, 'New dungeon');
     return;
   }
   const me = net.slot, result = s.winner < 0 ? 'Draw' : s.winner === me ? 'You win' : 'You lost';
@@ -268,6 +283,9 @@ function hud() {
     : [result, s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
   show(title, text, button);
 }
+const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
+// Gear is lost by leaving before the stairs, so ask first.
+const giveUpLoot = () => !net?.snap?.dungeon?.loot.length || net.snap.phase === 'over' || confirm('Leave now? You will lose the gear you found in this dungeon.');
 let shownAt = 0;
 function show(title: string, text: string, button: string) {
   const o = $('over');
@@ -321,8 +339,8 @@ function openGame(dungeon: boolean) {
   setStage('game');
   inDungeon = dungeon;
   $('p1').hidden = $('arena-help').hidden = dungeon;
-  $('dungeon-bar').hidden = $('dungeon-help').hidden = $('dungeon-xp').hidden = !dungeon;
-  $('dungeon-seed').textContent = '';
+  $('dungeon-bar').hidden = $('dungeon-help').hidden = $('dungeon-xp').hidden = $('dungeon-loot').hidden = !dungeon;
+  $('dungeon-seed').textContent = $('dungeon-loot').textContent = '';
   // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
   game.scale.getParentBounds();
   game.scale.refresh();
@@ -333,10 +351,11 @@ $('enter-dungeon').onclick = () => {
   openGame(true);
   void play();
 };
-$('new-dungeon').onclick = () => { $('new-dungeon').blur(); void play(); };
+$('new-dungeon').onclick = () => { $('new-dungeon').blur(); if (giveUpLoot()) void play(); };
 $('leave-arena').onclick = () => {
   const phase = net?.snap?.phase;
   if (!inDungeon && (phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
+  if (inDungeon && !giveUpLoot()) return;
   const left = leaveArena();
   setStage('home');
   void Promise.resolve(left).then(refreshHome); // the server saves the result before it lets go

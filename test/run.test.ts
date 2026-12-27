@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from '../src/shared/beetle.js';
+import { ITEMS } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, spawn, xpForLevel, type Player } from '../src/shared/rules.js';
 import { CHEST, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
@@ -47,7 +48,7 @@ test('a beetle ignores players it cannot see', () => {
 });
 
 function play(seed: number, level = 1, blocks = true, shield = true) {
-  const run = new Run('a', 'Bot', { shield }, {}, xpForLevel(level), () => seed), act = trainer(blocks);
+  const run = new Run('a', 'Bot', { shield }, {}, xpForLevel(level), () => seed, () => seed + 5000), act = trainer(blocks);
   let given = 0, seq = 0;
   run.onXp = n => { given += n; };
   while (!run.over && run.tick < 60 * 600) {
@@ -70,7 +71,7 @@ test('each beetle gives its XP once, and training wins dungeons', () => {
 });
 test('beating a beetle gives back a quarter of your health, never more than full', () => {
   for (const [hp, after] of [[10, 20], [35, 40], [40, 40]]) {
-    const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => 1), b = run.monsters[0];
+    const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => 1, () => 1), b = run.monsters[0];
     run.p.x = b.x - 15; run.p.y = b.y; run.p.face = 'right'; run.p.hp = hp; b.hp = 1;
     for (let seq = 1; seq < 30; seq++) { run.input({ seq, view: run.tick, ...IDLE, attack: seq === 1 }); run.step(); }
     assert.equal(b.hp, 0); assert.equal(run.p.hp, after);
@@ -79,8 +80,8 @@ test('beating a beetle gives back a quarter of your health, never more than full
 });
 test('walking into a chest raises health once, until the dungeon ends', () => {
   let seed = 0;
-  const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => ++seed), at = run.dungeon.chests[0], events: string[] = [];
-  run.monsters = []; run.p.hp = 15;
+  const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => ++seed, () => 7), at = run.dungeon.chests[0], events: string[] = [];
+  run.monsters = []; run.p.hp = 15; run.contents[0] = null; // a heart
   Object.assign(run.p, { x: at.x - 24, y: at.y });
   run.step();
   assert.deepEqual([run.p.hp, run.p.max, run.opened[0]], [15, 40, false]);
@@ -94,9 +95,48 @@ test('walking into a chest raises health once, until the dungeon ends', () => {
   run.again();
   assert.equal(run.p.max, 40); assert.ok(run.opened.length === run.dungeon.chests.length && !run.opened.includes(true));
 });
+// Opens the first chest, which holds a sword, then takes the stairs or dies.
+function loot(survives: boolean) {
+  const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => 3, () => 7), kept: string[][] = [], { chests: [at], exit } = run.dungeon;
+  run.onLoot = items => { kept.push(items); };
+  run.monsters = []; run.contents[0] = 'iron-sword';
+  const sent = JSON.stringify(run.snapshot());
+  Object.assign(run.p, { x: at.x, y: at.y }); run.step();
+  const carrying = run.snapshot(), before = kept.length;
+  if (survives) Object.assign(run.p, { x: exit.x, y: exit.y }); else run.p.hp = 0;
+  for (let t = 0; t < 10; t++) run.step();
+  return { run, kept, sent, carrying, before };
+}
+test('gear is kept once by taking the stairs, and not before', () => {
+  const { run, kept, sent, carrying, before } = loot(true);
+  assert.ok(!sent.includes('iron-sword') && !sent.includes('contents'), 'the browser must not learn what is in a closed chest');
+  assert.deepEqual(carrying.dungeon!.loot, ['iron-sword']); assert.equal(carrying.events.find(e => e.type === 'loot')?.item, 'iron-sword');
+  assert.equal(run.p.max, 40); assert.equal(before, 0);
+  assert.ok(run.won); assert.deepEqual(kept, [['iron-sword']]);
+});
+test('gear is lost by dying, or by asking for a new dungeon', () => {
+  const { run, kept } = loot(false);
+  assert.ok(run.over && !run.won); assert.deepEqual(kept, []);
+  run.again(); assert.deepEqual(run.loot, []);
+  run.loot = ['iron-sword'];
+  for (let t = 0; t < 60; t++) run.step();
+  run.again(); assert.deepEqual([run.loot, kept], [[], []]);
+});
+test('every dungeon has gear, about half the other chests do, and rarer items are rarer', () => {
+  let seed = 0; const found: Record<string, number> = {}; let chests = 0, gear = 0;
+  for (let i = 0; i < 1500; i++) {
+    const { contents } = new Run('a', 'Bot', { shield: true }, {}, 0, () => ++seed, () => seed * 31);
+    assert.ok(contents.some(c => c), `dungeon ${seed} has no gear`);
+    chests += contents.length;
+    for (const key of contents) if (key) { gear++; found[key] = (found[key] ?? 0) + 1; }
+  }
+  assert.deepEqual(Object.keys(found).sort(), Object.keys(ITEMS).filter(k => ITEMS[k].drop).sort());
+  assert.ok(gear / chests > 0.5 && gear / chests < 0.75, `${gear} of ${chests} chests`);
+  assert.ok(found['leather-cap'] > 2 * found['steel-sword']);
+});
 test('levels gained count from the next dungeon, which starts fresh', () => {
   let seed = 0;
-  const run = new Run('a', 'Bot', { shield: true }, {}, 98, () => ++seed), b = run.monsters[0], view = () => run.tick;
+  const run = new Run('a', 'Bot', { shield: true }, {}, 98, () => ++seed, () => 7), b = run.monsters[0], view = () => run.tick;
   assert.equal(run.p.level, 1);
   run.p.x = b.x - 15; run.p.y = b.y; run.p.face = 'right'; b.hp = 1;
   run.again(); // too soon after the start

@@ -5,7 +5,7 @@ import type { Loadout } from './rules.js';
 export const SLOTS = ['head', 'chest', 'hands', 'feet', 'weapon', 'shield', 'accessory1', 'accessory2'] as const;
 export type Slot = (typeof SLOTS)[number];
 export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
-export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number };
+export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; drop?: number };
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
 export type Character = {
@@ -16,26 +16,34 @@ export type Character = {
 export const slotsFor = (type: ItemType): Slot[] => (type === 'accessory' ? ['accessory1', 'accessory2'] : [type]);
 
 // Starter gear adds nothing, so a new character fights exactly as before.
+// drop: how often dungeon chests hold it, compared with the others. Without one, they never do.
 // The other numbers are first guesses. For scale, one level is worth 12 health, 2 attack and 2 defense.
 export const ITEMS: Record<string, ItemKind> = {
   'training-sword': { name: 'Training sword', type: 'weapon' },
-  'iron-sword': { name: 'Iron sword', type: 'weapon', atk: 2 },
-  'steel-sword': { name: 'Steel sword', type: 'weapon', atk: 4 },
+  'iron-sword': { name: 'Iron sword', type: 'weapon', atk: 2, drop: 6 },
+  'steel-sword': { name: 'Steel sword', type: 'weapon', atk: 4, drop: 2 },
   'wooden-shield': { name: 'Wooden shield', type: 'shield' },
-  'iron-shield': { name: 'Iron shield', type: 'shield', def: 1 },
-  'leather-cap': { name: 'Leather cap', type: 'head', hp: 2 },
-  'iron-helm': { name: 'Iron helm', type: 'head', def: 1 },
-  'leather-armor': { name: 'Leather vest', type: 'chest', def: 1 },
-  'iron-armor': { name: 'Iron chestplate', type: 'chest', def: 3 },
-  'leather-gloves': { name: 'Leather gloves', type: 'hands', hp: 2 },
-  'iron-gauntlets': { name: 'Iron gauntlets', type: 'hands', atk: 1 },
-  'leather-boots': { name: 'Leather boots', type: 'feet', hp: 2 },
-  'iron-boots': { name: 'Iron boots', type: 'feet', def: 1 },
-  'power-ring': { name: 'Ring of power', type: 'accessory', atk: 1 },
-  'guard-amulet': { name: 'Guard amulet', type: 'accessory', def: 1 },
-  'health-charm': { name: 'Health charm', type: 'accessory', hp: 6 },
+  'iron-shield': { name: 'Iron shield', type: 'shield', def: 1, drop: 6 },
+  'leather-cap': { name: 'Leather cap', type: 'head', hp: 2, drop: 10 },
+  'iron-helm': { name: 'Iron helm', type: 'head', def: 1, drop: 5 },
+  'leather-armor': { name: 'Leather vest', type: 'chest', def: 1, drop: 10 },
+  'iron-armor': { name: 'Iron chestplate', type: 'chest', def: 3, drop: 3 },
+  'leather-gloves': { name: 'Leather gloves', type: 'hands', hp: 2, drop: 10 },
+  'iron-gauntlets': { name: 'Iron gauntlets', type: 'hands', atk: 1, drop: 5 },
+  'leather-boots': { name: 'Leather boots', type: 'feet', hp: 2, drop: 10 },
+  'iron-boots': { name: 'Iron boots', type: 'feet', def: 1, drop: 5 },
+  'power-ring': { name: 'Ring of power', type: 'accessory', atk: 1, drop: 3 },
+  'guard-amulet': { name: 'Guard amulet', type: 'accessory', def: 1, drop: 3 },
+  'health-charm': { name: 'Health charm', type: 'accessory', hp: 6, drop: 4 },
 };
 export const itemKind = (key: string): ItemKind | undefined => (Object.hasOwn(ITEMS, key) ? ITEMS[key] : undefined);
+
+// Picks an item for a chest. roll is a random number from 0 up to 1.
+export function pickLoot(roll: number) {
+  const all = Object.entries(ITEMS).filter(([, k]) => k.drop);
+  let left = roll * all.reduce((n, [, k]) => n + k.drop!, 0);
+  return (all.find(([, k]) => (left -= k.drop!) < 0) ?? all[all.length - 1])[0];
+}
 
 export const gearOf = (items: Item[]): Gear => Object.fromEntries(items.flatMap(i => (i.slot ? [[i.slot, i.key]] : [])));
 

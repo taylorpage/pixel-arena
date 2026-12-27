@@ -1,7 +1,8 @@
 import 'dotenv/config';
+import { randomInt } from 'node:crypto';
 import { defineRoom, defineServer, ErrorCode, Room, ServerError, type Client } from 'colyseus';
 import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from './auth.js';
-import { addXp, saveFight } from './characters.js';
+import { addXp, saveFight, saveLoot } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
 import { gearOf, loadoutOf, type Character } from '../shared/items.js';
@@ -80,7 +81,8 @@ class ArenaRoom extends PlayRoom {
   }
 }
 
-// One player training alone. XP is saved as each monster dies, so nothing is lost by dying, leaving or a crash.
+// One player training alone. XP is saved as each monster dies, so it is never lost by dying, leaving or a crash.
+// Gear is saved only when they take the stairs.
 class DungeonRoom extends PlayRoom {
   maxClients = 1;
   run?: Run;
@@ -101,15 +103,18 @@ class DungeonRoom extends PlayRoom {
   onJoin(client: Client, _options: unknown, character: Character) {
     this.claim(client, character);
     this.run = new Run(client.sessionId, character.name, loadoutOf(character), gearOf(character.items), character.xp,
-      () => 1 + Math.floor(Math.random() * 999_999));
+      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32));
     this.run.onXp = amount => {
       this.saving = this.saving.then(() => addXp(character.id, amount)).catch(error => console.error('Could not save XP.', error));
+    };
+    this.run.onLoot = items => {
+      this.saving = this.saving.then(() => saveLoot(character.id, items)).catch(error => console.error('Could not save loot.', items, error));
     };
   }
   async onLeave(client: Client) {
     this.release(client);
     this.run = undefined;
-    await this.saving; // so the main page then loads XP that includes this dungeon
+    await this.saving; // so the main page then loads XP and gear that include this dungeon
   }
 }
 
