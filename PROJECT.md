@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon.
 
-**Current focus:** XP, chests and items, in small steps. The XP meter and gear in chests are built; the developer will decide later what else levels are for. The developer is very happy with the dungeon size and the monster, so work on those is on hold. See [Next session](#next-session).
+**Current focus:** a menu for equipping the gear found in dungeons. See [Next session](#next-session). Work on dungeon size and monsters is on hold, because the developer is very happy with both.
 
 ## The game
 
@@ -127,6 +127,7 @@ If something does not start:
 - To add an item: add it to `ITEMS` (with `drop` if chests should hold it) in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. Its colors there are also used on the character. Keys starting with `iron-` or `steel-` are drawn as metal plates, all others as leather. No migration needed.
 - To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `home.ts`, and write a migration, because the database checks slot names.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
+- To check the pages without playing by hand, build a scratch copy where `trainer` from `test/trainer.ts` supplies the inputs in `main.ts`, and drive it in headless Chrome against a separate server port and a throwaway account.
 - The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
 
 ### Files
@@ -244,11 +245,20 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-Continue with chests and items, in small steps.
+**Build a menu that lets the player equip their new items.** The developer asked for this on 27 December 2026 and has not described it further.
 
-1. Play for gear and check how often it drops, and whether +10 health hearts feel right. All of these numbers are first guesses.
-2. Suggested, not confirmed: something to do with duplicates, such as selling them for gold. Also redraw the item icons in the newer art style, and make better gear more likely at higher levels.
-3. On hold: a second monster, and changes to the dungeon size.
+- **Ask first where it should open.** The main page can already equip: select an item in the backpack, compare stats, press the button. So find out whether they want a menu that opens during a dungeon or arena, a clearer version of the main page, or did not notice that it was there.
+- **What exists:** `home.ts` draws the slots, backpack and comparison, and `setEquipped` in `characters.ts` saves a change.
+- **If it opens in a dungeon, decide:** whether gear found in this run can be worn before taking the stairs (it is not saved until then), and whether the dungeon pauses. A `Run` gets its stats and gear once, when the player joins, so changing gear partway needs new code on the server. Changing gear during an arena fight should probably stay impossible.
+
+After that, suggested but not confirmed:
+
+1. Sell items for gold, because duplicates pile up and gold cannot be earned yet. Gold then needs something to buy.
+2. Redraw the item icons in the newer art style.
+3. Make better gear more likely at higher levels.
+4. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
+
+On hold: a second monster, and changes to the dungeon size.
 
 Every main page piece suggested so far is built.
 
