@@ -75,7 +75,7 @@ export class GearView {
   }
 
   private button(item: RunItem, name: string) {
-    const label = item.found ? `${name} (found in this dungeon)` : name;
+    const label = item.found ? `${name} (lost if you die)` : name;
     const b = el('button', item.found ? 'slot found' : 'slot', itemIcon(item.key)) as HTMLButtonElement;
     b.type = 'button'; b.dataset.item = item.id; b.title = label;
     b.setAttribute('aria-label', label);
@@ -103,7 +103,8 @@ export class GearView {
         : carried ? 'Select an item to see what it does.' : this.empty));
       return;
     }
-    const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${TYPE_NAMES[kind.type]}. ${bonus(kind)}.${item.found ? ' Found in this dungeon.' : ''}`)];
+    const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${TYPE_NAMES[kind.type]}. ${bonus(kind)}.`)];
+    if (item.found) parts.push(el('p', 'at-risk', 'You can wear this now, but you lose it if you die or leave before taking the stairs.'));
     const option = (text: string, to: Slot | null) => {
       const b = el('button', '', text) as HTMLButtonElement;
       b.type = 'button'; b.disabled = this.busy; b.onclick = () => { if (!this.busy) this.change(item, to); };

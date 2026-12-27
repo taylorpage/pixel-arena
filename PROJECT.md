@@ -33,7 +33,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
 | Chest contents | Gear, or a heart: +10 health and +10 maximum health until the dungeon ends |
 | Keeping loot | Gear is yours when you take the stairs. Dying, leaving or starting a new dungeon loses it |
-| Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. Dying, leaving or starting a new dungeon puts you back in what you wore before |
+| Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. It is red, because it can still be lost. Dying, leaving or starting a new dungeon puts you back in what you wore before |
 | Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
@@ -254,12 +254,11 @@ Nothing is agreed yet. Ask the developer how the gear menu feels in play, then p
 
 Suggested but not confirmed:
 
-1. Sell items for gold, because duplicates pile up and gold cannot be earned yet. Gold then needs something to buy.
-2. Redraw the item icons in the newer art style.
-3. Make better gear more likely at higher levels.
-4. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
+1. Redraw the item icons in the newer art style.
+2. Make better gear more likely at higher levels.
+3. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
 
-On hold: a second monster, and changes to the dungeon size.
+On hold: a second monster, changes to the dungeon size, and the market, including selling items for gold.
 
 Every main page piece suggested so far is built.
 
