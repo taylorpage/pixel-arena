@@ -20,7 +20,12 @@ function el(tag: string, className = '', ...children: (Node | string)[]) {
   e.className = className; e.append(...children);
   return e;
 }
-const bonus = (k: ItemKind) => STATS.filter(([, s]) => k[s]).map(([label, s]) => `+${k[s]} ${label.toLowerCase()}`).join(', ') || 'No bonus';
+const perks = ({ speed = 1, endless }: { speed?: number; endless?: boolean }) =>
+  [...(endless ? ['unlimited health in dungeons'] : []), ...(speed > 1 ? [`${speed} times the speed in dungeons`] : [])];
+const bonus = (k: ItemKind) => {
+  const all = [...STATS.filter(([, s]) => k[s]).map(([label, s]) => `+${k[s]} ${label.toLowerCase()}`), ...perks(k)].join(', ') || 'no bonus';
+  return all[0].toUpperCase() + all.slice(1);
+};
 export const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
 
 type Owner = { level: number; items: RunItem[]; hearts?: number }; // hearts: maximum health added by hearts in this dungeon
@@ -90,8 +95,11 @@ export class GearView {
 
   // What would change if this item moved to a slot, or to the backpack.
   private effect(item: RunItem, to: Slot | null) {
-    const { items } = this.owner, now = this.stats(items), after = this.stats(moveItem(items, item.id, to) ?? items);
+    const { items, level } = this.owner, moved = moveItem(items, item.id, to) ?? items, now = this.stats(items), after = this.stats(moved);
     const changes = STATS.filter(([, k]) => now[k] !== after[k]).map(([label, k]) => `${label} ${now[k]} → ${after[k]}`);
+    const had = perks(loadoutOf({ level, items })), has = perks(loadoutOf({ level, items: moved }));
+    for (const p of has) if (!had.includes(p)) changes.push(`You gain ${p}`);
+    for (const p of had) if (!has.includes(p)) changes.push(`You lose ${p}`);
     if (item.slot === 'shield' && !to) changes.push('You will not be able to block');
     return changes.length ? changes.join('. ') : 'Your stats stay the same.';
   }

@@ -74,6 +74,11 @@ test('each fight reports its result once, with who fought', () => {
   f.rematch('a'); f.rematch('b'); f.leave('a'); f.leave('b');
   assert.deepEqual(ends.slice(1), [[['a', 'b'], 1]]); // quitting loses, and leaving afterwards changes nothing
 });
+test('the crystal and the feather do nothing in the arena', () => {
+  const items = ['life-crystal', 'swift-feather'].map((key, i) => ({ id: key, key, slot: i ? 'accessory2' as const : 'accessory1' as const }));
+  const f = new Fight(); f.join('a', loadoutOf({ level: 1, items }), 'A');
+  assert.deepEqual([f.slots[0]!.p.endless, f.slots[0]!.p.speed], [false, 1]);
+});
 test('leaving a fight loses it', () => {
   const f = started(); f.leave('a'); assert.equal(f.phase, 'over'); assert.equal(f.winner, 1);
   assert.equal(f.join('c', { level: 2, shield: true }, 'C'), 0); assert.equal(f.phase, 'count');

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from '../src/shared/beetle.js';
 import { ITEMS, type Item, type RunItem } from '../src/shared/items.js';
-import { IDLE, MAP, RULES, T, spawn, xpForLevel, type Player } from '../src/shared/rules.js';
+import { IDLE, MAP, RULES, T, spawn, stepPlayer, xpForLevel, type Player } from '../src/shared/rules.js';
 import { CHEST, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
@@ -150,6 +150,23 @@ test('gear changes stats at once, only in the menu, and never heals', () => {
   const before = JSON.stringify(run.items);
   for (const [id, to] of [['steel', null], ['cap', 'feet'], ['nothing', 'head'], ['cap', 'pocket']] as const) run.equip(id, to as never);
   assert.equal(JSON.stringify(run.items), before);
+});
+test('the crystal and the feather work in dungeons: hits still land, and walls still stop you', () => {
+  const relics: Item[] = [{ id: 'crystal', key: 'life-crystal', slot: null }, { id: 'feather', key: 'swift-feather', slot: null }];
+  const run = new Run('a', 'Bot', [...STARTER, ...relics], 0, () => 3, () => 7, newId), { p } = run, b = run.monsters[0];
+  run.pause(true); run.equip('crystal', 'accessory1'); run.equip('feather', 'accessory2'); run.pause(false);
+  assert.deepEqual([p.endless, p.speed], [true, 2.5]);
+  Object.assign(p, { x: b.x - 30, y: b.y, face: 'left' });
+  let hurt = 0;
+  for (let t = 0; t < 1200; t++) { run.step(); hurt += run.snapshot().events.filter(e => e.type === 'hurt' && e.n).length; }
+  assert.ok(hurt > 1, 'the beetle should land hits'); assert.equal(p.hp, p.max); assert.equal(run.over, false);
+  const runner = { ...spawn(0, { level: 1, shield: false, speed: 2.5 }) }, walker = spawn(0, { level: 1, shield: false }), from = walker.x;
+  for (const q of [runner, walker]) for (let t = 0; t < 10; t++) stepPlayer(q, { ...IDLE, x: 1 });
+  assert.ok(Math.abs((runner.x - from) / (walker.x - from) - 2.5) < 0.01);
+  for (let t = 0; t < 600; t++) {
+    stepPlayer(runner, { ...IDLE, x: Math.sin(t / 40) * 2, y: Math.cos(t / 23) * 2 });
+    assert.equal(MAP[Math.floor(runner.y / T)][Math.floor(runner.x / T)], '.');
+  }
 });
 test('what you wear is kept by the stairs, and goes back to before if you fall', () => {
   for (const survives of [true, false]) {

@@ -5,7 +5,7 @@ import type { Loadout } from './rules.js';
 export const SLOTS = ['head', 'chest', 'hands', 'feet', 'weapon', 'shield', 'accessory1', 'accessory2'] as const;
 export type Slot = (typeof SLOTS)[number];
 export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
-export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; drop?: number };
+export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; drop?: number };
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
 export type RunItem = Item & { found?: boolean }; // found: picked up in the current dungeon, so not saved yet
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
@@ -36,6 +36,9 @@ export const ITEMS: Record<string, ItemKind> = {
   'power-ring': { name: 'Ring of power', type: 'accessory', atk: 1, drop: 3 },
   'guard-amulet': { name: 'Guard amulet', type: 'accessory', def: 1, drop: 3 },
   'health-charm': { name: 'Health charm', type: 'accessory', hp: 6, drop: 4 },
+  // For the end of the game, and for testing until then. Chests never hold them, and they do nothing in the arena.
+  'life-crystal': { name: 'Crystal of life', type: 'accessory', endless: true },
+  'swift-feather': { name: 'Swift feather', type: 'accessory', speed: 2.5 },
 };
 export const itemKind = (key: string): ItemKind | undefined => (Object.hasOwn(ITEMS, key) ? ITEMS[key] : undefined);
 
@@ -60,5 +63,6 @@ export const gearOf = (items: Item[]): Gear => Object.fromEntries(items.flatMap(
 export function loadoutOf(c: Pick<Character, 'level' | 'items'>): Required<Loadout> {
   const worn = c.items.filter(i => i.slot).flatMap(i => itemKind(i.key) ?? []);
   const sum = (stat: 'hp' | 'atk' | 'def') => worn.reduce((n, k) => n + (k[stat] ?? 0), 0);
-  return { level: c.level, shield: worn.some(k => k.type === 'shield'), hp: sum('hp'), atk: sum('atk'), def: sum('def') };
+  return { level: c.level, shield: worn.some(k => k.type === 'shield'), hp: sum('hp'), atk: sum('atk'), def: sum('def'),
+    speed: Math.max(1, ...worn.map(k => k.speed ?? 1)), endless: worn.some(k => k.endless) };
 }

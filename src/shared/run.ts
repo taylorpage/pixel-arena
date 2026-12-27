@@ -53,7 +53,8 @@ export class Run {
     const now = this.stats();
     p.max += now.hp - before.hp; // keeps what hearts have added
     p.hp = Math.min(p.hp, p.max); p.atk = now.atk; p.def = now.def;
-    p.shield = this.loadout().shield; p.blocking &&= p.shield;
+    const { shield, speed, endless } = this.loadout();
+    Object.assign(p, { shield, speed, endless }); p.blocking &&= shield;
   }
 
   step() {

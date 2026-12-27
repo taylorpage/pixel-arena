@@ -40,12 +40,13 @@ export const RULES = {
 
 export type Face = 'up' | 'down' | 'left' | 'right';
 export type Input = { x: number; y: number; attack: boolean; block: boolean };
-export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number }; // hp, atk and def: added by gear
+export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean }; // hp, atk and def: added by gear. speed multiplies walking
 export type Player = {
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number; shield: boolean;
   swing: number; hit: boolean; held: boolean; safe: number;
   blocking: boolean; guard: number; wait: number; broken: boolean; stagger: number;
+  speed: number; endless: boolean; // from gear, in dungeons only. endless: hits land but take no health
 };
 
 export const IDLE: Input = { x: 0, y: 0, attack: false, block: false };
@@ -66,13 +67,14 @@ export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; at
   ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
 
-export function spawn(slot: number, { level, shield, ...gear }: Loadout): Player {
+export function spawn(slot: number, { level, shield, speed = 1, endless = false, ...gear }: Loadout): Player {
   const s = stats(level, gear);
   return {
     x: slot ? 184 : 56, y: 92, vx: 0, vy: 0, face: slot ? 'left' : 'right',
     level, hp: s.hp, max: s.hp, atk: s.atk, def: s.def, shield,
     swing: 0, hit: false, held: false, safe: 0,
     blocking: false, guard: RULES.guard, wait: 0, broken: false, stagger: 0,
+    speed, endless,
   };
 }
 
@@ -129,7 +131,7 @@ export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boo
         const diagonal = Math.abs(Math.abs(x) - Math.abs(y)) < 0.15;
         if (!diagonal || dx * x + dy * y <= 0) p.face = faceOf(x, y);
       }
-      const v = R.walk * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1);
+      const v = R.walk * p.speed * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1);
       move(p, x * v, y * v, map);
     }
   }

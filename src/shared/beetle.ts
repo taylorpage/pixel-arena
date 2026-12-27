@@ -83,7 +83,7 @@ function strike(b: Beetle, p: Player): BeetleEvent {
     return { type: 'block' };
   }
   const n = damage(b.atk, p.def);
-  p.hp = Math.max(0, p.hp - n);
+  if (!p.endless) p.hp = Math.max(0, p.hp - n);
   p.safe = RULES.hurtSafe; p.swing = 0; p.blocking = false;
   p.vx = b.dx * 3.2; p.vy = b.dy * 3.2;
   b.mode = 'rest'; b.t = BEETLE.rest;

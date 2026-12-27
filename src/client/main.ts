@@ -257,7 +257,7 @@ function hud() {
     const p = s?.players[i], box = $(`p${i}`), set = (q: string, v: number) => { box.querySelector<HTMLElement>(q)!.style.width = v * 100 + '%'; };
     const name = s?.names[i] ?? (i ? 'Blue' : 'Red');
     box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p && !s?.dungeon ? `, level ${p.level}` : '');
-    box.querySelector('.hp')!.textContent = p ? `${p.hp} / ${p.max}` : '';
+    box.querySelector('.hp')!.textContent = !p ? '' : p.endless ? 'Unlimited' : `${p.hp} / ${p.max}`;
     set('.bar i', p ? p.hp / p.max : 0); set('.guard i', p?.shield ? p.guard / RULES.guard : 0);
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }

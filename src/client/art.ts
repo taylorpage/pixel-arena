@@ -149,6 +149,14 @@ const AMULET = [
   '.kk......kk.', '.kwk....kwk.', '.kwk....kwk.', '..kwk..kwk..', '..kwk..kwk..', '...kwkkwk...',
   '....kggk....', '...kgrrgk...', '..kgrrrrgk..', '...kgrrgk...', '....kggk....', '.....kk.....',
 ];
+const CRYSTAL = [
+  '.....kk.....', '....kwwk....', '...kwwggk...', '..kwwwggrk..', '..kwwgggrk..', '..kwwgggrk..',
+  '..kwwgggrk..', '..kwggggrk..', '..kwgggrrk..', '...kwggrk...', '....kgrk....', '.....kk.....',
+];
+const FEATHER = [
+  '........kkk.', '......kkwwk.', '.....kwwrwk.', '....kwwrwgk.', '...kwwrwgk..', '...kwrwwgk..',
+  '..kwwrwgk...', '..kwrwggk...', '..krwggk....', '..krkkk.....', '.krk........', '.kk.........',
+];
 // w: light edge, g: main color, r: trim
 const ICONS: Record<string, [string[], Record<string, string>]> = {
   'training-sword': [SWORD, { w: '#d9a877', g: '#a8703f' }],
@@ -165,6 +173,8 @@ const ICONS: Record<string, [string[], Record<string, string>]> = {
   'power-ring': [RING, { w: '#f8e26a', g: '#c79a35', r: '#d8483c' }],
   'guard-amulet': [AMULET, { w: '#cfd6d8', g: '#8d9aa3', r: '#4793cf' }],
   'health-charm': [AMULET, { w: '#f8e26a', g: '#c79a35', r: '#5fb868' }],
+  'life-crystal': [CRYSTAL, { w: '#ffe3f4', g: '#f08cc8', r: '#b0509a' }],
+  'swift-feather': [FEATHER, { w: '#ffffff', g: '#9fd4f0', r: '#4793cf' }],
   'leather-armor': [ARMOR, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
   'iron-armor': [ARMOR, { w: '#cfd6d8', g: '#8d9aa3' }],
 };
@@ -186,7 +196,7 @@ function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
   const step = [0, 1, 0, -1][frame], up = step ? 1 : 0; // the body rises a little with each step
   const c = { head: itemColors(gear.head), chest: itemColors(gear.chest), hands: itemColors(gear.hands), feet: itemColors(gear.feet) };
   const worn = [gear.accessory1, gear.accessory2].filter(k => k !== undefined);
-  const jewel = itemColors(worn.find(k => ICONS[k]?.[0] === AMULET)), ring = itemColors(worn.find(k => ICONS[k]?.[0] === RING));
+  const jewel = itemColors(worn.find(k => ICONS[k]?.[0] === AMULET || ICONS[k]?.[0] === CRYSTAL)), ring = itemColors(worn.find(k => ICONS[k]?.[0] === RING));
   const cloth = '#54456e', back = face === 'up', sideways = face === 'left' || face === 'right';
 
   const leg = (x: number, lift: number, dark: boolean) => {
