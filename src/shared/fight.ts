@@ -8,7 +8,7 @@ export type Phase = 'wait' | 'count' | 'fight' | 'over';
 // The second row happens to monsters only. Those have a place instead of a player, so who is -1.
 export type FightEvent = {
   type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
-    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot';
+    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive';
   who: number; tick: number; n?: number; x?: number; y?: number; item?: string;
 };
 export type Snapshot = {

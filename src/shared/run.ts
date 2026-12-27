@@ -3,12 +3,13 @@ import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from './beetle.js'
 import { Controls } from './controls.js';
 import { makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { FightEvent, Snapshot } from './fight.js';
-import { gearOf, loadoutOf, moveItem, pickLoot, type Item, type RunItem, type Slot } from './items.js';
+import { gearOf, loadoutOf, moveItem, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
 
 // A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
 // gear: the share that hold gear. Every dungeon has at least one. Distances are in pixels.
 export const CHEST = { hp: 10, reach: 12, gear: 0.5 };
+export const REVIVE = { hp: 0.5, safe: 90 }; // the share of full health you get up with, and ticks without damage
 
 export class Run {
   tick = 0; over = false; won = false;
@@ -25,6 +26,9 @@ export class Run {
   private events: FightEvent[] = [];
   private random!: () => number;
   private started = 0;
+  private perks: Perks = NO_PERKS; // from what is worn now
+  private revived = false; // only once per dungeon
+  private mending = 0; // part of the next point of health from regen
   private struck = new Set<Beetle>(); // already hit by the current swing
   private trail: { x: number; y: number }[][] = []; // where the monsters were, for lag compensation
 
@@ -55,6 +59,7 @@ export class Run {
     p.hp = Math.min(p.hp, p.max); p.atk = now.atk; p.def = now.def;
     const { shield, speed, endless } = this.loadout();
     Object.assign(p, { shield, speed, endless }); p.blocking &&= shield;
+    this.perks = perksOf(items);
   }
 
   step() {
@@ -69,9 +74,10 @@ export class Run {
         const at = this.seen(i) ?? b;
         if (!reaches(p, at.x, at.y, BEETLE.hw)) return;
         this.struck.add(b);
-        const { n, big } = hitBeetle(b, p);
-        this.emit(big ? 'crack' : 'hit', -1, n, b);
-        if (b.hp <= 0) this.reward(b);
+        const { crit, leech } = this.perks, lucky = crit > 0 && this.random() < crit;
+        const { n, big } = hitBeetle(b, p, lucky ? 2 : 1);
+        this.emit(lucky ? 'crit' : big ? 'crack' : 'hit', -1, n, b);
+        if (b.hp <= 0) this.reward(b, leech); else this.heal(leech);
       });
     }
     if (this.over) return;
@@ -80,17 +86,30 @@ export class Run {
       this.opened[i] = true;
       const item = this.contents[i];
       if (item) { this.items.push({ id: this.newId(), key: item, slot: null, found: true }); this.emit('loot', -1, undefined, c, item); return; }
-      p.max += CHEST.hp; p.hp += CHEST.hp;
-      this.emit('chest', -1, CHEST.hp, c);
+      const n = CHEST.hp + this.perks.hearts;
+      p.max += n; p.hp += n;
+      this.emit('chest', -1, n, c);
     });
+    this.mending = p.hp < p.max ? this.mending + this.perks.regen / (10 * TPS) : 0;
+    if (this.mending >= 1) { this.mending--; this.heal(1); }
     for (const b of this.monsters) {
       const e = stepBeetle(b, p, map, this.tick, this.random);
       if (!e) continue;
       if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall') this.emit(e.type, -1, undefined, b);
       else this.emit(e.type, 0, e.n);
+      const { thorns } = this.perks;
+      if (!thorns || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
+      b.hp = Math.max(0, b.hp - thorns); b.flash = 8;
+      this.emit('hit', -1, thorns, b);
+      if (b.hp <= 0) this.reward(b);
     }
     this.trail.push(this.monsters.map(({ x, y }) => ({ x, y })));
     if (this.trail.length > RULES.maxRewind + 1) this.trail.shift();
+    if (p.hp <= 0 && this.perks.revive && !this.revived) {
+      this.revived = true;
+      p.hp = Math.round(p.max * REVIVE.hp); p.safe = REVIVE.safe;
+      this.emit('revive', 0);
+    }
     if (p.hp <= 0) this.finish(false);
     else if (Math.hypot(p.x - exit.x, p.y - exit.y) < 10) this.finish(true);
   }
@@ -119,16 +138,21 @@ export class Run {
     const roll = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
     this.over = this.won = this.paused = false; this.earned = 0; this.started = this.tick;
+    this.perks = perksOf(this.items); this.revived = false; this.mending = 0;
     this.trail = []; this.struck.clear();
   }
-  private reward(b: Beetle) {
-    const n = BEETLE.xp * b.level, before = levelFor(this.xp);
+  // extra: health the same blow gives back, so that both show as one number.
+  private reward(b: Beetle, extra = 0) {
+    const n = Math.round(BEETLE.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
-    const { p } = this, healed = Math.min(p.max - p.hp, Math.round(p.max * BEETLE.heal));
-    if (healed > 0) { p.hp += healed; this.emit('heal', 0, healed); }
+    this.heal(Math.round(this.p.max * (BEETLE.heal + this.perks.heal)) + extra);
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
+  }
+  private heal(n: number) {
+    const { p } = this, healed = Math.min(p.max - p.hp, n);
+    if (healed > 0) { p.hp += healed; this.emit('heal', 0, healed); }
   }
   private finish(won: boolean) {
     this.over = true; this.won = won;

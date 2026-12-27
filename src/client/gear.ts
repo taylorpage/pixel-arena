@@ -1,6 +1,6 @@
 // What a character wears and carries, with a comparison before every change.
 // The main page and the dungeon's gear menu each have one.
-import { gearOf, itemKind, loadoutOf, moveItem, SLOTS, slotsFor, type ItemKind, type ItemType, type RunItem, type Slot } from '../shared/items.js';
+import { gearOf, itemKind, loadoutOf, moveItem, perksOf, SLOTS, slotsFor, type ItemKind, type ItemType, type Perks, type RunItem, type Slot } from '../shared/items.js';
 import { stats } from '../shared/rules.js';
 import { itemIcon, portrait } from './art.js';
 
@@ -20,11 +20,27 @@ function el(tag: string, className = '', ...children: (Node | string)[]) {
   e.className = className; e.append(...children);
   return e;
 }
-const perks = ({ speed = 1, endless }: { speed?: number; endless?: boolean }) =>
-  [...(endless ? ['unlimited health in dungeons'] : []), ...(speed > 1 ? [`${speed} times the speed in dungeons`] : [])];
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+type Effects = Partial<Perks> & { speed?: number; endless?: boolean };
+const PERKS: [keyof Effects, (n: number) => string][] = [
+  ['endless', () => 'unlimited health'],
+  ['speed', n => `${n} times the speed`],
+  ['leech', n => `${n} health back with each sword hit`],
+  ['thorns', n => `${n} damage to beetles that hit you or your shield`],
+  ['crit', n => `${percent(n)} chance of double damage`],
+  ['xp', n => `${percent(n)} more XP`],
+  ['heal', n => `an extra ${percent(n)} of your full health back for each beetle you beat`],
+  ['hearts', n => `${n} extra health from each heart`],
+  ['regen', n => `${n} health every 10 seconds`],
+  ['revive', () => 'a second life, once per dungeon'],
+];
+// What one effect does, or nothing if the gear does not have it.
+const perk = (of: Effects, [key, text]: (typeof PERKS)[number]) => { const n = Number(of[key] ?? 0); return n > (key === 'speed' ? 1 : 0) ? text(n) : ''; };
 const bonus = (k: ItemKind) => {
-  const all = [...STATS.filter(([, s]) => k[s]).map(([label, s]) => `+${k[s]} ${label.toLowerCase()}`), ...perks(k)].join(', ') || 'no bonus';
-  return all[0].toUpperCase() + all.slice(1);
+  const added = STATS.filter(([, s]) => k[s]).map(([label, s]) => `${signed(k[s]!)} ${label.toLowerCase()}`).join(', ');
+  const special = PERKS.map(p => perk(k, p)).filter(Boolean).join(', ');
+  return [added, special && `In dungeons: ${special}`].filter(Boolean).join('. ') || 'No bonus';
 };
 export const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
 
@@ -51,7 +67,7 @@ export class GearView {
     this.part('level').textContent = `Level ${level}`;
     this.part('stats').replaceChildren(...STATS.map(([label, k]) => {
       const extra = now[k] - base[k];
-      return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `+${extra} from gear` : ''));
+      return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `${signed(extra)} from gear` : ''));
     }));
     for (const [list, slots] of [['armor', SLOTS.slice(0, 4)], ['hands', SLOTS.slice(4)]] as const) {
       this.part(list).replaceChildren(...slots.map(slot => {
@@ -97,9 +113,12 @@ export class GearView {
   private effect(item: RunItem, to: Slot | null) {
     const { items, level } = this.owner, moved = moveItem(items, item.id, to) ?? items, now = this.stats(items), after = this.stats(moved);
     const changes = STATS.filter(([, k]) => now[k] !== after[k]).map(([label, k]) => `${label} ${now[k]} → ${after[k]}`);
-    const had = perks(loadoutOf({ level, items })), has = perks(loadoutOf({ level, items: moved }));
-    for (const p of has) if (!had.includes(p)) changes.push(`You gain ${p}`);
-    for (const p of had) if (!has.includes(p)) changes.push(`You lose ${p}`);
+    const effects = (all: RunItem[]): Effects => ({ ...loadoutOf({ level, items: all }), ...perksOf(all) });
+    const had = effects(items), has = effects(moved);
+    for (const p of PERKS) {
+      const old = perk(had, p), next = perk(has, p);
+      if (old !== next) changes.push(!old ? `You gain ${next}` : !next ? `You lose ${old}` : `You get ${next}, not ${old}`);
+    }
     if (item.slot === 'shield' && !to) changes.push('You will not be able to block');
     return changes.length ? changes.join('. ') : 'Your stats stay the same.';
   }

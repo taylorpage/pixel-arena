@@ -217,6 +217,7 @@ class Arena extends Phaser.Scene {
     else if (p && e.type === 'hurt') { this.burst(p, 0xff9a8a, `-${e.n}`, 0.008); beep(180, 0.18, 60, 'sawtooth'); }
     else if (p && e.type === 'heal') this.burst(p, 0x8fe08a, `+${e.n}`, 0);
     else if (p && e.type === 'level') { this.burst({ x: p.x, y: p.y - 10 }, 0xf8e26a, `LEVEL ${e.n}`, 0); beep(400, 0.6, 1400, 'triangle'); }
+    else if (p && e.type === 'revive') { this.burst(p, 0xffb14a, 'SECOND LIFE', 0.01, 1600); beep(200, 0.8, 1400, 'triangle'); }
     else if (p && e.type === 'block') { this.burst(p, 0xf8e26a, 'BLOCK', 0.004); beep(900, 0.12, 500); }
     else if (p && e.type === 'break') { this.burst(p, 0xffffff, 'GUARD BREAK', 0.01); beep(700, 0.35, 80); }
   }
@@ -235,6 +236,7 @@ class Arena extends Phaser.Scene {
   monsterEvent({ type, n, item }: FightEvent, at: { x: number; y: number }) {
     if (type === 'hit') { this.burst(at, 0xffffff, `${n}`, 0); beep(200, 0.12, 90); }
     else if (type === 'crack') { this.burst(at, 0xf8e26a, `${n}`, 0.004); beep(260, 0.16, 90); }
+    else if (type === 'crit') { this.burst(at, 0xffb14a, `${n}!`, 0.008); beep(340, 0.2, 90); }
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
     else if (type === 'loot' && item) this.found(at, item);
     else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }

@@ -157,6 +157,26 @@ const FEATHER = [
   '........kkk.', '......kkwwk.', '.....kwwrwk.', '....kwwrwgk.', '...kwwrwgk..', '...kwrwwgk..',
   '..kwwrwgk...', '..kwrwggk...', '..krwggk....', '..krkkk.....', '.krk........', '.kk.........',
 ];
+const HAT = [
+  '......kkk...', '.....kwgkk..', '....kwggk...', '....kwggk...', '...kwgggk...', '...kwggggk..',
+  '..kwgggggk..', '..krrrrrrk..', '.kkrrrrrrkk.', 'kwwwggggggwk', '.kkkkkkkkkk.', '............',
+];
+const CROWN = [
+  '............', '............', '.kk..kk..kk.', 'kwk.kwwk.kwk', 'kwgkkwgkkwgk', 'kwggwggwgggk',
+  'kwgggggggggk', 'kwgrggrggrgk', 'kwgggggggggk', 'kggggggggggk', '.kkkkkkkkkk.', '............',
+];
+const FANG = [
+  '.kk......kk.', '.krk....krk.', '..krk..krk..', '...krkkrk...', '....kkkk....', '...kggggk...',
+  '...kwwggk...', '...kwwggk...', '....kwgk....', '....kwgk....', '.....kk.....', '............',
+];
+const COIN = [
+  '...kkkkkk...', '..kwwwwggk..', '.kwggggggrk.', 'kwggkkkkggrk', 'kwgkwwwwkgrk', 'kwgkwwggkgrk',
+  'kwgkwgggkgrk', 'kwgkggggkgrk', 'kwggkkkkggrk', '.kwggggggrk.', '..kgrrrrrk..', '...kkkkkk...',
+];
+const LOCKET = [
+  '.kk......kk.', '.kgk....kgk.', '..kgk..kgk..', '..kkkggkkk..', '.krrrkkrrrk.', 'krwwrrrrrrrk',
+  'krwrrrrrrrrk', 'krrrrrrrrrrk', '.krrrrrrrrk.', '..krrrrrrk..', '...krrrrk...', '....kkkk....',
+];
 // w: light edge, g: main color, r: trim
 const ICONS: Record<string, [string[], Record<string, string>]> = {
   'training-sword': [SWORD, { w: '#d9a877', g: '#a8703f' }],
@@ -175,6 +195,37 @@ const ICONS: Record<string, [string[], Record<string, string>]> = {
   'health-charm': [AMULET, { w: '#f8e26a', g: '#c79a35', r: '#5fb868' }],
   'life-crystal': [CRYSTAL, { w: '#ffe3f4', g: '#f08cc8', r: '#b0509a' }],
   'swift-feather': [FEATHER, { w: '#ffffff', g: '#9fd4f0', r: '#4793cf' }],
+  'bone-sword': [SWORD, { w: '#fff6dc', g: '#cbb994' }],
+  'golden-sword': [SWORD, { w: '#fff0a0', g: '#e0a830' }],
+  'assassin-blade': [SWORD, { w: '#8fe0a8', g: '#2f6b58' }],
+  'vampire-blade': [SWORD, { w: '#ff8d8d', g: '#a01f3a' }],
+  'cursed-greatsword': [SWORD, { w: '#c890ff', g: '#55308a' }],
+  'spiked-shield': [SHIELD, { w: '#e8b080', g: '#7a4a4a' }],
+  'tower-shield': [SHIELD, { w: '#a8c0e0', g: '#46608c' }],
+  'dragon-shield': [SHIELD, { w: '#f0b04a', g: '#2f7a5a' }],
+  'wizard-hat': [HAT, { w: '#8f7ae0', g: '#5040a0', r: '#f0c84e' }],
+  'leaf-crown': [CROWN, { w: '#a8e078', g: '#4f9a48', r: '#e2503f' }],
+  'berserker-helm': [HELM, { w: '#f09070', g: '#a03a30' }],
+  'knight-helm': [HELM, { w: '#ffffff', g: '#a8c4e0', r: '#46608c' }],
+  'chain-armor': [ARMOR, { w: '#b8bcc8', g: '#6c7488', r: '#5a3b4f' }],
+  'thorn-armor': [ARMOR, { w: '#9ac860', g: '#4a7a3a', r: '#7a4a2c' }],
+  'shadow-garb': [ARMOR, { w: '#6a5a8c', g: '#33284a', r: '#b0509a' }],
+  'royal-robe': [ARMOR, { w: '#f8e0a0', g: '#a03468', r: '#f0c84e' }],
+  'dragon-armor': [ARMOR, { w: '#f0b04a', g: '#2f7a5a', r: '#d8483c' }],
+  'thief-gloves': [GLOVES, { w: '#6a5a8c', g: '#33284a', r: '#b0509a' }],
+  'healer-gloves': [GLOVES, { w: '#ffffff', g: '#d8e0e0', r: '#d8483c' }],
+  'giant-gauntlets': [GLOVES, { w: '#f0a860', g: '#a85a2c', r: '#5a3b4f' }],
+  'running-boots': [BOOTS, { w: '#ffe08a', g: '#d8703c', r: '#ffffff' }],
+  'moss-boots': [BOOTS, { w: '#a8e078', g: '#4f7a48', r: '#7a4a2c' }],
+  'knight-boots': [BOOTS, { w: '#ffffff', g: '#a8c4e0', r: '#46608c' }],
+  'thorn-ring': [RING, { w: '#9ac860', g: '#4a7a3a', r: '#e2503f' }],
+  'troll-ring': [RING, { w: '#c98a58', g: '#8f5633', r: '#5fb868' }],
+  'glass-ring': [RING, { w: '#ffffff', g: '#a8dce8', r: '#e0f8ff' }],
+  'scholar-amulet': [AMULET, { w: '#f8e26a', g: '#c79a35', r: '#8f5ad0' }],
+  'vampire-fang': [FANG, { w: '#ffffff', g: '#d8cdb8', r: '#a01f3a' }],
+  'lucky-coin': [COIN, { w: '#fff0a0', g: '#e8b83c', r: '#a87428' }],
+  'heart-locket': [LOCKET, { w: '#ffd0d8', g: '#f0c84e', r: '#e04868' }],
+  'phoenix-feather': [FEATHER, { w: '#ffe08a', g: '#f08030', r: '#c8302c' }],
   'leather-armor': [ARMOR, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
   'iron-armor': [ARMOR, { w: '#cfd6d8', g: '#8d9aa3' }],
 };
@@ -185,7 +236,7 @@ export function itemIcon(key: string) {
 export const itemColors = (key?: string) => (key ? ICONS[key]?.[1] : undefined);
 
 // Metal gear is drawn as plates, everything else as leather or cloth. New items need no art here beyond their colors.
-const metal = (key?: string) => !!key && /^(iron|steel)-/.test(key);
+const metal = (key?: string) => !!key && /^(iron|steel|golden|vampire|assassin|cursed|tower|dragon|spiked|berserker|knight|chain|giant)-/.test(key);
 type HeroFace = 'down' | 'up' | 'right' | 'left';
 export const HERO = { w: 32, h: 40, x: 16, y: 26 }; // x, y: the point that stands on the fighter's position
 
@@ -196,7 +247,7 @@ function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
   const step = [0, 1, 0, -1][frame], up = step ? 1 : 0; // the body rises a little with each step
   const c = { head: itemColors(gear.head), chest: itemColors(gear.chest), hands: itemColors(gear.hands), feet: itemColors(gear.feet) };
   const worn = [gear.accessory1, gear.accessory2].filter(k => k !== undefined);
-  const jewel = itemColors(worn.find(k => ICONS[k]?.[0] === AMULET || ICONS[k]?.[0] === CRYSTAL)), ring = itemColors(worn.find(k => ICONS[k]?.[0] === RING));
+  const jewel = itemColors(worn.find(k => [AMULET, CRYSTAL, FANG, COIN, LOCKET].includes(ICONS[k]?.[0]))), ring = itemColors(worn.find(k => ICONS[k]?.[0] === RING));
   const cloth = '#54456e', back = face === 'up', sideways = face === 'left' || face === 'right';
 
   const leg = (x: number, lift: number, dark: boolean) => {
@@ -214,6 +265,19 @@ function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
     if (ring && !dark) R(ring.r ?? ring.g, x + 1, y + 7, 2, 1);
   };
   const y = 18 - up;
+  // A pointed hat or a crown, instead of a cap or helmet. x and wide: where its brim goes. False if they wear neither.
+  const hat = ({ w, g, r = g }: Record<string, string>, h: number, x: number, wide: number) => {
+    const shape = ICONS[gear.head!][0], d = shade(g, -0.35);
+    if (shape === CROWN) {
+      R(g, x + 2, h + 3, wide - 4, 3); R(w, x + 2, h + 3, wide - 4, 1); R(d, x + 2, h + 5, wide - 4, 1);
+      for (const i of [2, 7, 12, wide - 5]) { R(g, x + i, h, 3, 3); R(w, x + i, h, 1, 2); R(r, x + i + 1, h + 4, 1, 1); }
+      return true;
+    }
+    if (shape !== HAT) return false;
+    [3, 5, 8, 10, 12, 14, 15].forEach((n, i) => { const at = x + Math.round((wide - n) / 2) + (i < 2 ? 2 : 0); R(g, at, h - 4 + i, n); R(w, at, h - 4 + i, 1 + (i >> 2)); R(d, at + n - 1 - (i >> 1), h - 4 + i, 1 + (i >> 1)); });
+    R(r, x + 3, h + 3, wide - 6, 2); R(g, x, h + 5, wide, 2); R(w, x, h + 5, wide, 1); R(d, x, h + 6, wide, 1);
+    return true;
+  };
 
   if (sideways) {
     if (step) { leg(step > 0 ? 9 : 16, 1, true); leg(step > 0 ? 16 : 9, 0, false); } else { leg(14, 0, true); leg(12, 0, false); }
@@ -233,7 +297,7 @@ function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
     R(SKIN, 15, h + 6, 9, 9); R(SKIN, 24, h + 10, 1, 2); R(shade(SKIN, -0.15), 15, h + 14, 8, 1); R(hair, 14, h + 5, 10, 2); R(hair, 14, h + 7, 3, 2);
     R(shade(hair, 0.25), 11, h + 2, 7, 1); R(shade(hair, 0.25), 9, h + 4, 3, 1); R(shade(hair, -0.3), 7, h + 10, 6, 3); R(shade(hair, -0.3), 8, h + 13, 8, 2);
     R(SKIN, 13, h + 9, 2, 3); R(K, 20, h + 8, 2, 4); R('#ffffff', 20, h + 8, 1, 1); R('#e8937c', 18, h + 12, 2, 1);
-    if (c.head) {
+    if (c.head && !hat(c.head, h, 6, 21)) {
       const { w, g } = c.head, d = shade(g, -0.35);
       R(g, 10, h - 1, 12, 2); R(g, 8, h + 1, 15, 2); R(g, 7, h + 3, 18, 4); R(w, 12, h, 8, 1); R(w, 10, h + 2, 5, 2);
       if (metal(gear.head)) {
@@ -273,7 +337,7 @@ function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
     R(hair, 9, h + 6, 14, 1); R(hair, 9, h + 7, 4, 1); R(hair, 15, h + 7, 5, 1); R(hair, 9, h + 8, 2, 1);
     M(K, 11, h + 8, 2, 4); M('#ffffff', 11, h + 8, 1, 1); M('#e8937c', 9, h + 12, 2, 1); R('#b8695a', 15, h + 13, 2, 1);
   }
-  if (c.head) {
+  if (c.head && !hat(c.head, h, 5, 22)) {
     const { w, g } = c.head, d = shade(g, -0.35);
     R(g, 11, h - 1, 10, 2); R(g, 9, h + 1, 14, 2); R(g, 7, h + 3, 18, 4); R(d, 22, h + 3, 3, 4); R(w, 12, h, 6, 1); R(w, 10, h + 2, 4, 2);
     if (metal(gear.head)) {
@@ -296,7 +360,7 @@ export const heroFrames = (side: number, gear: Gear) => (['down', 'up', 'right',
 // A sword pointing right, held by the grip at its left end.
 export const BLADE = { w: 36, h: 11, x: 4, y: 5 };
 export function blade(key = 'training-sword') {
-  const { R, finish } = pen(BLADE.w, BLADE.h), { w, g } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' }, wide = key === 'steel-sword' ? 1 : 0;
+  const { R, finish } = pen(BLADE.w, BLADE.h), { w, g } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' }, wide = key === 'steel-sword' || key === 'cursed-greatsword' ? 1 : 0;
   R('#f0c84e', 1, 4, 2, 3); R('#7a3f2c', 3, 4, 5, 3); R('#a05a3c', 3, 4, 5, 1); // pommel and grip
   R(metal(key) ? '#f0c84e' : shade(g, -0.3), 8, 1, 2, 9); R(shade(g, -0.35), 8, 8, 2, 2);
   R(g, 10, 3 - wide, 21, 5 + 2 * wide); R(w, 10, 3 - wide, 21, 2 + wide); R(shade(g, -0.3), 10, 7 + wide, 21, 1); R(g, 31, 4 - wide, 2, 3 + 2 * wide); R(w, 31, 4, 3, 2);

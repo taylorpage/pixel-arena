@@ -5,7 +5,19 @@ import type { Loadout } from './rules.js';
 export const SLOTS = ['head', 'chest', 'hands', 'feet', 'weapon', 'shield', 'accessory1', 'accessory2'] as const;
 export type Slot = (typeof SLOTS)[number];
 export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
-export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; drop?: number };
+// What gear can do besides adding stats. These work in dungeons only, and add up when several pieces have the same one.
+export const NO_PERKS = {
+  leech: 0,  // health back with each sword hit
+  thorns: 0, // damage to a beetle that hits you or your shield. Its shell does not help
+  crit: 0,   // chance that a sword hit does double damage
+  xp: 0,     // share of extra XP
+  heal: 0,   // share of full health that beating a beetle gives back, on top of the usual
+  hearts: 0, // extra health from each heart
+  regen: 0,  // health every 10 seconds
+  revive: 0, // above 0: get up again after falling, once per dungeon
+};
+export type Perks = typeof NO_PERKS;
+export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; drop?: number } & Partial<Perks>;
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
 export type RunItem = Item & { found?: boolean }; // found: picked up in the current dungeon, so not saved yet
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
@@ -36,6 +48,38 @@ export const ITEMS: Record<string, ItemKind> = {
   'power-ring': { name: 'Ring of power', type: 'accessory', atk: 1, drop: 3 },
   'guard-amulet': { name: 'Guard amulet', type: 'accessory', def: 1, drop: 3 },
   'health-charm': { name: 'Health charm', type: 'accessory', hp: 6, drop: 4 },
+  // Gear with a twist: an effect, or a price to pay.
+  'bone-sword': { name: 'Bone sword', type: 'weapon', atk: 3, def: -1, drop: 4 },
+  'golden-sword': { name: 'Golden sword', type: 'weapon', atk: 1, xp: 0.25, drop: 3 },
+  'assassin-blade': { name: "Assassin's blade", type: 'weapon', atk: 1, crit: 0.25, drop: 3 },
+  'vampire-blade': { name: 'Vampire blade', type: 'weapon', atk: 2, leech: 2, drop: 2 },
+  'cursed-greatsword': { name: 'Cursed greatsword', type: 'weapon', atk: 8, hp: -10, drop: 2 },
+  'spiked-shield': { name: 'Spiked shield', type: 'shield', def: 1, thorns: 5, drop: 4 },
+  'tower-shield': { name: 'Tower shield', type: 'shield', def: 3, atk: -1, drop: 3 },
+  'dragon-shield': { name: 'Dragon shield', type: 'shield', def: 2, hp: 8, drop: 2 },
+  'wizard-hat': { name: 'Wizard hat', type: 'head', xp: 0.25, drop: 4 },
+  'leaf-crown': { name: 'Crown of leaves', type: 'head', regen: 2, drop: 3 },
+  'berserker-helm': { name: 'Berserker helm', type: 'head', atk: 3, def: -2, drop: 3 },
+  'knight-helm': { name: "Knight's helm", type: 'head', def: 2, hp: 4, drop: 2 },
+  'chain-armor': { name: 'Chainmail', type: 'chest', def: 2, drop: 5 },
+  'thorn-armor': { name: 'Bramble vest', type: 'chest', def: 1, thorns: 4, drop: 3 },
+  'shadow-garb': { name: 'Shadow garb', type: 'chest', crit: 0.1, speed: 1.15, drop: 3 },
+  'royal-robe': { name: 'Royal robe', type: 'chest', hp: 15, drop: 3 },
+  'dragon-armor': { name: 'Dragon armor', type: 'chest', def: 4, hp: 8, drop: 1 },
+  'thief-gloves': { name: "Thief's gloves", type: 'hands', crit: 0.15, drop: 4 },
+  'healer-gloves': { name: "Healer's gloves", type: 'hands', heal: 0.1, drop: 4 },
+  'giant-gauntlets': { name: "Giant's gauntlets", type: 'hands', atk: 3, hp: -4, drop: 3 },
+  'running-boots': { name: 'Running boots', type: 'feet', speed: 1.25, drop: 4 },
+  'moss-boots': { name: 'Mossy boots', type: 'feet', hp: 2, regen: 1, drop: 4 },
+  'knight-boots': { name: "Knight's boots", type: 'feet', def: 2, drop: 2 },
+  'thorn-ring': { name: 'Ring of thorns', type: 'accessory', thorns: 3, drop: 3 },
+  'troll-ring': { name: 'Troll ring', type: 'accessory', regen: 3, drop: 2 },
+  'glass-ring': { name: 'Glass ring', type: 'accessory', atk: 4, hp: -8, drop: 3 },
+  'scholar-amulet': { name: "Scholar's amulet", type: 'accessory', xp: 0.25, drop: 3 },
+  'vampire-fang': { name: 'Vampire fang', type: 'accessory', leech: 1, drop: 3 },
+  'lucky-coin': { name: 'Lucky coin', type: 'accessory', crit: 0.1, drop: 4 },
+  'heart-locket': { name: 'Heart locket', type: 'accessory', hearts: 10, drop: 3 },
+  'phoenix-feather': { name: 'Phoenix feather', type: 'accessory', revive: 1, drop: 1 },
   // For the end of the game, and for testing until then. Chests never hold them, and they do nothing in the arena.
   'life-crystal': { name: 'Crystal of life', type: 'accessory', endless: true },
   'swift-feather': { name: 'Swift feather', type: 'accessory', speed: 2.5 },
@@ -65,4 +109,10 @@ export function loadoutOf(c: Pick<Character, 'level' | 'items'>): Required<Loado
   const sum = (stat: 'hp' | 'atk' | 'def') => worn.reduce((n, k) => n + (k[stat] ?? 0), 0);
   return { level: c.level, shield: worn.some(k => k.type === 'shield'), hp: sum('hp'), atk: sum('atk'), def: sum('def'),
     speed: Math.max(1, ...worn.map(k => k.speed ?? 1)), endless: worn.some(k => k.endless) };
+}
+
+export function perksOf(items: Item[]): Perks {
+  const all = { ...NO_PERKS };
+  for (const i of items) if (i.slot) for (const k of Object.keys(all) as (keyof Perks)[]) all[k] += itemKind(i.key)?.[k] ?? 0;
+  return all;
 }

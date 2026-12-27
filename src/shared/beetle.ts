@@ -90,10 +90,10 @@ function strike(b: Beetle, p: Player): BeetleEvent {
   return { type: 'hurt', n };
 }
 
-// The player's sword lands on it. big: it was stunned, so the shell did not help.
-export function hitBeetle(b: Beetle, p: Player) {
+// The player's sword lands on it. big: it was stunned, so the shell did not help. times: 2 for a critical hit.
+export function hitBeetle(b: Beetle, p: Player, times = 1) {
   const big = b.mode === 'stun', [dx, dy] = DIRS[p.face], push = big ? 0.5 : 2.2;
-  const n = damage(p.atk * (big ? 1 : BEETLE.shell), b.def);
+  const n = damage(p.atk * (big ? 1 : BEETLE.shell), b.def) * times;
   b.hp = Math.max(0, b.hp - n); b.flash = 8;
   if (b.mode !== 'charge') { b.vx = dx * push; b.vy = dy * push; }
   return { n, big };

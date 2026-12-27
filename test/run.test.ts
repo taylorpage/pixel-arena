@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from '../src/shared/beetle.js';
-import { ITEMS, type Item, type RunItem } from '../src/shared/items.js';
+import { itemColors } from '../src/client/art.js';
+import { ITEMS, SLOTS, loadoutOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, spawn, stepPlayer, xpForLevel, type Player } from '../src/shared/rules.js';
-import { CHEST, Run } from '../src/shared/run.js';
+import { CHEST, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
 const STARTER: Item[] = [{ id: 'sword', key: 'training-sword', slot: 'weapon' }, { id: 'shield', key: 'wooden-shield', slot: 'shield' }];
@@ -166,6 +167,75 @@ test('the crystal and the feather work in dungeons: hits still land, and walls s
   for (let t = 0; t < 600; t++) {
     stepPlayer(runner, { ...IDLE, x: Math.sin(t / 40) * 2, y: Math.cos(t / 23) * 2 });
     assert.equal(MAP[Math.floor(runner.y / T)][Math.floor(runner.x / T)], '.');
+  }
+});
+// A dungeon with one beetle just to the player's right, wearing these items as well as the starter gear.
+function wearing(...keys: string[]) {
+  const worn: Item[] = keys.map((key, i) => ({ id: key, key, slot: slotsFor(ITEMS[key].type)[ITEMS[key].type === 'accessory' ? i % 2 : 0] }));
+  const run = new Run('a', 'Bot', [...STARTER.filter(s => !worn.some(w => w.slot === s.slot)), ...worn], 0, () => 1, () => 1, newId), b = run.monsters[0], { p } = run;
+  run.monsters = [b]; b.t = 9999;
+  Object.assign(p, { x: b.x - 15, y: b.y, face: 'right' });
+  let seq = 0;
+  const step = (attack = false, block = false) => { run.input({ seq: ++seq, view: run.tick, ...IDLE, attack, block }); run.step(); return run.snapshot().events; };
+  const swing = () => Array.from({ length: 30 }, (_, i) => step(i === 0)).flat();
+  const charge = (block = false) => { Object.assign(b, { mode: 'charge', t: 20, dx: -1, dy: 0 }); return step(false, block); };
+  return { run, p, b, step, swing, charge };
+}
+test('sword effects: health back with each hit, and double damage', () => {
+  const vampire = wearing('vampire-blade', 'vampire-fang'); vampire.p.hp = 10; vampire.swing();
+  assert.equal(vampire.p.hp, 13);
+  vampire.p.hp = vampire.p.max; vampire.b.x = vampire.p.x + 15; vampire.swing();
+  assert.equal(vampire.p.hp, vampire.p.max);
+  const plain = wearing('assassin-blade'), lucky = wearing('assassin-blade');
+  (plain.run as any).random = () => 0.99; (lucky.run as any).random = () => 0;
+  const n = plain.swing().find(e => e.type === 'hit')!.n!;
+  assert.equal(lucky.swing().find(e => e.type === 'crit')!.n, 2 * n);
+});
+test('thorns hurt a beetle that hits you or your shield, and can beat it, but not after you fall', () => {
+  for (const block of [false, true]) {
+    const { b, charge, run } = wearing('spiked-shield', 'thorn-ring'), before = b.hp;
+    assert.ok(charge(block).some(e => e.type === (block ? 'block' : 'hurt')));
+    assert.equal(b.hp, before - 8); assert.equal(run.earned, 0);
+    b.hp = 1; Object.assign(run.p, { safe: 0, vx: 0, vy: 0 }); Object.assign(b, { x: run.p.x + 15, y: run.p.y, vx: 0, vy: 0 }); charge(block);
+    assert.equal(b.hp, 0); assert.equal(run.earned, BEETLE.xp);
+  }
+  const last = wearing('thorn-ring'); last.p.hp = 1; last.b.hp = 1; last.charge();
+  assert.deepEqual([last.run.over, last.run.won, last.b.hp], [true, false, 1]);
+});
+test('a second life works once per dungeon', () => {
+  const { run, p, step } = wearing('phoenix-feather');
+  p.hp = 0; assert.ok(step().some(e => e.type === 'revive'));
+  assert.deepEqual([run.over, p.hp, p.safe], [false, p.max * REVIVE.hp, REVIVE.safe]);
+  p.hp = 0; step(); assert.equal(run.over, true);
+  for (let t = 0; t < 60; t++) run.step();
+  run.again(); run.p.hp = 0; run.step(); assert.equal(run.over, false);
+});
+test('XP, healing, hearts and slow healing grow with gear', () => {
+  const { run, p, b, swing, step } = wearing('wizard-hat', 'healer-gloves', 'troll-ring');
+  p.hp = 10; b.hp = 1; swing();
+  assert.equal(run.earned, 5); assert.equal(p.hp, 10 + Math.round(p.max * 0.35));
+  p.hp = 10; for (let t = 0; t < 605; t++) step();
+  assert.equal(p.hp, 13);
+  run.pause(true); for (let t = 0; t < 600; t++) run.step();
+  assert.equal(p.hp, 13);
+  const lover = wearing('heart-locket'), [at] = lover.run.dungeon.chests; lover.run.contents[0] = null;
+  Object.assign(lover.p, { x: at.x, y: at.y }); lover.step();
+  assert.equal(lover.p.max, 60);
+});
+test('effects start and stop as gear changes', () => {
+  const { run, p, step } = wearing('phoenix-feather');
+  run.pause(true); run.equip('phoenix-feather', null); run.pause(false);
+  p.hp = 0; step(); assert.equal(run.over, true);
+});
+test('every item has art, and no outfit takes a stat too low', () => {
+  for (const key of Object.keys(ITEMS)) assert.ok(itemColors(key), `${key} has no art`);
+  for (const stat of ['hp', 'atk', 'def'] as const) {
+    const items = SLOTS.map((slot, i): Item => {
+      const [key] = Object.entries(ITEMS).filter(([, k]) => slotsFor(k.type).includes(slot)).sort(([, a], [, b]) => (a[stat] ?? 0) - (b[stat] ?? 0))[0];
+      return { id: String(i), key, slot };
+    });
+    const { p } = new Run('a', 'Bot', items, 0, () => 1, () => 1, newId);
+    assert.ok(p.max > 0 && p.atk > 0 && p.def > -12, `lowest ${stat}: ${loadoutOf({ level: 1, items })[stat]}`);
   }
 });
 test('what you wear is kept by the stairs, and goes back to before if you fall', () => {

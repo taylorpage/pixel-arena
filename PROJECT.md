@@ -85,7 +85,8 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Accounts:** sign up, sign in and out, with a seven-day session. One character per account.
 - **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, wins and losses, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column. In a dungeon, a meter shows your level and XP live, and reaching a level is announced on screen. The extra strength still waits for the next dungeon.
-- **Items:** 18 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
+- **Items:** 49 of them, in `src/shared/items.ts`. Chests can hold 45: all but the two starter pieces and the two testing items. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
+- **Item effects:** added on 27 December 2026 with 31 items meant for testing, until the developer brings their own ideas. Health back with each hit, thorns, double damage, extra XP, more healing from beetles, bigger hearts, slow healing, a second life and more speed. Effects work in dungeons only and add up, except speed, where the fastest piece counts. Some gear has a price, such as attack for less health. Those plus and minus stats count in the arena too.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
@@ -126,7 +127,8 @@ If something does not start:
 - Each feature gets its own branch, such as `feat/armor-slots`, then a fast-forward merge into `main`. Commit messages follow [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md).
 - `npm run dev` restarts the server on every change to its files, and the server applies new migrations to the local database when it starts. Finish a migration before saving it there.
 - Never edit a migration that has been applied. Add the next number instead.
-- To add an item: add it to `ITEMS` (with `drop` if chests should hold it) in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. Its colors there are also used on the character. Keys starting with `iron-` or `steel-` are drawn as metal plates, all others as leather. No migration needed.
+- To add an item: add it to `ITEMS` (with `drop` if chests should hold it) in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. Its colors there are also used on the character. The `metal` pattern there lists the key beginnings drawn as metal plates, such as `iron-`; all others look like leather. No migration needed.
+- To add an item effect: add it to `NO_PERKS` in `items.ts`, describe it in `PERKS` in `gear.ts`, and make it work in `run.ts`. Only the server uses effects, so they need no prediction. The exception is speed, which is part of the player.
 - To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `gear.ts`, and write a migration, because the database checks slot names.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
 - To check the pages without playing by hand, build a scratch copy where `trainer` from `test/trainer.ts` supplies the inputs in `main.ts`, and drive it in headless Chrome against a separate server port and a throwaway account.
@@ -220,7 +222,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
-- `drop` in `items.ts` says how often chests hold each item: leather most, then iron, then accessories, the iron chestplate and the steel sword. These are first guesses too, and do not depend on level.
+- `drop` in `items.ts` says how often chests hold each item: leather most, dragon armor and the phoenix feather least. About half of the gear found is one of the 31 newer items. These are first guesses too, and do not depend on level.
 - The server rolls loot from its own secret number and tells the browser what a chest held only once it is open. `saveRun` in `characters.ts` saves a dungeon's gear, and what the player wears, all together.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
@@ -239,7 +241,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - A blocked charge costs 18 guard, like a blocked sword hit, and can break your guard. The prototype had no guard.
 - After a hit you are safe for 30 ticks, as in the arena, not the prototype's 45.
 - Player health is the approved arena value, twice the prototype's.
-- Every level takes 25 beetles of your own level. A cleared dungeon gives a bit over a third of a level.
+- Without XP gear, every level takes 25 beetles of your own level. A cleared dungeon gives a bit over a third of a level.
 - In simulation, at levels 1, 5 and 10: a bot that always blocks wins every dungeon, one that blocks about 70% of the time wins 98% or more, and one that only swings never wins. A win takes the bots about 2.5 to 3 minutes. Without the healing, the 70% bot won only about 20%.
 
 ## Links
@@ -255,8 +257,11 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Built on 27 December 2026 and merged into `main`: the gear menu in dungeons, red for gear that can still be lost, and the Crystal of life and Swift feather for testing.
 
+Then, also merged: 31 more items for chests, most with an effect. The developer plans to bring their own item ideas later. "Usable" was read as gear you wear; items used with a key press, such as potions or bombs, do not exist yet.
+
 Not yet tried in live play, only in tests:
 
+- The new items and their effects. All their numbers are first guesses.
 - Opening the gear menu while a beetle charges. Everything should freeze, then carry on from the same spot.
 - Beetle hits while wearing the crystal: number, knockback and stagger, but no health lost.
 - Whether 2.5 times the speed is comfortable in hallways. It is `speed` in `items.ts`.
