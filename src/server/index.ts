@@ -4,7 +4,7 @@ import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from '.
 import { saveFight } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
-import { loadoutOf, type Character } from '../shared/items.js';
+import { gearOf, loadoutOf, type Character } from '../shared/items.js';
 import { TPS } from '../shared/rules.js';
 
 // Which connection each character is playing on, so nobody can fight themselves.
@@ -50,7 +50,7 @@ class ArenaRoom extends Room {
     if (playing.has(character.id)) throw alreadyPlaying();
     playing.set(character.id, client.sessionId);
     this.characters.set(client.sessionId, character.id);
-    this.fight.join(client.sessionId, loadoutOf(character), character.name);
+    this.fight.join(client.sessionId, loadoutOf(character), character.name, gearOf(character.items));
   }
   async onLeave(client: Client) {
     // Also runs when onJoin refuses someone, so only release a character this connection holds.

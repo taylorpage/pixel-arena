@@ -7,6 +7,7 @@ export type Slot = (typeof SLOTS)[number];
 export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
 export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number };
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
+export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
 export type Character = {
   id: string; name: string; level: number; xp: number; gold: number; items: Item[];
   wins: number; losses: number; draws: number;
@@ -35,6 +36,8 @@ export const ITEMS: Record<string, ItemKind> = {
   'health-charm': { name: 'Health charm', type: 'accessory', hp: 6 },
 };
 export const itemKind = (key: string): ItemKind | undefined => (Object.hasOwn(ITEMS, key) ? ITEMS[key] : undefined);
+
+export const gearOf = (items: Item[]): Gear => Object.fromEntries(items.flatMap(i => (i.slot ? [[i.slot, i.key]] : [])));
 
 // What a character brings into a fight. The server and the character page both use this, so they always agree.
 export function loadoutOf(c: Pick<Character, 'level' | 'items'>): Required<Loadout> {

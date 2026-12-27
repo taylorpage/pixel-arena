@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have not been started.
 
-**Current focus:** the main page, where players see their character and items, and the saved data behind it. The developer wants this to have everything it needs before more arena work. See [Next session](#next-session).
+**Current focus:** the main page has every piece suggested so far. Dungeons are the suggested next step. See [Next session](#next-session).
 
 ## The game
 
@@ -80,7 +80,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, wins and losses, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
-- **Arena:** gear bonuses count in fights. Leaving mid-fight asks first, because it is a loss.
+- **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning items, gold or XP by playing. Use `npm run give`.
 
@@ -111,7 +111,7 @@ If something does not start:
 
 - **"password authentication failed":** Postgres reads the password in `.env` only when its storage is first created. After changing it, change it in the database too.
 - **"Found another Vite dev process":** `npm run dev` is already running in another terminal.
-- **"NetworkError" on the sign-in page:** the game server is not running. Its error is in the `npm run dev` terminal.
+- **"Could not reach the game server" on the sign-in page:** the game server is not running. Its error is in the `npm run dev` terminal.
 
 ### Working on it
 
@@ -177,7 +177,7 @@ The room is 240 x 176 pixels, or 15 x 11 tiles of 16 pixels.
 ## Known limits
 
 - Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged.
-- The arena draws every fighter the same, whatever they wear. Only the picture on the main page shows gear.
+- Accessories are not drawn on fighters, and a weapon shows in the arena only while it swings.
 - Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; nothing in the game gives XP yet.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
@@ -219,11 +219,6 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-Continue with the main page. Suggested next pieces, none confirmed, so ask which to build:
-
-1. **Clearer sign-in page:** in sign-in mode it still says "Sign up to save your character", and when the server is down it shows the browser's raw "NetworkError".
-2. **Gear visible in the arena,** where every fighter still looks the same.
-
-After that come dungeons, which hand out the loot. Answer open question 1 and agree the plan above before writing any code for them.
+Every suggested main page piece is built. Dungeons come next, which hand out the loot. Answer open question 1 and agree the plan above before writing any code for them.
 
 Keep this file current. When something is decided, move it out of the open questions, and tick off steps as they are finished.

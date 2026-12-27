@@ -1,5 +1,5 @@
 // The main page: your character, their stats, what they wear and what they carry.
-import { itemKind, loadoutOf, SLOTS, slotsFor, type Character, type Item, type ItemKind, type ItemType, type Slot } from '../shared/items.js';
+import { gearOf, itemKind, loadoutOf, SLOTS, slotsFor, type Character, type Item, type ItemKind, type ItemType, type Slot } from '../shared/items.js';
 import { MAX_LEVEL, stats, xpForLevel } from '../shared/rules.js';
 import { loadCharacter, readCharacter, request } from './account.js';
 import { itemIcon, portrait } from './art.js';
@@ -74,7 +74,7 @@ function record({ wins, losses, draws }: Character) {
 function render() {
   const c = character, base = stats(c.level), now = statsOf(c.items);
   const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
-  $('home-portrait').replaceChildren(portrait(slot => wornIn(slot)?.key));
+  $('home-portrait').replaceChildren(portrait(gearOf(c.items)));
   $('home-name').textContent = c.name;
   $('home-level').textContent = `Level ${c.level}`;
   renderXp();

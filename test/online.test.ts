@@ -201,6 +201,8 @@ test('quitting a fight is saved as a loss before the connection closes', async (
   const before = await records(), nets = [new NetGame(), new NetGame()];
   for (const [i, n] of nets.entries()) await n.connect(URL, { Cookie: accounts[i].cookie, Origin: CLIENT_ORIGIN });
   while (nets[0].snap?.phase !== 'count') await new Promise(r => setTimeout(r, 20));
+  const starter = { weapon: 'training-sword', shield: 'wooden-shield' };
+  assert.deepEqual(nets[1].snap?.gear, [starter, starter]); // both sides can draw what the other wears
   await nets[0].leave();
   assert.deepEqual(await records(), [[before[0][0], before[0][1] + 1, before[0][2]], [before[1][0] + 1, before[1][1], before[1][2]]]);
   await nets[1].leave();

@@ -51,7 +51,6 @@ export const IDLE: Input = { x: 0, y: 0, attack: false, block: false };
 export const DIRS: Record<Face, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const HW = 5, HH = 5;
 
-// Stats come from training, plus whatever gear adds.
 // Level follows from total XP, so only XP is saved. Each level needs 100 more XP than the one before.
 export const MAX_LEVEL = 10;
 export const xpForLevel = (l: number) => 50 * l * (l - 1); // total XP at which level l starts
@@ -61,6 +60,7 @@ export function levelFor(xp: number) {
   return l;
 }
 
+// Stats come from training, plus whatever gear adds.
 export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; atk?: number; def?: number } = {}) =>
   ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));

@@ -1,5 +1,5 @@
 // Original placeholder sprites, written as text so they are easy to edit.
-import type { Slot } from '../shared/items.js';
+import type { Gear } from '../shared/items.js';
 import { MAP, T } from '../shared/rules.js';
 
 const PAL: Record<string, string> = { k: '#1d1024', h: '#7a3f2c', s: '#f2bd90', r: '#d8483c', d: '#992f3b', b: '#5a3b4f', y: '#f3e3c3' };
@@ -21,16 +21,6 @@ function sprite(rows: string[], pal: Record<string, string>) {
   const { c, x } = canvas(rows[0].length, rows.length);
   rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, j, 1, 1); } }));
   return c;
-}
-export function heroes() { // keys look like hero0-left-2: slot, facing, frame
-  const out: [string, HTMLCanvasElement][] = [];
-  [PAL, BLUE].forEach((pal, slot) => {
-    for (const face of ['down', 'up', 'right', 'left'] as const) {
-      const body = face === 'left' ? flip(BODY.right) : BODY[face];
-      [LEGS, STEP, LEGS, flip(STEP)].forEach((legs, f) => out.push([`hero${slot}-${face}-${f}`, sprite([...body, ...legs], pal)]));
-    }
-  });
-  return out;
 }
 export function room() {
   const { c, x } = canvas(MAP[0].length * T, MAP.length * T);
@@ -106,27 +96,46 @@ export function itemIcon(key: string) {
   const [rows, colors] = ICONS[key] ?? [SHIELD, { w: '#ff00ff', g: '#ff00ff' }]; // loud, so missing art is noticed
   return sprite(rows, { ...PAL, ...colors });
 }
-// The hero standing on the arena floor, wearing what is in each slot.
+export const itemColors = (key?: string) => (key ? ICONS[key]?.[1] : undefined);
+
+type HeroFace = keyof typeof BODY;
+// One picture of the hero in their armor. With a side, that side's color stays on the collar and belt
+// over a chest piece, so two players in the same armor can still be told apart.
+function hero(face: HeroFace, legs: string[], gear: Gear, side?: number) {
+  const head = itemColors(gear.head), chest = itemColors(gear.chest), hands = itemColors(gear.hands), feet = itemColors(gear.feet);
+  const helmet = face === 'down' ? 4 : 7; // from the back and side it covers all the hair
+  // Give each covered part its own letters, so it can take the colors of the item worn there.
+  const rows = [...BODY[face], ...legs].map((row, j) =>
+    j < helmet && head ? row.replace(/h/g, j === 0 || j >= 3 ? 'G' : 'W')
+    : (j === 9 || j === 10) && hands ? row.replace(/s/g, 'N')
+    : j >= BODY[face].length && feet ? row.replace(/b/g, 'F') : row);
+  const pal: Record<string, string> = { ...(side ? BLUE : PAL) }, color = pal.r;
+  if (head) { pal.W = head.w; pal.G = head.g; }
+  if (hands) pal.N = hands.w; // the light shade, or gloves vanish against a matching chest piece
+  if (feet) pal.F = feet.g;
+  if (chest) { pal.r = chest.g; pal.d = chest.w; }
+  if (chest && side !== undefined) pal.y = pal.d = color;
+  return { rows, pal };
+}
+
+// Every walking picture of an arena fighter. Names look like left-2: facing, frame.
+export function heroFrames(side: number, gear: Gear) {
+  return (['down', 'up', 'right', 'left'] as const).flatMap(face =>
+    [LEGS, STEP, LEGS, flip(STEP)].map((legs, f): [string, HTMLCanvasElement] => {
+      const left = face === 'left', { rows, pal } = hero(left ? 'right' : face, left ? flip(legs) : legs, gear, side);
+      return [`${face}-${f}`, sprite(left ? flip(rows) : rows, pal)];
+    }));
+}
+
+// The hero standing on the arena floor, wearing their gear.
 // Taller than needed: the page fits the width and trims the floor above and below.
-export function portrait(wearing: (slot: Slot) => string | undefined) {
+export function portrait(gear: Gear) {
   const { c, x } = canvas(40, 110);
   x.drawImage(room(), 5 * T, 2 * T, 40, 110, 0, 0, 40, 110);
   x.fillStyle = '#1b0e204d'; x.fillRect(14, 60, 12, 4);
-  const look = (slot: Slot) => { const key = wearing(slot); return key ? ICONS[key]?.[1] : undefined; };
-  const head = look('head'), chest = look('chest'), hands = look('hands'), feet = look('feet');
-  // Give each covered part its own letters, so it can take the colors of the item worn there.
-  const rows = [...BODY.down, ...LEGS].map((row, j) =>
-    j < 4 && head ? row.replace(/h/g, j === 0 || j === 3 ? 'G' : 'W')
-    : (j === 9 || j === 10) && hands ? row.replace(/s/g, 'N')
-    : j >= BODY.down.length && feet ? row.replace(/b/g, 'F') : row);
-  const pal: Record<string, string> = { ...PAL };
-  if (head) { pal.W = head.w; pal.G = head.g; }
-  if (hands) pal.N = hands.g;
-  if (feet) pal.F = feet.g;
-  if (chest) { pal.r = chest.g; pal.d = chest.w; }
+  const { rows, pal } = hero('down', LEGS, gear);
   x.drawImage(sprite(rows, pal), 14, 48);
-  const weapon = wearing('weapon'), shield = wearing('shield');
-  if (weapon) x.drawImage(itemIcon(weapon), 25, 47);
-  if (shield) x.drawImage(itemIcon(shield), 4, 52);
+  if (gear.weapon) x.drawImage(itemIcon(gear.weapon), 25, 47);
+  if (gear.shield) x.drawImage(itemIcon(gear.shield), 4, 52);
   return c;
 }

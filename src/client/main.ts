@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
+import type { Gear } from '../shared/items.js';
 import { DIRS, H, RULES, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { heroes, room } from './art.js';
+import { heroFrames, itemColors, room } from './art.js';
 import { refreshHome, renderHome } from './home.js';
 import { NetGame } from './net.js';
 
@@ -53,12 +54,20 @@ class Arena extends Phaser.Scene {
 
   create() {
     this.textures.addCanvas('room', room());
-    for (const [key, c] of heroes()) this.textures.addCanvas(key, c);
     this.add.image(0, 0, 'room').setOrigin(0);
     this.under = this.add.graphics().setDepth(5);
-    this.heroes = [0, 1].map(i => this.add.image(0, 0, `hero${i}-down-0`).setOrigin(0.5, 8 / 14).setVisible(false).setDepth(10));
+    this.heroes = [0, 1].map(i => this.add.image(0, 0, `${this.look(i, {})}-down-0`).setOrigin(0.5, 8 / 14).setVisible(false).setDepth(10));
     this.over = this.add.graphics().setDepth(500);
     this.banner = this.add.text(W / 2, 62, '', { fontFamily: '"Pixelify Sans", monospace', fontSize: '26px', color: '#f6e9dc', stroke: '#1d1024', strokeThickness: 5 }).setOrigin(0.5).setDepth(900);
+  }
+
+  // Draws a fighter's pictures the first time an outfit is seen. Returns the start of their names.
+  look(i: number, { head, chest, hands, feet }: Gear) {
+    const key = `hero${i}-${[head, chest, hands, feet].join()}`;
+    if (!this.textures.exists(`${key}-down-0`)) {
+      for (const [frame, c] of heroFrames(i, { head, chest, hands, feet })) this.textures.addCanvas(`${key}-${frame}`, c);
+    }
+    return key;
   }
 
   update(time: number) {
@@ -68,37 +77,38 @@ class Arena extends Phaser.Scene {
     this.heroes.forEach(h => h.setVisible(false));
     if (net && s) for (let i = 0; i < 2; i++) {
       const p = i === net.slot ? net.mine : net.foe;
-      if (p) this.fighter(i, p, time, s.phase === 'over' && s.winner === 1 - i && p.hp <= 0);
+      if (p) this.fighter(i, p, s.gear[i] ?? {}, time, s.phase === 'over' && s.winner === 1 - i && p.hp <= 0);
     }
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
     hud();
   }
 
-  fighter(i: number, p: Player, time: number, dead: boolean) {
+  fighter(i: number, p: Player, gear: Gear, time: number, dead: boolean) {
     if (dead) return;
     const x = Math.round(p.x), y = Math.round(p.y), last = this.lastPos[i];
     if (Math.hypot(p.x - last.x, p.y - last.y) > 0.15) last.still = 0; else last.still++;
     last.x = p.x; last.y = p.y;
     const frame = last.still < 5 ? Math.floor(time / (p.blocking ? 190 : 110)) % 4 : 0;
     const flash = p.safe > 4 && Math.floor(time / 50) % 2 === 0;
-    this.heroes[i].setTexture(`hero${i}-${p.face}-${frame}`).setPosition(x, y).setVisible(!flash).setDepth(10 + y);
+    this.heroes[i].setTexture(`${this.look(i, gear)}-${p.face}-${frame}`).setPosition(x, y).setVisible(!flash).setDepth(10 + y);
     const back = p.face === 'up' ? this.under : this.over; // gear is behind you when you face away
     const px = (g: Phaser.GameObjects.Graphics, c: number, a: number, b: number, w: number, h: number) => g.fillStyle(c).fillRect(Math.round(a), Math.round(b), w, h);
     this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 6, y + 4, 12, 4);
     if (flash) return;
     const [dx, dy] = DIRS[p.face];
+    const paint = (item: string | undefined, part: 'w' | 'g', plain: string) => parseInt((itemColors(item)?.[part] ?? plain).slice(1), 16);
     if (p.shield) {
       const up = p.blocking, w = dx ? 4 : 9;
       const sx = Math.round(x + dx * (up ? 8 : 5) + (dy && !up ? -6 * dy : 0)), sy = Math.round(y + dy * (up ? 6 : 2) + (dx ? 1 : 0));
       px(back, 0x1d1024, sx - (w >> 1) - 1, sy - 5, w + 2, 11);
-      px(back, p.broken ? 0x6d5a6c : up ? 0xe7f2ee : 0x9fc4bd, sx - (w >> 1), sy - 4, w, 9);
+      px(back, p.broken ? 0x6d5a6c : up ? paint(gear.shield, 'w', '#e7f2ee') : paint(gear.shield, 'g', '#9fc4bd'), sx - (w >> 1), sy - 4, w, 9);
       px(back, i ? 0x4793cf : 0xd8483c, sx - (w >> 1) + (dx ? 1 : 3), sy - 2, dx ? 2 : 3, 5);
     }
     const all = RULES.windup + RULES.active;
     if (p.swing && p.swing <= all + 4) {
       const a = Math.atan2(dy, dx) - 1.3 + Math.min(1, p.swing / all) * 2.4;
       for (let r = 6; r < 20; r++) px(back, r < 9 ? 0x7a3f2c : 0x1d1024, x + Math.cos(a) * r - 1, y + Math.sin(a) * r - 1, 3, 3);
-      for (let r = 9; r < 20; r++) px(back, 0xffffff, x + Math.cos(a) * r, y + Math.sin(a) * r, 1, 1);
+      for (let r = 9; r < 20; r++) px(back, paint(gear.weapon, 'w', '#ffffff'), x + Math.cos(a) * r, y + Math.sin(a) * r, 1, 1);
     }
     if (p.stagger) for (let k = 0; k < 3; k++) {
       const a = time / 160 + k * 2.1;
