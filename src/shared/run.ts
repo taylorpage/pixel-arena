@@ -82,6 +82,8 @@ export class Run {
     const n = BEETLE.xp * b.level;
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
+    const { p } = this, healed = Math.min(p.max - p.hp, Math.round(p.max * BEETLE.heal));
+    if (healed > 0) { p.hp += healed; this.emit('heal', 0, healed); }
     this.onXp(n);
   }
   private finish(won: boolean) { this.over = true; this.won = won; this.emit('end', won ? 0 : -1); }

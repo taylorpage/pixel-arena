@@ -4,7 +4,7 @@ import type { Dungeon } from '../src/shared/dungeon.js';
 import { DIRS, IDLE, T, faceOf, sees, type Input, type Player } from '../src/shared/rules.js';
 
 export function trainer(blocks = true) {
-  let tick = 0, map: string[] | null = null, route: Map<string, string> | null = null, goal = '';
+  let tick = 0, target = -1, map: string[] | null = null, route: Map<string, string> | null = null, goal = '';
   const tile = (p: { x: number; y: number }) => `${Math.floor(p.x / T)},${Math.floor(p.y / T)}`;
 
   // The next step on the shortest way to a place, keeping clear of the walls.
@@ -25,7 +25,11 @@ export function trainer(blocks = true) {
 
   return (d: Dungeon, me: Player, monsters: Beetle[]): Input => {
     tick++;
-    const near = monsters.filter(b => b.hp > 0).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+    // It keeps going for the same beetle until it meets another, or it could dither for ever between two that are equally far.
+    const away = (i: number) => Math.hypot(monsters[i].x - me.x, monsters[i].y - me.y);
+    const alive = monsters.map((_, i) => i).filter(i => monsters[i].hp > 0).sort((a, b) => away(a) - away(b));
+    target = alive.find(i => away(i) <= 100 && sees(d.map, me, monsters[i])) ?? alive.find(i => i === target) ?? alive[0] ?? -1;
+    const near = monsters[target];
     if (!near) return toward(d, me, d.exit);
     const x = near.x - me.x, y = near.y - me.y, far = Math.hypot(x, y), face = faceOf(x, y), [dx, dy] = DIRS[face];
     if (far > 100 || !sees(d.map, me, near)) return toward(d, me, near);

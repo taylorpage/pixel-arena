@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. There is no loot yet.
 
-**Current focus:** dungeon generation, in small steps. Rooms, hallways and the horned beetle are built, and dungeons run on the server. See [Next session](#next-session).
+**Current focus:** dungeon generation, in small steps. Large maps, hallways and the horned beetle are built, and dungeons run on the server. See [Next session](#next-session).
 
 ## The game
 
@@ -27,7 +27,9 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | What wins fights | Mostly training, not skill. The controls stay simple |
 | Actions | Move, attack, and block if a shield is equipped |
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. The mouse does not aim: you face the way you last moved |
-| Dungeon size | Much larger later. The current three or four rooms are only for now |
+| Dungeon size | 10 to 14 rooms on a 5 x 5 grid |
+| Healing in dungeons | Each beetle you beat gives back 25% of your full health |
+| Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
@@ -83,7 +85,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. Three or four random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 10 XP times that level, saved as each one dies. Health refills and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning items or gold by playing. Use `npm run give`.
 
@@ -206,8 +208,8 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 
 **How generation works now**
 
-- `makeDungeon(seed)` in `dungeon.ts` uses a 3 x 3 grid of places, 14 x 10 tiles each with 7 tiles between them. A place holds at most one room, 7 to 12 tiles wide and 5 to 9 high.
-- The second room leads off the first and the third off the second. A fourth, when there is one, leads off any of them, so it can be a dead end.
+- `makeDungeon(seed)` in `dungeon.ts` uses a 5 x 5 grid of places, 14 x 10 tiles each with 7 tiles between them. A place holds at most one room, 7 to 12 tiles wide and 5 to 9 high.
+- The second room leads off the first and the third off the second. Every later room leads off any earlier one, so there are branches and dead ends.
 - The stairs are in the room the most hallways from the start, always at least two.
 - Hallways are 3 tiles wide, because the developer found 2 too narrow. They turn only in the gaps between places, so they never touch each other or another room.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
@@ -226,8 +228,8 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - A blocked charge costs 18 guard, like a blocked sword hit, and can break your guard. The prototype had no guard.
 - After a hit you are safe for 30 ticks, as in the arena, not the prototype's 45.
 - Player health is the approved arena value, twice the prototype's.
-- 10 XP times its level is a first guess, not approved. It makes every level take 10 beetles of your own level, or about 4 dungeons.
-- In simulation, a bot that blocks wins 99% of dungeons, usually unhurt, and one that only swings wins about 15%, at levels 1, 5 and 10.
+- Every level takes 25 beetles of your own level. A cleared dungeon gives a bit over a third of a level.
+- In simulation, at levels 1, 5 and 10: a bot that always blocks wins every dungeon, one that blocks about 70% of the time wins 98% or more, and one that only swings never wins. A win takes the bots about 2.5 to 3 minutes. Without the healing, the 70% bot won only about 20%.
 
 ## Links
 
@@ -240,7 +242,7 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Continue with dungeon generation, in small steps.
 
-1. Make dungeons much larger. The developer wants this and likes fighting the beetles, so there is now something to fill them with. Suggested as the next step; agree on a size first. The grid is `GRID` and the room count is `count`, both in `dungeon.ts`. More rooms also mean more beetles and more XP per dungeon, so check the XP amount again: 10 times the beetle's level is still a guess.
+1. Play the larger dungeons and check how they feel: the length, the 25% healing and the XP. They were tuned with bots, not people.
 2. After that, a second monster (suggested, not confirmed). See the step 4 notes for the two ideas.
 3. Settle open question 1 before building loot or exits.
 

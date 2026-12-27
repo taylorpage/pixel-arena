@@ -220,7 +220,7 @@ test('a dungeon runs on the server, saves XP, and counts as playing', async () =
   assert.notEqual(n.dungeon!.seed, seed);
   assert.equal(n.snap!.dungeon!.xp, 0);
   await n.leave();
-  assert.ok(await saved() > start && (await saved() - start) % 50 === 0, `saved ${await saved() - start} XP`); // 10 for each of the beetle's 5 levels
+  assert.ok(await saved() > start && (await saved() - start) % 20 === 0, `saved ${await saved() - start} XP`); // 4 for each of the beetle's 5 levels
   await database().query('UPDATE characters SET xp = 0 WHERE id = $1', [accounts[0].characterId]);
 });
 

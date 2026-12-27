@@ -14,7 +14,8 @@ export const BEETLE = {
   charge: 3.1, chargeTicks: 40,
   stunBlock: 70, stunWall: 45, rest: 32,
   shell: 0.4,           // share of damage that gets through unless it is stunned
-  xp: 10,               // times its level. Every level then takes about 10 beetles of your own level
+  xp: 4,                // times its level. Every level then takes about 25 beetles of your own level
+  heal: 0.25,           // share of the player's full health that beating it gives back
 };
 
 export type Beetle = {

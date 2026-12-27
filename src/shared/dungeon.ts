@@ -1,9 +1,9 @@
 // Random dungeons. The same seed always gives the same dungeon, so the server and browser can agree on one.
 import { T } from './rules.js';
 
-// The map is a 3 x 3 grid of places, each with space for one room, and a gap between places.
+// The map is a 5 x 5 grid of places, each with space for one room, and a gap between places.
 // Hallways turn only inside a gap, so they never run into another room or hallway. Sizes are in tiles.
-const GRID = 3, PLACE = { w: 14, h: 10 }, GAP = 7, EDGE = 2, WIDE = 3;
+const GRID = 5, PLACE = { w: 14, h: 10 }, GAP = 7, EDGE = 2, WIDE = 3;
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
 export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point }; // start and exit are in pixels
@@ -19,7 +19,7 @@ export function seeded(seed: number) {
   };
 }
 
-// Three or four rooms joined by hallways. You start in one, and the stairs are in the one the most hallways away.
+// 10 to 14 rooms joined by hallways. You start in one, and the stairs are in the one the most hallways away.
 export function makeDungeon(seed: number): Dungeon {
   const random = seeded(seed), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const tiles = Array.from({ length: 2 * EDGE + GRID * PLACE.h + (GRID - 1) * GAP }, () =>
@@ -57,7 +57,7 @@ export function makeDungeon(seed: number): Dungeon {
     }
   }
 
-  const count = int(3, 4), rooms = [room({ x: int(0, GRID - 1), y: int(0, GRID - 1) }, 0)];
+  const count = int(10, 14), rooms = [room({ x: int(0, GRID - 1), y: int(0, GRID - 1) }, 0)];
   while (rooms.length < count) {
     // The second room always leads off the first, and the third off the second, so the stairs are always at least two hallways away.
     const from = rooms.length < 3 ? rooms[rooms.length - 1] : rooms[int(0, rooms.length - 1)];

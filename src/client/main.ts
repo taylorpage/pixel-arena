@@ -195,6 +195,7 @@ class Arena extends Phaser.Scene {
     else if (e.type === 'start') beep(500, 0.2, 900);
     else if (e.type === 'end') beep(300, 0.5, net && e.who === net.slot ? 900 : 60);
     else if (p && e.type === 'hurt') { this.burst(p, 0xff9a8a, `-${e.n}`, 0.008); beep(180, 0.18, 60, 'sawtooth'); }
+    else if (p && e.type === 'heal') this.burst(p, 0x8fe08a, `+${e.n}`, 0);
     else if (p && e.type === 'block') { this.burst(p, 0xf8e26a, 'BLOCK', 0.004); beep(900, 0.12, 500); }
     else if (p && e.type === 'break') { this.burst(p, 0xffffff, 'GUARD BREAK', 0.01); beep(700, 0.35, 80); }
   }

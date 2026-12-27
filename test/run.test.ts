@@ -50,7 +50,7 @@ function play(seed: number, level = 1, blocks = true, shield = true) {
   const run = new Run('a', 'Bot', { shield }, {}, xpForLevel(level), () => seed), act = trainer(blocks);
   let given = 0, seq = 0;
   run.onXp = n => { given += n; };
-  while (!run.over && run.tick < 60 * 180) {
+  while (!run.over && run.tick < 60 * 600) {
     run.input({ seq: ++seq, view: run.tick, ...act(run.dungeon, run.p, run.monsters) });
     run.step();
     for (const b of run.monsters) assert.equal(run.dungeon.map[Math.floor(b.y / T)][Math.floor(b.x / T)], '.', `seed ${seed}: a beetle left the floor`);
@@ -68,15 +68,24 @@ test('each beetle gives its XP once, and training wins dungeons', () => {
   }
   assert.ok(won >= 30, `a careful player won only ${won} of 40`);
 });
+test('beating a beetle gives back a quarter of your health, never more than full', () => {
+  for (const [hp, after] of [[10, 20], [35, 40], [40, 40]]) {
+    const run = new Run('a', 'Bot', { shield: true }, {}, 0, () => 1), b = run.monsters[0];
+    run.p.x = b.x - 15; run.p.y = b.y; run.p.face = 'right'; run.p.hp = hp; b.hp = 1;
+    for (let seq = 1; seq < 30; seq++) { run.input({ seq, view: run.tick, ...IDLE, attack: seq === 1 }); run.step(); }
+    assert.equal(b.hp, 0); assert.equal(run.p.hp, after);
+    assert.equal(run.snapshot().events.find(e => e.type === 'heal')?.n, after - hp || undefined);
+  }
+});
 test('levels gained count from the next dungeon, which starts fresh', () => {
   let seed = 0;
-  const run = new Run('a', 'Bot', { shield: true }, {}, 95, () => ++seed), b = run.monsters[0], view = () => run.tick;
+  const run = new Run('a', 'Bot', { shield: true }, {}, 98, () => ++seed), b = run.monsters[0], view = () => run.tick;
   assert.equal(run.p.level, 1);
   run.p.x = b.x - 15; run.p.y = b.y; run.p.face = 'right'; b.hp = 1;
   run.again(); // too soon after the start
   assert.equal(run.dungeon.seed, 1);
   for (let seq = 1; seq < 30; seq++) { run.input({ seq, view: view(), ...IDLE, attack: seq === 1 }); run.step(); }
-  assert.equal(run.earned, 10); assert.equal(run.snapshot().dungeon!.level, 2); assert.equal(run.p.level, 1);
+  assert.equal(run.earned, 4); assert.equal(run.snapshot().dungeon!.level, 2); assert.equal(run.p.level, 1);
   for (let t = 0; t < 60; t++) run.step();
   run.again();
   assert.equal(run.dungeon.seed, 2); assert.equal(run.p.level, 2); assert.equal(run.p.hp, 52); assert.equal(run.earned, 0);

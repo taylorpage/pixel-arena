@@ -30,10 +30,10 @@ test('dungeons are walled in and everything can be reached', () => {
     assert.ok(!/\./.test(map[0] + map[map.length - 1]) && map.every(r => r[0] === '#' && r.endsWith('#')), `seed ${seed} is open at the edge`);
   }
 });
-test('a dungeon has three or four separate rooms, starting in one and ending in another', () => {
+test('a dungeon has 10 to 14 separate rooms, starting in one and ending in another', () => {
   for (let seed = 0; seed < 2000; seed++) {
     const { map, rooms, start, exit } = makeDungeon(seed);
-    assert.ok(rooms.length === 3 || rooms.length === 4, `seed ${seed} has ${rooms.length} rooms`);
+    assert.ok(rooms.length >= 10 && rooms.length <= 14, `seed ${seed} has ${rooms.length} rooms`);
     const holding = (p: { x: number; y: number }) => rooms.findIndex(r => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T);
     assert.ok(holding(start) >= 0 && holding(exit) >= 0 && holding(start) !== holding(exit), `seed ${seed} starts or ends in the wrong place`);
     // One hallway fewer than rooms, so no hallway touches another or runs into a room it was not meant for.
