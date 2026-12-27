@@ -37,6 +37,10 @@ The **Fake lag** slider works during a fight, and each window has its own.
 - `npm run check`: type check
 - `npm run build`: build the browser part. Set `VITE_SERVER=wss://your-server` first for a remote server.
 
+## Contributing
+
+See [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md) for the commit message format and guidance.
+
 ## Not here yet
 
 - Players choose their own level. That is for testing only: once accounts exist, the server must load it from the database (see `join` in `fight.ts`).
