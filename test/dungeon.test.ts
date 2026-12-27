@@ -1,18 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeDungeon, type Dungeon } from '../src/shared/dungeon.js';
-import { IDLE, T, spawn, stepPlayer } from '../src/shared/rules.js';
+import { makeDungeon, seeded, type Dungeon, type Room } from '../src/shared/dungeon.js';
+import { IDLE, T, solid, spawn, stepPlayer } from '../src/shared/rules.js';
 
-// Every floor tile that can be reached from the start, with the tile it was reached from.
-function explore({ map, start }: Dungeon) {
-  const first = `${Math.floor(start.x / T)},${Math.floor(start.y / T)}`, from = new Map<string, string | null>([[first, null]]);
-  for (const key of from.keys()) {
-    const [x, y] = key.split(',').map(Number);
-    for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-      if (map[b]?.[a] === '.' && !from.has(`${a},${b}`)) from.set(`${a},${b}`, key);
-    }
+// Several tests look at the same dungeons, so each is made once.
+const made: Dungeon[] = [], dungeon = (seed: number) => (made[seed] ??= makeDungeon(seed));
+
+// Every floor tile that can be reached from the start, with the tile it was reached from. Tiles are counted row by row.
+const tileOf = ({ map }: Dungeon, p: { x: number; y: number }) => Math.floor(p.y / T) * map[0].length + Math.floor(p.x / T);
+function explore(d: Dungeon) {
+  const all = d.map.join(''), wide = d.map[0].length, first = tileOf(d, d.start), from = new Map<number, number | null>([[first, null]]), todo = [first];
+  for (const k of todo) for (const next of [k + 1, k - 1, k + wide, k - wide]) { // the edge is always wall, so this never wraps around
+    if (all[next] === '.' && !from.has(next)) { from.set(next, k); todo.push(next); }
   }
   return from;
+}
+
+// The rooms at the ends of each hallway. Floor outside the rooms that touches only one is a bulge in its wall.
+function halls(map: string[], rooms: Room[]) {
+  const open = map.map(row => [...row]), found: Set<Room>[] = [];
+  const roomAt = (x: number, y: number) => rooms.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  open.forEach((row, y) => row.forEach((ch, x) => {
+    if (ch !== '.' || roomAt(x, y)) return;
+    const todo = [[x, y]], ends = new Set<Room>();
+    for (const [i, j] of todo) {
+      const r = roomAt(i, j);
+      if (open[j]?.[i] !== '.') continue;
+      if (r) { ends.add(r); continue; }
+      open[j][i] = '#'; todo.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    if (ends.size > 1) found.push(ends);
+  }));
+  return found;
 }
 
 test('the same seed gives the same dungeon, and other seeds differ', () => {
@@ -21,61 +40,103 @@ test('the same seed gives the same dungeon, and other seeds differ', () => {
 });
 test('dungeons are walled in and everything can be reached', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const d = makeDungeon(seed), { map, exit } = d, reached = explore(d);
+    const d = dungeon(seed), { map, exit } = d, reached = explore(d);
     assert.equal(reached.size, map.join('').split('.').length - 1, `seed ${seed} has floor nobody can reach`);
-    assert.ok(reached.has(`${Math.floor(exit.x / T)},${Math.floor(exit.y / T)}`), `seed ${seed} has no way out`);
+    assert.ok(reached.has(tileOf(d, exit)), `seed ${seed} has no way out`);
     let steps = 0;
-    for (let k = reached.get(`${Math.floor(exit.x / T)},${Math.floor(exit.y / T)}`); k; k = reached.get(k)) steps++;
+    for (let k = reached.get(tileOf(d, exit)); k; k = reached.get(k)) steps++;
     assert.ok(steps >= 24, `seed ${seed} is only ${steps} tiles from start to exit`);
     assert.ok(!/\./.test(map[0] + map[map.length - 1]) && map.every(r => r[0] === '#' && r.endsWith('#')), `seed ${seed} is open at the edge`);
   }
 });
 test('a dungeon has 10 to 14 separate rooms, starting in one and ending in another', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const { map, rooms, start, exit } = makeDungeon(seed);
+    const { map, rooms, start, exit } = dungeon(seed);
     assert.ok(rooms.length >= 10 && rooms.length <= 14, `seed ${seed} has ${rooms.length} rooms`);
     const holding = (p: { x: number; y: number }) => rooms.findIndex(r => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T);
     assert.ok(holding(start) >= 0 && holding(exit) >= 0 && holding(start) !== holding(exit), `seed ${seed} starts or ends in the wrong place`);
     // One hallway fewer than rooms, so no hallway touches another or runs into a room it was not meant for.
-    const open = map.map(row => [...row]);
-    for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) open[y].fill('#', r.x, r.x + r.w);
-    let halls = 0;
-    open.forEach((row, y) => row.forEach((ch, x) => {
-      if (ch !== '.') return;
-      halls++;
-      const todo = [[x, y]];
-      for (const [i, j] of todo) if (open[j]?.[i] === '.') { open[j][i] = '#'; todo.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
-    }));
-    assert.equal(halls, rooms.length - 1, `seed ${seed} has ${halls} hallways`);
+    const joined = halls(map, rooms);
+    assert.equal(joined.length, rooms.length - 1, `seed ${seed} has ${joined.length} hallways`);
+    assert.ok(joined.every(h => h.size === 2), `seed ${seed} has a hallway to more than two rooms`);
   }
 });
 test('every dead end has a chest, except the start and the stairs', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const { map, rooms, start, exit, chests } = makeDungeon(seed);
+    const { map, rooms, start, exit, chests } = dungeon(seed);
     const within = (r: (typeof rooms)[number], p: { x: number; y: number }) => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T;
     assert.ok(chests.length > 0, `seed ${seed} has no chests`);
+    const joined = halls(map, rooms);
     for (const r of rooms) {
-      let open = 0; // floor tiles just outside the room: 3 for each hallway
-      for (let x = r.x; x < r.x + r.w; x++) for (const y of [r.y - 1, r.y + r.h]) if (map[y][x] === '.') open++;
-      for (let y = r.y; y < r.y + r.h; y++) for (const x of [r.x - 1, r.x + r.w]) if (map[y][x] === '.') open++;
-      const expected = open === 3 && !within(r, start) && !within(r, exit) ? 1 : 0;
+      const doors = joined.filter(h => h.has(r)).length;
+      const expected = doors === 1 && !within(r, start) && !within(r, exit) ? 1 : 0;
       assert.equal(chests.filter(c => within(r, c)).length, expected, `seed ${seed} has a chest missing or in the wrong room`);
     }
   }
 });
-test('hallways are never narrower than 3 tiles', () => {
-  for (let seed = 0; seed < 500; seed++) {
-    const { map } = makeDungeon(seed);
-    const wide = (x: number, y: number) => [0, 1, 2].every(j => [0, 1, 2].every(i => map[y + j]?.[x + i] === '.'));
+test('there is a wide way from the start to the exit and to every chest', () => {
+  // The radius in pixels of what must fit through: nearly a whole hallway, which is 160 wide, or less where something stands in a room.
+  for (let seed = 0; seed < 40; seed++) for (const [R, things] of [[76, false], [24, true]] as const) {
+    const { map: full, start, exit, chests } = makeDungeon(seed), STEP = 8, map = things ? full : full.map(row => row.replaceAll('o', '.'));
+    const ring = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8) * R, Math.sin((i * Math.PI) / 8) * R]);
+    const seen = new Set([`${start.x},${start.y}`]);
+    for (const key of seen) {
+      const [x, y] = key.split(',').map(Number);
+      for (const [a, b] of [[x + STEP, y], [x - STEP, y], [x, y + STEP], [x, y - STEP]]) {
+        if (!seen.has(`${a},${b}`) && ring.every(([i, j]) => !solid(map, a + i, b + j))) seen.add(`${a},${b}`);
+      }
+    }
+    for (const p of [exit, ...chests]) assert.ok(seen.has(`${p.x},${p.y}`), `seed ${seed} is narrow somewhere before ${p.x}, ${p.y}`);
+  }
+});
+test('dungeons have slopes, bulges and things to walk around, and every slope is backed by wall', () => {
+  const behind: Record<string, number[][]> = { 1: [[-1, 0], [0, -1]], 2: [[1, 0], [0, -1]], 3: [[-1, 0], [0, 1]], 4: [[1, 0], [0, 1]] };
+  let things = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const { map } = makeDungeon(seed), all = map.join('');
+    assert.ok(all.replace(/[^1-4]/g, '').length > 40, `seed ${seed} has few slopes`);
+    things += all.split('o').length - 1;
     map.forEach((row, y) => [...row].forEach((ch, x) => {
-      if (ch === '.') assert.ok([0, 1, 2].some(j => [0, 1, 2].some(i => wide(x - i, y - j))), `seed ${seed} is narrow at ${x}, ${y}`);
+      for (const [i, j] of behind[ch] ?? []) assert.equal(map[y + j][x + i], '#', `seed ${seed}: a gap behind the slope at ${x}, ${y}`);
     }));
   }
+  assert.ok(things > 300, `only ${things} things`);
+});
+test('slopes let you slide along them at about walking speed, and never let you in', () => {
+  const map = ['########', '#1....2#', '#......#', '#......#', '#......#', '#3....4#', '########'];
+  // Pushing straight left or up into the slope at the top left, from beside it.
+  for (const [x, y, from] of [[-1, 0, { x: 40, y: 27 }], [0, -1, { x: 27, y: 40 }]] as const) {
+    const p = Object.assign(spawn(0, { level: 1, shield: false }), from);
+    let slid = 0;
+    for (let t = 0; t < 40; t++) {
+      const before = { x: p.x, y: p.y };
+      stepPlayer(p, { ...IDLE, x, y }, true, map);
+      const gone = Math.hypot(p.x - before.x, p.y - before.y);
+      assert.ok(gone < 1.4, 'sliding must not be faster than walking');
+      if (gone && (x ? p.y !== before.y : p.x !== before.x)) slid++;
+    }
+    assert.ok(slid > 3, 'it should slide');
+  }
+  for (let seed = 0; seed < 30; seed++) {
+    const d = makeDungeon(seed), p = Object.assign(spawn(0, { level: 1, shield: false, speed: 2.5 }), d.start), random = seeded(seed);
+    let way = 0;
+    for (let t = 0; t < 3000; t++) {
+      if (t % 25 === 0) way = random() * 7;
+      stepPlayer(p, { ...IDLE, x: Math.cos(way), y: Math.sin(way) }, true, d.map);
+      for (const [i, j] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) assert.ok(!solid(d.map, p.x + i, p.y + j), `seed ${seed}: inside a wall at ${p.x}, ${p.y}`);
+    }
+  }
+});
+test('walking into a boulder takes you around it', () => {
+  const map = ['##########', '#........#', '#........#', '#...o....#', '#........#', '#........#', '##########'];
+  const p = Object.assign(spawn(0, { level: 1, shield: false }), { x: 40, y: 60 });
+  for (let t = 0; t < 100; t++) stepPlayer(p, { ...IDLE, x: 1 }, true, map);
+  assert.ok(p.x > 90, `stopped at ${p.x}, ${p.y}`);
 });
 test('a player can walk from the start to the exit', () => {
   for (let seed = 0; seed < 50; seed++) {
     const d = makeDungeon(seed), from = explore(d), path: number[][] = [];
-    for (let k: string | null = `${Math.floor(d.exit.x / T)},${Math.floor(d.exit.y / T)}`; k; k = from.get(k)!) path.unshift(k.split(',').map(n => (Number(n) + 0.5) * T));
+    for (let k: number | null = tileOf(d, d.exit), wide = d.map[0].length; k; k = from.get(k)!) path.unshift([(k % wide + 0.5) * T, (Math.floor(k / wide) + 0.5) * T]);
     const p = Object.assign(spawn(0, { level: 1, shield: false }), d.start);
     for (const [x, y] of path) {
       for (let t = 0; t < 60 && Math.hypot(x - p.x, y - p.y) > 1; t++) stepPlayer(p, { ...IDLE, x: (x - p.x) / 2, y: (y - p.y) / 2 }, true, d.map);

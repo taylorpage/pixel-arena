@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** the developer is playtesting dungeons with the new gear menu and the testing items. See [Next session](#next-session). Work on dungeon size and monsters is on hold, because the developer is very happy with both.
+**Current focus:** colors that highlight weapons and other items by how rare or strong they are. See [Next session](#next-session).
 
 ## The game
 
@@ -28,7 +28,9 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Actions | Move, attack, and block if a shield is equipped |
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. The mouse does not aim: you face the way you last moved |
 | Art style | Pixel art with two art pixels for each world pixel, so gear is easy to see on the character. The world, speeds and hitboxes did not change |
-| Dungeon size | 10 to 14 rooms on a 5 x 5 grid |
+| Biomes | The full game will have several. The forest comes first, and all dungeons use it for now. The arena keeps its stone room |
+| Dungeon shape | No rigid square walls: corners are cut at 45 degrees, and walls bulge |
+| Dungeon size | 10 to 14 rooms on a 5 x 5 grid. Paths are 10 tiles wide, because the developer found 3 too slim, and rooms are 15 to 20 by 13 to 16 |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
 | Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
 | Chest contents | Gear, or a heart: +10 health and +10 maximum health until the dungeon ends |
@@ -90,7 +92,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Basic gear (`common` in `items.ts`: starter, leather and iron) is not named. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Name colors by rarity or strength come later.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. They look like a forest: clearings and paths between trees, with slopes instead of square corners, stumps and boulders to walk around, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning gold by playing, or getting rid of items. Use `npm run give` for gold.
 
@@ -148,6 +150,7 @@ If something does not start:
 | `src/client/home.ts` | Main page after sign-in: character, record, gold and XP, and saving gear changes |
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms and hallways from a seed. The same seed always gives the same map |
+| `src/client/forest.ts` | How dungeons look: trees, ground, edges, mist and fireflies. Draws from the map alone |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
 | `src/shared/run.ts` | One player's trip through a dungeon as the server sees it: monsters, hits, XP |
@@ -216,10 +219,14 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 
 **How generation works now**
 
-- `makeDungeon(seed)` in `dungeon.ts` uses a 5 x 5 grid of places, 14 x 10 tiles each with 7 tiles between them. A place holds at most one room, 7 to 12 tiles wide and 5 to 9 high.
+- `makeDungeon(seed)` in `dungeon.ts` uses a 5 x 5 grid of places, 20 x 16 tiles each with 14 tiles between them. A place holds at most one room, 15 to 20 tiles wide and 13 to 16 high.
 - The second room leads off the first and the third off the second. Every later room leads off any earlier one, so there are branches and dead ends.
 - The stairs are in the room the most hallways from the start, always at least two.
-- Hallways are 3 tiles wide, because the developer found 2 too narrow. They turn only in the gaps between places, so they never touch each other or another room.
+- Hallways are 10 tiles wide (`WIDE`); the developer asked for this. They turn only in the gaps between places, so they never touch each other or another room.
+- `soften` then takes out the straight lines: it fills corners with slopes of up to 5 tiles, lets walls bulge out by one tile, and puts up to five stumps or boulders in each room after the first. It has its own rolls, apart from the layout's.
+- The browser draws the forest in pieces of 16 x 16 tiles around the player (`grow` in `main.ts`), because a whole map would be too big a picture.
+- Map tiles are `.` floor, `#` wall, `o` a stump or boulder, and `1` to `4` half tiles, which are solid in one corner. Always test walls with `solid` in `rules.ts`, never by looking for `.`.
+- `move` slides along slopes and around stumps and boulders. Straight walls still just stop you, so the arena feels the same. A beetle that charges into any of these is stunned.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
@@ -243,7 +250,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - After a hit you are safe for 30 ticks, as in the arena, not the prototype's 45.
 - Player health is the approved arena value, twice the prototype's.
 - Without XP gear, every level takes 25 beetles of your own level. A cleared dungeon gives a bit over a third of a level.
-- In simulation, at levels 1, 5 and 10: a bot that always blocks wins every dungeon, one that blocks about 70% of the time wins 98% or more, and one that only swings never wins. A win takes the bots about 2.5 to 3 minutes. Without the healing, the 70% bot won only about 20%.
+- In simulation, at levels 1, 5 and 10: a bot that always blocks wins every dungeon, one that blocks about 70% of the time wins 98% or more, and one that only swings never wins. With the 10-tile paths, a win takes the blocking bot about 3.5 to 4.5 minutes. The other two bots were last measured with the old 3-tile paths. Without the healing, the 70% bot won only about 20%.
 
 ## Links
 
@@ -254,11 +261,24 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Start by asking what the developer noticed while playing,** then pick the next step with them. Nothing is agreed yet.
+**Next step, chosen by the developer: highlight weapons and items with colors,** based on how rare or strong they are, so that other players can see how cool an item is.
 
-Built on 27 December 2026 and merged into `main`: the gear menu in dungeons, red for gear that can still be lost, and the Crystal of life and Swift feather for testing.
+Known so far:
 
-Then, also merged: 31 more items for chests, most with an effect. The developer plans to bring their own item ideas later. "Usable" was read as gear you wear; items used with a key press, such as potions or bombs, do not exist yet.
+- The names in the corner of the game are the first place for it (`wornText` in `gear.ts`, `.worn` in `style.css`). They are all cream now, and were made with these colors in mind.
+- The developer wants names there, not icons. A row of small icons was built first and turned down.
+- `common` in `items.ts` marks starter, leather and iron gear, which is not named on screen. There are no other tiers yet.
+
+Ask before building: which tiers and colors (such as rare, epic and legendary), and which items go in each. Also worth asking: should the colors show in the backpack, on chest finds and on the weapon in the hero's hand too, and should the tier decide how often chests drop an item, in place of `drop`? Red already means gear that can still be lost in a dungeon, and green and red are used for bonuses and penalties, so tier colors should not be mistaken for those.
+
+Built on 27 December 2026 and merged into `main`: the gear menu in dungeons, 31 more items for chests, names and bonuses of gear on screen, and forest dungeons with slopes and 10-tile paths. The developer plans to bring their own item ideas later. "Usable" was read as gear you wear; items used with a key press, such as potions or bombs, do not exist yet.
+
+Ask what the developer noticed while playing. Open points about the forest:
+
+- With one beetle in each room, the bigger rooms may feel empty. More beetles would also mean more XP.
+- The developer said they did not like the border of the map, then asked for wider paths instead. It is not clear whether the row of bushes along the edge still bothers them.
+- Chests and stairs still have their old look.
+- Whether the mist is too strong or too weak.
 
 Not yet tried in live play, only in tests:
 
@@ -273,7 +293,7 @@ Suggested but not confirmed:
 2. Make better gear more likely at higher levels.
 3. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
 
-On hold, by the developer's choice: a second monster, changes to the dungeon size, and the market, including selling items for gold. Do not suggest these as the next step.
+On hold, by the developer's choice: a second monster, and the market, including selling items for gold. Do not suggest these as the next step.
 
 Every main page piece suggested so far is built.
 

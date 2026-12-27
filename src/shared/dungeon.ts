@@ -3,7 +3,8 @@ import { T } from './rules.js';
 
 // The map is a 5 x 5 grid of places, each with space for one room, and a gap between places.
 // Hallways turn only inside a gap, so they never run into another room or hallway. Sizes are in tiles.
-const GRID = 5, PLACE = { w: 14, h: 10 }, GAP = 7, EDGE = 2, WIDE = 3;
+// Rooms are close enough to the size of their place that two neighbors can always be joined by a straight hallway.
+const GRID = 5, PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
 export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[] }; // start, exit and chests are in pixels
@@ -27,7 +28,7 @@ export function makeDungeon(seed: number): Dungeon {
   const dig = (x: number, y: number, w: number, h: number) => { for (let j = y; j < y + h; j++) tiles[j].fill('.', x, x + w); };
 
   function room(at: Point, steps: number) {
-    const w = int(7, 12), h = int(5, 9);
+    const w = int(ROOM.w, PLACE.w), h = int(ROOM.h, PLACE.h);
     const x = EDGE + at.x * (PLACE.w + GAP) + int(0, PLACE.w - w), y = EDGE + at.y * (PLACE.h + GAP) + int(0, PLACE.h - h);
     dig(x, y, w, h);
     return { x, y, w, h, at, steps, halls: 0 }; // steps: how many hallways it is from the start. halls: how many lead off it
@@ -37,7 +38,7 @@ export function makeDungeon(seed: number): Dungeon {
   function doors(a: number, aSize: number, b: number, bSize: number) {
     for (;;) {
       const from = a + int(0, aSize - WIDE), to = b + int(0, bSize - WIDE);
-      if (from === to || Math.abs(from - to) >= WIDE) return [from, to];
+      if (from === to || Math.abs(from - to) >= 3) return [from, to];
     }
   }
 
@@ -69,11 +70,68 @@ export function makeDungeon(seed: number): Dungeon {
     rooms.push(next);
   }
   const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
+  soften(tiles, rooms, seed);
   return {
     seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })),
     start: middle(rooms[0]), exit: middle(last),
     chests: rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle), // one at every dead end
   };
+}
+
+// Takes the straight lines out of a finished map: corners are cut off, walls bulge outward, and things stand in the rooms.
+// It has its own rolls, and never closes a way through or joins two places that were apart.
+function soften(tiles: string[][], rooms: Room[], seed: number) {
+  const random = seeded(seed ^ 0x2f6e2b1), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const at = (x: number, y: number) => tiles[y]?.[x] ?? '#';
+  const every = (n: number, ok: (i: number) => boolean) => { for (let i = 0; i < n; i++) if (!ok(i)) return false; return true; };
+  const inRoom = (x: number, y: number) => rooms.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  const all = (visit: (x: number, y: number) => void) => tiles.forEach((row, y) => row.forEach((_, x) => visit(x, y)));
+  // The half tile whose solid corner points this way. dx, dy: from the solid corner toward the floor.
+  const half = (dx: number, dy: number) => (dy > 0 ? (dx > 0 ? '1' : '2') : dx > 0 ? '3' : '4');
+  const corners = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+
+  // Corners of rooms and hallways, filled in with a slope of up to 5 tiles.
+  all((x, y) => {
+    if (at(x, y) === '.') for (const [dx, dy] of corners) {
+      if (at(x, y) !== '.' || at(x - dx, y) !== '#' || at(x, y - dy) !== '#') continue;
+      const fits = (k: number) => every(k + 1, i => at(x + i * dx, y - dy) === '#' && at(x - dx, y + i * dy) === '#'
+        && every(k + 1 - i, j => at(x + i * dx, y + j * dy) === '.'));
+      let k = inRoom(x, y) ? int(2, 5) : 4;
+      while (k && !fits(k)) k--;
+      for (let i = 0; i < k; i++) for (let j = 0; i + j < k; j++) tiles[y + j * dy][x + i * dx] = i + j === k - 1 ? half(dx, dy) : '#';
+    }
+  });
+
+  // Straight walls bulge outward by one tile, with a slope at each end. There must be two tiles of wall to dig into.
+  for (const [ox, oy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { // the way out of the room
+    const [ax, ay] = oy ? [1, 0] : [0, 1]; // along the wall
+    all((x, y) => {
+      if (at(x, y) !== '#' || at(x - ox, y - oy) !== '.' || random() < 0.45) return;
+      const n = int(5, 10);
+      if (!every(n, i => at(x + i * ax - ox, y + i * ay - oy) === '.')) return;
+      if (!every(n + 4, i => at(x + (i - 2) * ax, y + (i - 2) * ay) === '#' && at(x + (i - 2) * ax + ox, y + (i - 2) * ay + oy) === '#')) return;
+      if (x + ox < 1 || y + oy < 1 || x + ox >= tiles[0].length - 1 || y + oy >= tiles.length - 1) return;
+      for (let i = 0; i < n; i++) tiles[y + i * ay][x + i * ax] = '.';
+      tiles[y][x] = half(ax || -ox, ay || -oy);
+      tiles[y + (n - 1) * ay][x + (n - 1) * ax] = half(-ax || -ox, -ay || -oy);
+    });
+  }
+
+  // Corners that stick out into the floor.
+  all((x, y) => {
+    if (at(x, y) === '#') for (const [dx, dy] of corners) {
+      if (at(x, y) === '#' && at(x + dx, y) === '.' && at(x, y + dy) === '.' && at(x + dx, y + dy) === '.' && at(x - dx, y) === '#' && at(x, y - dy) === '#') tiles[y][x] = half(dx, dy);
+    }
+  });
+
+  // Up to five stumps or boulders in each room after the first, away from its middle, its doors and each other.
+  for (const r of rooms.slice(1)) for (let tries = 0, left = 5; tries < 10 && left; tries++) {
+    const x = r.x + int(1, r.w - 2), y = r.y + int(1, r.h - 2), mx = r.x + Math.floor(r.w / 2) - 0.5, my = r.y + Math.floor(r.h / 2) - 0.5; // see middle()
+    if (Math.max(Math.abs(x - mx), Math.abs(y - my)) < 3) continue;
+    const near = (n: number, ok: (a: number, b: number) => boolean) => every(2 * n + 1, i => every(2 * n + 1, j => ok(x + i - n, y + j - n)));
+    if (!near(1, (a, b) => at(a, b) === '.') || !near(2, (a, b) => inRoom(a, b) || at(a, b) !== '.') || !near(4, (a, b) => at(a, b) !== 'o')) continue;
+    tiles[y][x] = 'o'; left--;
+  }
 }
 
 const middle = (r: Room) => ({ x: (r.x + Math.floor(r.w / 2)) * T, y: (r.y + Math.floor(r.h / 2)) * T });

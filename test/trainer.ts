@@ -18,7 +18,10 @@ export function trainer(blocks = true) {
         }
       }
     }
-    const next = route!.get(tile(me)) ?? goal;
+    // On a sloped tile, which is not part of the way, it heads for the nearest one that is.
+    const near = [-1, 0, 1].flatMap(j => [-1, 0, 1].map(i => ({ x: (Math.floor(me.x / T) + i + 0.5) * T, y: (Math.floor(me.y / T) + j + 0.5) * T })))
+      .filter(p => route!.has(tile(p))).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+    const next = route!.get(tile(me)) ?? (near ? tile(near) : goal);
     const at = next === goal ? to : { x: (+next.split(',')[0] + 0.5) * T, y: (+next.split(',')[1] + 0.5) * T };
     return { ...IDLE, x: Math.max(-1, Math.min(1, (at.x - me.x) / 2)), y: Math.max(-1, Math.min(1, (at.y - me.y) / 2)) };
   }

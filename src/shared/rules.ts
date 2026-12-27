@@ -3,7 +3,9 @@
 
 export const W = 240, H = 176, T = 16, TPS = 60;
 
-// Maps are rows of tiles: '.' is floor, anything else is solid. This one is the arena.
+// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder standing in a room,
+// and half tiles, cut from corner to corner: 1 is solid at its top left, 2 top right, 3 bottom left and 4 bottom right.
+// This one is the arena.
 export const MAP: readonly string[] = [
   '###############',
   '#.............#',
@@ -78,14 +80,38 @@ export function spawn(slot: number, { level, shield, speed = 1, endless = false,
   };
 }
 
-const solid = (map: readonly string[], x: number, y: number) => map[Math.floor(y / T)]?.[Math.floor(x / T)] !== '.';
+const tileAt = (map: readonly string[], x: number, y: number) => map[Math.floor(y / T)]?.[Math.floor(x / T)];
+export function solid(map: readonly string[], x: number, y: number) {
+  const tile = tileAt(map, x, y);
+  if (tile === '.') return false;
+  const u = x - Math.floor(x / T) * T, v = y - Math.floor(y / T) * T; // the place inside the tile
+  return tile === '1' ? u + v < T : tile === '2' ? v < u : tile === '3' ? u < v : tile === '4' ? u + v > T : true;
+}
 const stuck = (map: readonly string[], x: number, y: number, hw: number, hh: number) =>
   solid(map, x - hw, y - hh) || solid(map, x + hw, y - hh) || solid(map, x - hw, y + hh) || solid(map, x + hw, y + hh);
+const SLIDE = 0.7; // the share of a blocked step that carries on along a slope, so the speed stays about the same
+// After a blocked step: along a slope, or around the nearest side of something standing in the room. Straight walls just stop you.
+function slide(p: { x: number; y: number }, dx: number, dy: number, map: readonly string[], hw: number, hh: number) {
+  const n = Math.abs(dx || dy) * SLIDE;
+  for (const [cx, cy] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]) {
+    const x = p.x + dx + cx, y = p.y + dy + cy, tile = tileAt(map, x, y);
+    if (!tile || !solid(map, x, y) || tile === '#') continue;
+    if (tile === 'o') {
+      const side = dx ? p.y - (Math.floor(y / T) + 0.5) * T : p.x - (Math.floor(x / T) + 0.5) * T, way = side < 0 ? -n : n;
+      if (Math.abs(side) > 2 && !stuck(map, p.x + (dx ? 0 : way), p.y + (dx ? way : 0), hw, hh)) { if (dx) p.y += way; else p.x += way; return; }
+      continue;
+    }
+    for (const way of [n, -n]) {
+      const to = dx ? { x: p.x + dx * SLIDE, y: p.y + way } : { x: p.x + way, y: p.y + dy * SLIDE };
+      if (!stuck(map, to.x, to.y, hw, hh)) { p.x = to.x; p.y = to.y; return; }
+    }
+  }
+}
 // hw and hh are half the width and height. Returns true if a wall was in the way.
 export function move(p: { x: number; y: number }, dx: number, dy: number, map: readonly string[], hw = HW, hh = HH) {
   let bump = false;
-  if (dx) { if (stuck(map, p.x + dx, p.y, hw, hh)) bump = true; else p.x += dx; }
-  if (dy) { if (stuck(map, p.x, p.y + dy, hw, hh)) bump = true; else p.y += dy; }
+  if (dx) { if (stuck(map, p.x + dx, p.y, hw, hh)) { bump = true; slide(p, dx, 0, map, hw, hh); } else p.x += dx; }
+  if (dy) { if (stuck(map, p.x, p.y + dy, hw, hh)) { bump = true; slide(p, 0, dy, map, hw, hh); } else p.y += dy; }
   return bump;
 }
 // Is there only floor on the straight line between two points?

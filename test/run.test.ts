@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { ITEMS, SLOTS, loadoutOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
-import { IDLE, MAP, RULES, T, spawn, stepPlayer, xpForLevel, type Player } from '../src/shared/rules.js';
+import { IDLE, MAP, RULES, T, solid, spawn, stepPlayer, xpForLevel, type Player } from '../src/shared/rules.js';
 import { CHEST, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
@@ -59,7 +59,7 @@ function play(seed: number, level = 1, blocks = true, shield = true) {
   while (!run.over && run.tick < 60 * 600) {
     run.input({ seq: ++seq, view: run.tick, ...act(run.dungeon, run.p, run.monsters) });
     run.step();
-    for (const b of run.monsters) assert.equal(run.dungeon.map[Math.floor(b.y / T)][Math.floor(b.x / T)], '.', `seed ${seed}: a beetle left the floor`);
+    for (const b of run.monsters) assert.ok(!solid(run.dungeon.map, b.x, b.y), `seed ${seed}: a beetle left the floor`);
   }
   return { run, given };
 }

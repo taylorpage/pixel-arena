@@ -8,7 +8,7 @@ const K = '#1d1024', TILE = T * DETAIL;
 const PAL: Record<string, string> = { k: K, r: '#d8483c' };
 const TEAM = ['#d8483c', '#4793cf'], HAIR = ['#8a4a30', '#d9b25c'], SKIN = '#f2bd90';
 
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   return { c, x: c.getContext('2d')! };
 }
@@ -18,12 +18,12 @@ function sprite(rows: string[], pal: Record<string, string>) {
   return c;
 }
 // Darker below 0, lighter above. Shadows lean purple and highlights lean cream, like the rest of the palette.
-function shade(color: string, by: number) {
+export function shade(color: string, by: number) {
   const to = by < 0 ? [0x2a, 0x12, 0x38] : [0xff, 0xf4, 0xdc], k = Math.abs(by);
   return '#' + to.map((t, i) => Math.round(parseInt(color.slice(1 + i * 2, 3 + i * 2), 16) * (1 - k) + t * k).toString(16).padStart(2, '0')).join('');
 }
 // A small grid to draw on with blocks of color. finish() puts a dark outline around whatever was drawn.
-function pen(w: number, h: number, top = 0) { // top: empty rows above y = 0
+export function pen(w: number, h: number, top = 0) { // top: empty rows above y = 0
   h += top;
   const grid = Array.from({ length: h }, () => Array<string>(w).fill(''));
   const R = (c: string, x: number, y: number, rw: number, rh = 1) => {

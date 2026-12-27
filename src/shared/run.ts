@@ -133,7 +133,12 @@ export class Run {
     this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
     // One beetle in every room except the first, at least a tile away from the walls.
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
-    this.monsters = this.dungeon.rooms.slice(1).map(r => beetle(within(r.x, r.w), within(r.y, r.h), level));
+    this.monsters = this.dungeon.rooms.slice(1).map(r => {
+      for (;;) {
+        const x = within(r.x, r.w), y = within(r.y, r.h);
+        if (this.dungeon.map[Math.floor(y / T)][Math.floor(x / T)] === '.') return beetle(x, y, level);
+      }
+    });
     this.opened = this.dungeon.chests.map(() => false);
     const roll = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));

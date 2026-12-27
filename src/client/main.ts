@@ -6,6 +6,7 @@ import { loadoutOf, type Gear, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { MIST, PIECE, THING, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
@@ -72,6 +73,9 @@ class Arena extends Phaser.Scene {
   heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = []; chests: Phaser.GameObjects.Image[] = [];
   swords: Phaser.GameObjects.Image[] = []; shields: Phaser.GameObjects.Image[] = [];
   shown: Dungeon | null = null;
+  things: Phaser.GameObjects.Image[] = []; // stumps and boulders, in a dungeon
+  woods: ReturnType<typeof forest> | null = null; pieces = new Map<string, Phaser.GameObjects.Image[]>(); // the parts of the forest near the player
+  mist: Phaser.GameObjects.TileSprite[] = [];
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
   banner!: Phaser.GameObjects.Text;
   backdrop!: Phaser.GameObjects.Image; exit!: Phaser.GameObjects.Image;
@@ -84,6 +88,10 @@ class Arena extends Phaser.Scene {
     for (const opened of [false, true]) this.textures.addCanvas(`chest-${opened}`, chest(opened));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
     this.backdrop = this.add.image(0, 0, 'room').setOrigin(0).setScale(1 / DETAIL);
+    for (const [name, c] of Object.entries(growForest())) this.textures.addCanvas(name, c);
+    // Shadows of clouds on the ground, and pale mist over everything.
+    this.mist = ([[0x0c2030, 0.2, 2], [0xdcecd8, 0.13, 420]] as const).map(([tint, alpha, depth]) =>
+      this.add.tileSprite(0, 0, W, H, 'mist').setOrigin(0).setScrollFactor(0).setTint(tint).setAlpha(alpha).setDepth(depth).setVisible(false));
     this.exit = this.add.image(0, 0, 'stairs').setScale(1 / DETAIL).setVisible(false);
     this.under = this.add.graphics().setDepth(5);
     this.heroes = [0, 1].map(i => this.add.image(0, 0, `${this.look(i, {})}-down-0`).setOrigin(HERO.x / HERO.w, HERO.y / HERO.h).setScale(1 / DETAIL).setVisible(false));
@@ -116,9 +124,16 @@ class Arena extends Phaser.Scene {
   // Shows a dungeon, or the arena when there is none.
   place(d: Dungeon | null) {
     this.shown = d;
-    this.backdrop.setTexture('room');
-    if (this.textures.exists('dungeon')) this.textures.remove('dungeon');
-    if (d) { this.textures.addCanvas('dungeon', room(d.map)); this.backdrop.setTexture('dungeon'); }
+    this.backdrop.setVisible(!d);
+    for (const key of [...this.pieces.keys()]) this.fell(key);
+    this.growing.clear();
+    this.woods = d && forest(d.map);
+    for (const t of this.things) t.destroy();
+    this.things = [];
+    for (const m of this.mist) m.setVisible(!!d);
+    if (this.woods) {
+      this.things = this.woods.things.map(t => this.add.image(t.x, t.y, t.look).setOrigin(0.5, THING.y / THING.h).setScale(1 / DETAIL).setDepth(10 + t.y / 10));
+    }
     this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
     for (const c of this.chests) c.destroy();
     this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setScale(1 / DETAIL).setDepth(1));
@@ -137,7 +152,7 @@ class Arena extends Phaser.Scene {
     }
     s?.dungeon?.opened.forEach((opened, i) => this.chests[i]?.setTexture(`chest-${opened}`));
     net?.monsters.forEach((b, i) => this.beetle(i, b, time));
-    if (d && net?.mine) this.follow(net.mine, d.map);
+    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); }
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
     hud();
   }
@@ -145,6 +160,53 @@ class Arena extends Phaser.Scene {
   follow(p: Player, map: string[]) {
     const at = (p: number, view: number, size: number) => snap(Math.max(0, Math.min(size - view, p - view / 2)));
     this.cameras.main.setScroll(at(p.x, W, map[0].length * T), at(p.y, H, map.length * T));
+  }
+
+  // Draws the pieces of forest on screen at once, and those just outside it a little per frame, before they are needed.
+  growing = new Map<string, ReturnType<ReturnType<typeof forest>['piece']>>(); // not finished yet
+  grow() {
+    const { scrollX, scrollY } = this.cameras.main, SIZE = PIECE * T, near = 130; // in world pixels
+    const span = (at: number, view: number, more: number) => { const all = []; for (let k = Math.floor((at - more) / SIZE); k <= (at + view + more - 1) / SIZE; k++) if (k >= 0) all.push(k); return all; };
+    const around = (more: number) => span(scrollY, H, more).flatMap(j => span(scrollX, W, more).map(i => [i, j]));
+    const plant = ([i, j]: number[], now: boolean) => { // now: all of it, however long it takes
+      const key = `${i},${j}`;
+      if (!this.woods || this.pieces.has(key)) return false;
+      const job = this.growing.get(key) ?? this.woods.piece(i, j);
+      this.growing.set(key, job);
+      let step = job.next();
+      while (now && !step.done) step = job.next();
+      if (!step.done) return true;
+      this.growing.delete(key);
+      const { ground, front } = step.value;
+      this.pieces.set(key, ([['ground', ground, 0], ['front', front, 400]] as const).map(([name, c, depth]) => {
+        this.textures.addCanvas(`${name}-${key}`, c);
+        return this.add.image(i * SIZE, j * SIZE, `${name}-${key}`).setOrigin(0).setScale(1 / DETAIL).setDepth(depth);
+      }));
+      return true;
+    };
+    for (const at of around(0)) plant(at, true);
+    around(near).some(at => plant(at, false));
+    for (const key of [...this.pieces.keys()]) {
+      const [i, j] = key.split(',').map(Number);
+      if (Math.abs((i + 0.5) * SIZE - scrollX - W / 2) > 2.5 * SIZE || Math.abs((j + 0.5) * SIZE - scrollY - H / 2) > 2.5 * SIZE) this.fell(key);
+    }
+  }
+  fell(key: string) {
+    for (const im of this.pieces.get(key) ?? []) { const name = im.texture.key; im.destroy(); this.textures.remove(name); }
+    this.pieces.delete(key);
+  }
+
+  // The mist drifts over the forest, not with the camera. It stands still for people who asked for less motion.
+  weather(time: number) {
+    const { scrollX, scrollY } = this.cameras.main, t = calm.matches ? 0 : time / 1000;
+    this.mist.forEach((m, k) => {
+      const scale = k ? 1 : 1.5; // in world pixels for each one of the picture
+      m.setTileScale(scale).setTilePosition((((scrollX + t * (k ? 7 : 4)) / scale) % MIST), (((scrollY + t * (k ? 2 : 3)) / scale) % MIST));
+    });
+    for (const f of fireflies(scrollX, scrollY, W, H, calm.matches ? 0 : time)) {
+      this.over.fillStyle(0xf8f08a, 0.22 * f.glow).fillRect(snap(f.x) - 1, snap(f.y) - 1, 3, 3);
+      this.over.fillStyle(0xfdf7c0, f.glow).fillRect(snap(f.x), snap(f.y), 1, 1);
+    }
   }
 
   beetle(i: number, b: Beetle, time: number) {
@@ -240,7 +302,7 @@ class Arena extends Phaser.Scene {
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
     else if (type === 'loot' && item) this.found(at, item);
     else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }
-    else if (type === 'wall') { this.burst(at, 0xb07a90, '', 0.004); beep(80, 0.15, 50); }
+    else if (type === 'wall') { this.burst(at, 0x86c060, '', 0.004); beep(80, 0.15, 50); }
     else if (type === 'ready') beep(110, 0.2, 160);
     else if (type === 'charge') beep(160, 0.3, 70, 'sawtooth');
   }
