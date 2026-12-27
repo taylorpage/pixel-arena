@@ -6,7 +6,7 @@ import type { Gear } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { chest, beetleFrames, heroFrames, itemColors, room, stairs } from './art.js';
-import { refreshHome, renderHome } from './home.js';
+import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,6 +18,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let net: NetGame | null = null;
 let joining: NetGame | null = null; // still connecting; cleared by signing out
 let characterName = '';
+let shownXp = -1; // in the dungeon's meter
 let inDungeon = false; // what the game page shows: a dungeon, or the arena
 
 /* ---- keyboard and mouse ---- */
@@ -200,6 +201,7 @@ class Arena extends Phaser.Scene {
     else if (e.type === 'end') beep(300, 0.5, net && e.who === net.slot ? 900 : 60);
     else if (p && e.type === 'hurt') { this.burst(p, 0xff9a8a, `-${e.n}`, 0.008); beep(180, 0.18, 60, 'sawtooth'); }
     else if (p && e.type === 'heal') this.burst(p, 0x8fe08a, `+${e.n}`, 0);
+    else if (p && e.type === 'level') { this.burst({ x: p.x, y: p.y - 10 }, 0xf8e26a, `LEVEL ${e.n}`, 0); beep(400, 0.6, 1400, 'triangle'); }
     else if (p && e.type === 'block') { this.burst(p, 0xf8e26a, 'BLOCK', 0.004); beep(900, 0.12, 500); }
     else if (p && e.type === 'break') { this.burst(p, 0xffffff, 'GUARD BREAK', 0.01); beep(700, 0.35, 80); }
   }
@@ -227,14 +229,19 @@ function hud() {
   for (let i = 0; i < 2; i++) {
     const p = s?.players[i], box = $(`p${i}`), set = (q: string, v: number) => { box.querySelector<HTMLElement>(q)!.style.width = v * 100 + '%'; };
     const name = s?.names[i] ?? (i ? 'Blue' : 'Red');
-    box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p ? `, level ${p.level}` : '');
+    box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p && !s?.dungeon ? `, level ${p.level}` : '');
     box.querySelector('.hp')!.textContent = p ? `${p.hp} / ${p.max}` : '';
     set('.bar i', p ? p.hp / p.max : 0); set('.guard i', p?.shield ? p.guard / RULES.guard : 0);
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
   if (!net || !s) return;
   if (s.dungeon) {
-    const { seed, monsters, opened, xp, level } = s.dungeon;
+    const { seed, monsters, opened, xp, total, level } = s.dungeon;
+    if (total !== shownXp) {
+      shownXp = total;
+      $('dungeon-level').textContent = `Level ${level}`;
+      renderXp(total, $('dungeon-xp-bar'), $('dungeon-xp-text'));
+    }
     const count = (n: number, what: string) => `${n || 'no'} ${what}${n === 1 ? '' : 's'}`;
     $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${count(monsters.filter(b => b.hp > 0).length, 'beetle')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
     if (s.phase !== 'over') { show('', '', ''); return; }
@@ -303,7 +310,7 @@ function openGame(dungeon: boolean) {
   setStage('game');
   inDungeon = dungeon;
   $('p1').hidden = $('arena-help').hidden = dungeon;
-  $('dungeon-bar').hidden = $('dungeon-help').hidden = !dungeon;
+  $('dungeon-bar').hidden = $('dungeon-help').hidden = $('dungeon-xp').hidden = !dungeon;
   $('dungeon-seed').textContent = '';
   // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
   game.scale.getParentBounds();

@@ -71,7 +71,7 @@ export class Run {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
       ids: [this.id], names: [this.name], gear: [this.gear], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], xp: this.earned, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -90,11 +90,12 @@ export class Run {
     this.trail = []; this.struck.clear();
   }
   private reward(b: Beetle) {
-    const n = BEETLE.xp * b.level;
+    const n = BEETLE.xp * b.level, before = levelFor(this.xp);
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
     const { p } = this, healed = Math.min(p.max - p.hp, Math.round(p.max * BEETLE.heal));
     if (healed > 0) { p.hp += healed; this.emit('heal', 0, healed); }
+    if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
   }
   private finish(won: boolean) { this.over = true; this.won = won; this.emit('end', won ? 0 : -1); }

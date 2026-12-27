@@ -102,6 +102,8 @@ test('levels gained count from the next dungeon, which starts fresh', () => {
   run.again(); // too soon after the start
   assert.equal(run.dungeon.seed, 1);
   for (let seq = 1; seq < 30; seq++) { run.input({ seq, view: view(), ...IDLE, attack: seq === 1 }); run.step(); }
+  const s = run.snapshot();
+  assert.deepEqual(s.events.filter(e => e.type === 'level').map(e => e.n), [2]); assert.equal(s.dungeon!.total, 102);
   assert.equal(run.earned, 4); assert.equal(run.snapshot().dungeon!.level, 2); assert.equal(run.p.level, 1);
   for (let t = 0; t < 60; t++) run.step();
   run.again();

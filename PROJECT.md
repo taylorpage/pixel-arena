@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold hearts that raise health for that dungeon. There is no loot to keep yet.
 
-**Current focus:** chests and items, in small steps. The developer is very happy with the dungeon size and the monster, so work on those is on hold. See [Next session](#next-session).
+**Current focus:** XP, chests and items, in small steps. The XP meter is built; the developer will decide later what else levels are for. The developer is very happy with the dungeon size and the monster, so work on those is on hold. See [Next session](#next-session).
 
 ## The game
 
@@ -84,7 +84,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 
 - **Accounts:** sign up, sign in and out, with a seven-day session. One character per account.
 - **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, wins and losses, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
-- **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column.
+- **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column. In a dungeon, a meter shows your level and XP live, and reaching a level is announced on screen. The extra strength still waits for the next dungeon.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon and shield. The collar, belt and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends raise health by 10 each until the dungeon ends. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.

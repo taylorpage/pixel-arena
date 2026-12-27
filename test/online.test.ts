@@ -215,6 +215,7 @@ test('a dungeon runs on the server, saves XP, and counts as playing', async () =
   clearInterval(loop);
   assert.deepEqual(n.dungeon, makeDungeon(n.snap!.dungeon!.seed), 'both sides should have the same map');
   const seed = n.dungeon!.seed;
+  assert.equal(n.snap!.dungeon!.total % 20, 0); assert.ok(n.snap!.dungeon!.total > start);
   n.rematch();
   while (n.dungeon!.seed === seed && Date.now() < end) await new Promise(r => setTimeout(r, 20));
   assert.notEqual(n.dungeon!.seed, seed);
