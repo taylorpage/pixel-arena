@@ -1,0 +1,122 @@
+// What a character wears and carries, with a comparison before every change.
+// The main page and the dungeon's gear menu each have one.
+import { gearOf, itemKind, loadoutOf, moveItem, SLOTS, slotsFor, type ItemKind, type ItemType, type RunItem, type Slot } from '../shared/items.js';
+import { stats } from '../shared/rules.js';
+import { itemIcon, portrait } from './art.js';
+
+const MIN_CELLS = 12, ROW = 6; // the backpack has no limit; it only never looks smaller than this
+const SLOT_NAMES: Record<Slot, string> = {
+  head: 'Head', chest: 'Chest', hands: 'Hands', feet: 'Feet',
+  weapon: 'Weapon', shield: 'Shield', accessory1: 'Accessory', accessory2: 'Accessory',
+};
+const TYPE_NAMES: Record<ItemType, string> = {
+  head: 'Helmet', chest: 'Chest piece', hands: 'Gloves', feet: 'Boots',
+  weapon: 'Weapon', shield: 'Shield', accessory: 'Accessory',
+};
+const STATS = [['Health', 'hp'], ['Attack', 'atk'], ['Defense', 'def']] as const;
+
+function el(tag: string, className = '', ...children: (Node | string)[]) {
+  const e = document.createElement(tag);
+  e.className = className; e.append(...children);
+  return e;
+}
+const bonus = (k: ItemKind) => STATS.filter(([, s]) => k[s]).map(([label, s]) => `+${k[s]} ${label.toLowerCase()}`).join(', ') || 'No bonus';
+export const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
+
+type Owner = { level: number; items: RunItem[]; hearts?: number }; // hearts: maximum health added by hearts in this dungeon
+
+export class GearView {
+  busy = false; // waiting for the server, so nothing can be changed
+  private owner: Owner = { level: 1, items: [] };
+  private selected: string | null = null;
+
+  // Fills the elements whose ids start with this prefix, such as home-backpack.
+  // change asks the server to move an item to a slot, or to the backpack.
+  constructor(private prefix: string, private empty: string, private change: (item: RunItem, to: Slot | null) => void) {}
+
+  show(owner: Owner) { this.owner = owner; this.render(); }
+  clear() { this.selected = null; this.busy = false; this.say(''); }
+  say(text: string) { this.part('message').textContent = text; }
+  focus(id: string) { this.find(id)?.focus({ preventScroll: true }); }
+
+  render() {
+    const { level, items } = this.owner, base = this.stats([]), now = this.stats(items);
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
+    this.part('portrait').replaceChildren(portrait(gearOf(items)));
+    this.part('level').textContent = `Level ${level}`;
+    this.part('stats').replaceChildren(...STATS.map(([label, k]) => {
+      const extra = now[k] - base[k];
+      return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `+${extra} from gear` : ''));
+    }));
+    for (const [list, slots] of [['armor', SLOTS.slice(0, 4)], ['hands', SLOTS.slice(4)]] as const) {
+      this.part(list).replaceChildren(...slots.map(slot => {
+        const item = this.wornIn(slot);
+        const cell = item ? this.button(item, `${SLOT_NAMES[slot]}: ${itemName(item.key)}`) : el('span', 'slot');
+        return el('li', '', cell, el('span', 'slot-name', SLOT_NAMES[slot], ...(item ? [] : [el('span', 'sr-only', ': empty')])));
+      }));
+    }
+    const bag = items.filter(i => !i.slot);
+    const cells: HTMLElement[] = bag.map(i => this.button(i, itemName(i.key)));
+    while (cells.length < MIN_CELLS || cells.length % ROW) cells.push(el('span', 'slot'));
+    this.part('backpack').replaceChildren(...cells);
+    this.part('count').textContent = bag.length === 1 ? '1 item' : `${bag.length} items`;
+    this.detail(bag.length);
+    if (focused) this.focus(focused);
+  }
+
+  private part(name: string) { return document.getElementById(`${this.prefix}-${name}`) as HTMLElement; }
+  private find(id: string) {
+    return ['armor', 'hands', 'backpack'].map(p => this.part(p).querySelector<HTMLElement>(`[data-item="${id}"]`)).find(Boolean);
+  }
+  private wornIn(slot: Slot) { return this.owner.items.find(i => i.slot === slot); }
+  private stats(items: RunItem[]) {
+    const { level, hearts = 0 } = this.owner, s = stats(level, loadoutOf({ level, items }));
+    return { ...s, hp: s.hp + hearts };
+  }
+
+  private button(item: RunItem, name: string) {
+    const label = item.found ? `${name} (found in this dungeon)` : name;
+    const b = el('button', item.found ? 'slot found' : 'slot', itemIcon(item.key)) as HTMLButtonElement;
+    b.type = 'button'; b.dataset.item = item.id; b.title = label;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-pressed', String(item.id === this.selected));
+    b.onclick = () => {
+      this.selected = item.id === this.selected ? null : item.id;
+      this.say(''); this.render();
+      if (this.selected) this.part('detail').scrollIntoView({ block: 'nearest' }); // on phones it can be off screen
+    };
+    return b;
+  }
+
+  // What would change if this item moved to a slot, or to the backpack.
+  private effect(item: RunItem, to: Slot | null) {
+    const { items } = this.owner, now = this.stats(items), after = this.stats(moveItem(items, item.id, to) ?? items);
+    const changes = STATS.filter(([, k]) => now[k] !== after[k]).map(([label, k]) => `${label} ${now[k]} → ${after[k]}`);
+    if (item.slot === 'shield' && !to) changes.push('You will not be able to block');
+    return changes.length ? changes.join('. ') : 'Your stats stay the same.';
+  }
+
+  private detail(carried: number) {
+    const item = this.owner.items.find(i => i.id === this.selected), kind = item && itemKind(item.key);
+    if (!item || !kind) {
+      this.part('detail').replaceChildren(el('p', 'note', item ? 'This item is not in the game any more.'
+        : carried ? 'Select an item to see what it does.' : this.empty));
+      return;
+    }
+    const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${TYPE_NAMES[kind.type]}. ${bonus(kind)}.${item.found ? ' Found in this dungeon.' : ''}`)];
+    const option = (text: string, to: Slot | null) => {
+      const b = el('button', '', text) as HTMLButtonElement;
+      b.type = 'button'; b.disabled = this.busy; b.onclick = () => { if (!this.busy) this.change(item, to); };
+      parts.push(el('p', '', this.effect(item, to)), b);
+    };
+    if (item.slot === 'weapon') parts.push(el('p', '', 'You always need a weapon. Equip another one to swap it.'));
+    else if (item.slot) option('Take off', null);
+    else {
+      // With both accessory slots full, choose which one to replace.
+      const slots = slotsFor(kind.type), free = slots.find(s => !this.wornIn(s));
+      if (free || slots.length === 1) option('Equip', free ?? slots[0]);
+      else for (const s of slots) option(`Swap with ${itemName(this.wornIn(s)!.key)}`, s);
+    }
+    this.part('detail').replaceChildren(...parts);
+  }
+}

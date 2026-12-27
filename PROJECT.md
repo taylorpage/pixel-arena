@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** a menu for equipping the gear found in dungeons. See [Next session](#next-session). Work on dungeon size and monsters is on hold, because the developer is very happy with both.
+**Current focus:** to be chosen. The gear menu in dungeons was just built. See [Next session](#next-session). Work on dungeon size and monsters is on hold, because the developer is very happy with both.
 
 ## The game
 
@@ -33,6 +33,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
 | Chest contents | Gear, or a heart: +10 health and +10 maximum health until the dungeon ends |
 | Keeping loot | Gear is yours when you take the stairs. Dying, leaving or starting a new dungeon loses it |
+| Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. Dying, leaving or starting a new dungeon puts you back in what you wore before |
 | Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
@@ -86,7 +87,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column. In a dungeon, a meter shows your level and XP live, and reaching a level is announced on screen. The extra strength still waits for the next dungeon.
 - **Items:** 16 of them, in `src/shared/items.ts`. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning gold by playing, or getting rid of items. Use `npm run give` for gold.
 
@@ -125,7 +126,7 @@ If something does not start:
 - `npm run dev` restarts the server on every change to its files, and the server applies new migrations to the local database when it starts. Finish a migration before saving it there.
 - Never edit a migration that has been applied. Add the next number instead.
 - To add an item: add it to `ITEMS` (with `drop` if chests should hold it) in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. Its colors there are also used on the character. Keys starting with `iron-` or `steel-` are drawn as metal plates, all others as leather. No migration needed.
-- To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `home.ts`, and write a migration, because the database checks slot names.
+- To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `gear.ts`, and write a migration, because the database checks slot names.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
 - To check the pages without playing by hand, build a scratch copy where `trainer` from `test/trainer.ts` supplies the inputs in `main.ts`, and drive it in headless Chrome against a separate server port and a throwaway account.
 - The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
@@ -140,7 +141,8 @@ If something does not start:
 | `src/server/give.ts` | `npm run give`: developer tool that hands out items, gold and XP |
 | `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
-| `src/client/home.ts` | Main page after sign-in: character, stats, gold, XP, equipment and backpack |
+| `src/client/home.ts` | Main page after sign-in: character, record, gold and XP, and saving gear changes |
+| `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms and hallways from a seed. The same seed always gives the same map |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
@@ -218,13 +220,16 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
 - `drop` in `items.ts` says how often chests hold each item: leather most, then iron, then accessories, the iron chestplate and the steel sword. These are first guesses too, and do not depend on level.
-- The server rolls loot from its own secret number and tells the browser what a chest held only once it is open. `saveLoot` in `characters.ts` saves a dungeon's gear all together.
+- The server rolls loot from its own secret number and tells the browser what a chest held only once it is open. `saveRun` in `characters.ts` saves a dungeon's gear, and what the player wears, all together.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
 **How dungeons run**
 
 - Each player gets a private `dungeon` room, which steps a `Run`. It sends the same snapshots as a fight plus a `dungeon` part, so `NetGame` handles both.
 - Asking for a new dungeon reuses the `rematch` message and works at any time, but at most once a second.
+- While the gear menu is open, `Run` is paused: nothing moves and inputs wait, but ticks go on because the browser keeps its clock by them. The browser stops sending inputs, so nothing jumps on return.
+- `Run` holds its own copy of the player's items. The server sends them only when the menu opens or gear changes, not in snapshots. Each item found gets its database id at once, so it can be worn before it is saved.
+- Putting on gear that adds health raises the maximum only, so swapping never heals.
 - One swing can hit several monsters, each once. Hits are checked against where the player saw the monster, as in the arena.
 
 **The horned beetle** is ported from the solo prototype with its numbers. The developer likes how fighting it feels, so do not change that without asking. What is different or new here:
@@ -245,13 +250,9 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Build a menu that lets the player equip their new items.** The developer asked for this on 27 December 2026 and has not described it further.
+Nothing is agreed yet. Ask the developer how the gear menu feels in play, then pick the next step with them.
 
-- **Ask first where it should open.** The main page can already equip: select an item in the backpack, compare stats, press the button. So find out whether they want a menu that opens during a dungeon or arena, a clearer version of the main page, or did not notice that it was there.
-- **What exists:** `home.ts` draws the slots, backpack and comparison, and `setEquipped` in `characters.ts` saves a change.
-- **If it opens in a dungeon, decide:** whether gear found in this run can be worn before taking the stairs (it is not saved until then), and whether the dungeon pauses. A `Run` gets its stats and gear once, when the player joins, so changing gear partway needs new code on the server. Changing gear during an arena fight should probably stay impossible.
-
-After that, suggested but not confirmed:
+Suggested but not confirmed:
 
 1. Sell items for gold, because duplicates pile up and gold cannot be earned yet. Gold then needs something to buy.
 2. Redraw the item icons in the newer art style.

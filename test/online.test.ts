@@ -5,10 +5,10 @@ import { createHash, randomUUID, scryptSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { NetGame } from '../src/client/net.js';
-import { grantItem, saveLoot } from '../src/server/characters.js';
+import { grantItem, saveRun } from '../src/server/characters.js';
 import { makeDungeon } from '../src/shared/dungeon.js';
 import { closeDatabase, database } from '../src/server/database.js';
-import type { Character } from '../src/shared/items.js';
+import type { Character, RunItem } from '../src/shared/items.js';
 import type { FightEvent } from '../src/shared/fight.js';
 import { trainer } from './trainer.js';
 import { DIRS, xpForLevel, type Input, type Loadout } from '../src/shared/rules.js';
@@ -225,6 +225,33 @@ test('a dungeon runs on the server, saves XP, and counts as playing', async () =
   await database().query('UPDATE characters SET xp = 0 WHERE id = $1', [accounts[0].characterId]);
 });
 
+test('the gear menu pauses a dungeon and changes what you wear, over the network', async () => {
+  const n = new NetGame(), headers = { Cookie: accounts[0].cookie, Origin: CLIENT_ORIGIN };
+  let items: RunItem[] | null = null;
+  n.lag = 60; n.onItems = all => { items = all; };
+  await n.connect(URL, headers, 'dungeon');
+  const walk = setInterval(() => n.update(() => ({ x: Math.sin(performance.now() / 200), y: 0, attack: false, block: false })), 16);
+  const until = async (done: () => unknown) => { for (const end = Date.now() + 5000; !done();) { assert.ok(Date.now() < end, 'timed out'); await new Promise(r => setTimeout(r, 10)); } };
+  const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+  await until(() => n.snap && n.snap.ack[0] > 30);
+  n.pause(true);
+  await until(() => items);
+  await wait(200);
+  const still = JSON.stringify([n.snap!.players, n.snap!.dungeon!.monsters]), tick = n.snap!.tick;
+  await wait(300);
+  assert.equal(JSON.stringify([n.snap!.players, n.snap!.dungeon!.monsters]), still); assert.ok(n.snap!.tick > tick);
+  const shield = items!.find(i => i.slot === 'shield')!;
+  items = null; n.equip(shield.id, null);
+  await until(() => items && !n.snap!.players[0]!.shield);
+  assert.equal(n.snap!.gear[0]!.shield, undefined);
+  n.corrections = { count: 0, worst: 0 };
+  n.pause(false); await wait(500);
+  clearInterval(walk);
+  assert.ok(n.corrections.worst < 3, `pausing moved the player by ${n.corrections.worst}`);
+  await n.leave();
+  const { rows } = await database().query("SELECT 1 FROM items WHERE id = $1 AND equipped_slot = 'shield'", [shield.id]);
+  assert.equal(rows.length, 1, 'leaving puts gear back as it was');
+});
 test('quitting a fight is saved as a loss before the connection closes', async () => {
   const before = await records(), nets = [new NetGame(), new NetGame()];
   for (const [i, n] of nets.entries()) await n.connect(URL, { Cookie: accounts[i].cookie, Origin: CLIENT_ORIGIN });
@@ -313,8 +340,16 @@ test('items: starter gear, swapping, and only your own', async () => {
 test('loot from a dungeon is saved whole or not at all', async () => {
   const owned = async () => (await database().query("SELECT item_key FROM items WHERE character_id = $1 AND item_key IN ('power-ring', 'iron-boots') AND equipped_slot IS NULL", [accounts[1].characterId])).rows.length;
   const start = await owned();
-  await assert.rejects(() => saveLoot(accounts[1].characterId, ['power-ring', 'not-an-item'])); assert.equal(await owned(), start);
-  await saveLoot(accounts[1].characterId, ['power-ring', 'iron-boots']); assert.equal(await owned(), start + 2);
+  const found = (key: string, slot: RunItem['slot'] = null): RunItem => ({ id: randomUUID(), key, slot, found: true });
+  const worn = async () => Object.fromEntries((await database().query('SELECT id, equipped_slot FROM items WHERE character_id = $1 AND equipped_slot IS NOT NULL', [accounts[1].characterId])).rows.map(r => [r.equipped_slot, r.id]));
+  await assert.rejects(() => saveRun(accounts[1].characterId, [found('power-ring'), found('not-an-item')], false)); assert.equal(await owned(), start);
+  await saveRun(accounts[1].characterId, [found('power-ring'), found('iron-boots')], false); assert.equal(await owned(), start + 2);
+  const before = await worn(), sword = found('iron-sword', 'weapon');
+  assert.ok(before.weapon && before.shield);
+  const stranger: RunItem = { id: randomUUID(), key: 'iron-helm', slot: 'head' }; // worn, but not theirs
+  await assert.rejects(() => saveRun(accounts[1].characterId, [sword, stranger], true)); assert.deepEqual(await worn(), before);
+  await saveRun(accounts[1].characterId, [sword, { id: before.shield, key: 'wooden-shield', slot: 'shield' }], true);
+  assert.deepEqual(await worn(), { weapon: sword.id, shield: before.shield });
 });
 test('stopping the server mid-fight is not saved as a result', { skip: process.platform === 'win32' }, async () => {
   const port = PORT + 100, before = await records(), nets = [new NetGame(), new NetGame()];

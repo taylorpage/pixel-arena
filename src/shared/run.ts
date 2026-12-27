@@ -3,8 +3,8 @@ import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from './beetle.js'
 import { Controls } from './controls.js';
 import { makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { FightEvent, Snapshot } from './fight.js';
-import { pickLoot, type Gear } from './items.js';
-import { RULES, T, TPS, levelFor, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
+import { gearOf, loadoutOf, moveItem, pickLoot, type Item, type RunItem, type Slot } from './items.js';
+import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
 
 // A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
 // gear: the share that hold gear. Every dungeon has at least one. Distances are in pixels.
@@ -15,10 +15,12 @@ export class Run {
   dungeon!: Dungeon; p!: Player; monsters: Beetle[] = [];
   opened: boolean[] = []; // for each of the dungeon's chests
   contents: (string | null)[] = []; // the item in each chest, null for a heart. Never send this to the browser
-  loot: string[] = []; // gear found here, which is only kept by taking the stairs
+  items: RunItem[] = []; // everything carried and worn. Changes here are only kept by taking the stairs
+  paused = false; // while the player changes gear
   earned = 0; // XP in this dungeon
   onXp = (_amount: number) => {};
-  onLoot = (_items: string[]) => {}; // called once, when the player gets out with gear
+  // Called once, when the player gets out with gear or wearing something else. moved: what they wear has changed.
+  onEscape = (_items: RunItem[], _moved: boolean) => {};
   private controls = new Controls();
   private events: FightEvent[] = [];
   private random!: () => number;
@@ -28,16 +30,35 @@ export class Run {
 
   // xp is the character's total. nextSeed picks each new dungeon. lootSeed must stay secret and must not follow from
   // nextSeed, which the browser knows, or a player could work out what every chest holds.
-  constructor(private id: string, private name: string, private loadout: Omit<Loadout, 'level'>, private gear: Gear,
-    private xp: number, private nextSeed: () => number, private lootSeed: () => number) { this.begin(); }
+  // owned is what the character has saved. newId names each item found, and it is saved under that name.
+  constructor(private id: string, private name: string, private owned: Item[], private xp: number,
+    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string) { this.begin(); }
+
+  get loot() { return this.items.filter(i => i.found).map(i => i.key); }
 
   input(m: unknown) { this.controls.receive(m); }
 
   // Asks for another dungeon, at any time. The wait stops a flood of requests from keeping the server busy.
   again() { if (this.over || this.tick - this.started >= TPS) this.begin(); }
 
+  // Everything stops, including inputs that have already arrived. Those run when the player comes back.
+  pause(on: boolean) { this.paused = on && !this.over; }
+
+  // Only while paused. Health never goes up, or swapping gear back and forth would heal.
+  equip(id: string, to: Slot | null) {
+    const items = this.paused && moveItem(this.items, id, to);
+    if (!items) return;
+    const { p } = this, before = this.stats();
+    this.items = items;
+    const now = this.stats();
+    p.max += now.hp - before.hp; // keeps what hearts have added
+    p.hp = Math.min(p.hp, p.max); p.atk = now.atk; p.def = now.def;
+    p.shield = this.loadout().shield; p.blocking &&= p.shield;
+  }
+
   step() {
-    this.tick++;
+    this.tick++; // even while paused, because the browser keeps its clock by it
+    if (this.paused) return;
     const { p, dungeon: { map, exit, chests } } = this;
     for (const input of this.controls.take()) {
       if (stepPlayer(p, input, !this.over, map)) { this.struck.clear(); this.emit('swing', 0); }
@@ -57,7 +78,7 @@ export class Run {
       if (this.opened[i] || Math.hypot(p.x - c.x, p.y - c.y) >= CHEST.reach) return;
       this.opened[i] = true;
       const item = this.contents[i];
-      if (item) { this.loot.push(item); this.emit('loot', -1, undefined, c, item); return; }
+      if (item) { this.items.push({ id: this.newId(), key: item, slot: null, found: true }); this.emit('loot', -1, undefined, c, item); return; }
       p.max += CHEST.hp; p.hp += CHEST.hp;
       this.emit('chest', -1, CHEST.hp, c);
     });
@@ -76,9 +97,9 @@ export class Run {
   snapshot(): Snapshot {
     const s: Snapshot = {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
-      ids: [this.id], names: [this.name], gear: [this.gear], ready: [false], ack: [this.controls.ack],
+      ids: [this.id], names: [this.name], gear: [gearOf(this.items)], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], loot: [...this.loot], xp: this.earned, total: this.xp, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], loot: this.loot, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -88,15 +109,15 @@ export class Run {
     const level = levelFor(this.xp); // levels gained in the last dungeon count from here
     this.dungeon = makeDungeon(this.nextSeed());
     this.random = seeded(this.dungeon.seed ^ 0x5bd1e995); // its own rolls, apart from the ones that made the map
-    this.p = { ...spawn(0, { ...this.loadout, level }), ...this.dungeon.start, face: 'down' };
+    this.items = [...this.owned]; // without anything found but not carried out, and wearing what they wore before
+    this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
     // One beetle in every room except the first, at least a tile away from the walls.
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
     this.monsters = this.dungeon.rooms.slice(1).map(r => beetle(within(r.x, r.w), within(r.y, r.h), level));
     this.opened = this.dungeon.chests.map(() => false);
     const roll = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
-    this.loot = [];
-    this.over = this.won = false; this.earned = 0; this.started = this.tick;
+    this.over = this.won = this.paused = false; this.earned = 0; this.started = this.tick;
     this.trail = []; this.struck.clear();
   }
   private reward(b: Beetle) {
@@ -111,8 +132,13 @@ export class Run {
   private finish(won: boolean) {
     this.over = true; this.won = won;
     this.emit('end', won ? 0 : -1);
-    if (won && this.loot.length) this.onLoot([...this.loot]);
+    if (!won) return;
+    const moved = this.items.some(i => i.slot !== (this.owned.find(o => o.id === i.id)?.slot ?? null));
+    if (moved || this.loot.length) this.onEscape(this.items, moved);
+    this.owned = this.items.map(({ id, key, slot }) => ({ id, key, slot }));
   }
+  private loadout() { return loadoutOf({ level: this.p.level, items: this.items }); }
+  private stats() { return stats(this.p.level, this.loadout()); }
   // Where the player saw this monster when they swung, never further back than maxRewind.
   private seen(i: number) {
     const back = Math.max(1, Math.min(this.trail.length, this.tick - Math.round(this.controls.view)));

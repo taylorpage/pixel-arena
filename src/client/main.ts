@@ -2,10 +2,11 @@ import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
 import type { Beetle } from '../shared/beetle.js';
 import type { Dungeon } from '../shared/dungeon.js';
-import { itemKind, type Gear } from '../shared/items.js';
-import { DIRS, H, RULES, T, TPS, W, type Input, type Player } from '../shared/rules.js';
+import { loadoutOf, type Gear, type RunItem } from '../shared/items.js';
+import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { GearView, itemName } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
 
@@ -26,7 +27,10 @@ const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', 
 const held = new Set<string>();
 let tapped = false; // so a very quick tap is never missed
 addEventListener('keydown', e => {
-  if (!KEYS[e.code] || !$('over').hidden || (e.target as HTMLElement).tagName === 'INPUT') return;
+  if (inDungeon && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !$('game-page').hidden && (e.code === 'KeyI' || (e.code === 'Escape' && menuOpen()))) {
+    e.preventDefault(); toggleMenu(); return;
+  }
+  if (!KEYS[e.code] || menuOpen() || !$('over').hidden || (e.target as HTMLElement).tagName === 'INPUT') return;
   e.preventDefault(); held.add(e.code);
   if (KEYS[e.code] === 'a' && !e.repeat) tapped = true;
 });
@@ -259,6 +263,8 @@ function hud() {
   }
   if (!net || !s) return;
   if (s.dungeon) {
+    if (menuOpen() && (s.phase === 'over' || s.dungeon.seed !== menuSeed)) closeMenu(); // it ended as the menu opened
+    $('open-menu').hidden = s.phase === 'over';
     const { seed, monsters, opened, loot, xp, total, level } = s.dungeon, items = loot.map(itemName).join(', ');
     if (total !== shownXp) {
       shownXp = total;
@@ -283,7 +289,6 @@ function hud() {
     : [result, s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
   show(title, text, button);
 }
-const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
 // Gear is lost by leaving before the stairs, so ask first.
 const giveUpLoot = () => !net?.snap?.dungeon?.loot.length || net.snap.phase === 'over' || confirm('Leave now? You will lose the gear you found in this dungeon.');
 let shownAt = 0;
@@ -293,6 +298,43 @@ function show(title: string, text: string, button: string) {
   $('title').textContent = title; $('text').textContent = text;
   const b = $('go'); if (b.textContent !== button && button) b.textContent = button; b.hidden = !button;
 }
+
+/* ---- the gear menu, in dungeons ---- */
+let menuSeed = 0; // the dungeon it was opened in
+let changed: RunItem | null = null; // waiting for the server to move this
+const menu = new GearView('menu', 'Your backpack is empty. Open chests to find gear.', (item, to) => {
+  changed = item; menu.busy = true; menu.say(''); menu.render();
+  net?.equip(item.id, to);
+});
+const menuOpen = () => !$('gear-menu').hidden;
+function toggleMenu() {
+  if (menuOpen()) { closeMenu(); return; }
+  if (!net?.snap?.dungeon || net.snap.phase !== 'fight') return;
+  menuSeed = net.snap.dungeon.seed;
+  net.pause(true); // the server answers with the items, which opens the menu
+}
+function showItems(items: RunItem[]) {
+  const p = net?.snap?.players[net.slot];
+  if (!p) return;
+  const { level } = p, moved = changed && items.find(i => i.id === changed!.id);
+  // The last snapshot can be older than these items, so take hearts from the pair that came together.
+  const worn = net!.snap!.gear[net!.slot] ?? {};
+  const before = Object.entries(worn).map(([slot, key]) => ({ id: slot, key, slot })) as RunItem[];
+  const hearts = p.max - stats(level, loadoutOf({ level, items: before })).hp;
+  if (!menuOpen()) { menu.clear(); $('gear-menu').hidden = false; held.clear(); tapped = false; }
+  menu.busy = false;
+  if (moved) menu.say(`${itemName(moved.key)} ${moved.slot ? 'equipped' : 'taken off'}.`);
+  menu.show({ level, items, hearts });
+  if (moved) menu.focus(moved.id);
+  changed = null;
+}
+function closeMenu() {
+  $('gear-menu').hidden = true;
+  changed = null; held.clear(); tapped = false;
+  net?.pause(false);
+}
+$('open-menu').onclick = () => { $('open-menu').blur(); toggleMenu(); };
+$('close-menu').onclick = closeMenu;
 
 $('go').onclick = play;
 async function play() {
@@ -304,7 +346,8 @@ async function play() {
   const n = new NetGame(), again = inDungeon ? 'Try again' : 'Find a fight';
   n.lag = +field('lag').value; n.jitter = +field('jitter').value;
   n.onEvent = e => arena.event(e);
-  n.onClose = () => { if (net !== n) return; net = null; show('Connection lost', 'Check that the server is still running.', again); };
+  n.onItems = items => { if (net === n) showItems(items); };
+  n.onClose = () => { if (net !== n) return; net = null; closeMenu(); show('Connection lost', 'Check that the server is still running.', again); };
   joining = n;
   show('Connecting', '', '');
   try {
@@ -330,7 +373,7 @@ setInterval(() => { $('net').textContent = net ? `Measured round trip: ${Math.ro
 function leaveArena() {
   const active = net;
   net = joining = null;
-  held.clear();
+  closeMenu();
   show('Ready to fight', `Playing as ${characterName}. Find another player to begin.`, 'Find a fight');
   return active?.leave().catch(error => console.error('Could not leave the game.', error));
 }
@@ -340,6 +383,7 @@ function openGame(dungeon: boolean) {
   inDungeon = dungeon;
   $('p1').hidden = $('arena-help').hidden = dungeon;
   $('dungeon-bar').hidden = $('dungeon-help').hidden = $('dungeon-xp').hidden = $('dungeon-loot').hidden = !dungeon;
+  $('open-menu').hidden = true; // until the dungeon has loaded
   $('dungeon-seed').textContent = $('dungeon-loot').textContent = '';
   // The canvas had no size while its page was hidden, and refresh() alone does not measure again.
   game.scale.getParentBounds();
@@ -351,14 +395,14 @@ $('enter-dungeon').onclick = () => {
   openGame(true);
   void play();
 };
-$('new-dungeon').onclick = () => { $('new-dungeon').blur(); if (giveUpLoot()) void play(); };
+$('new-dungeon').onclick = () => { $('new-dungeon').blur(); if (!giveUpLoot()) return; if (menuOpen()) closeMenu(); void play(); };
 $('leave-arena').onclick = () => {
   const phase = net?.snap?.phase;
   if (!inDungeon && (phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
   if (inDungeon && !giveUpLoot()) return;
   const left = leaveArena();
   setStage('home');
-  void Promise.resolve(left).then(refreshHome); // the server saves the result before it lets go
+  void refreshHome(left); // the server saves the result before it lets go
 };
 
 setupAccountUi(character => {

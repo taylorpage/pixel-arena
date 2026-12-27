@@ -1,11 +1,11 @@
 import 'dotenv/config';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { defineRoom, defineServer, ErrorCode, Room, ServerError, type Client } from 'colyseus';
 import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from './auth.js';
-import { addXp, saveFight, saveLoot } from './characters.js';
+import { addXp, saveFight, saveRun } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
-import { gearOf, loadoutOf, type Character } from '../shared/items.js';
+import { gearOf, loadoutOf, type Character, type Slot } from '../shared/items.js';
 import { TPS } from '../shared/rules.js';
 import { Run } from '../shared/run.js';
 
@@ -82,7 +82,7 @@ class ArenaRoom extends PlayRoom {
 }
 
 // One player training alone. XP is saved as each monster dies, so it is never lost by dying, leaving or a crash.
-// Gear is saved only when they take the stairs.
+// Gear, found or changed, is saved only when they take the stairs.
 class DungeonRoom extends PlayRoom {
   maxClients = 1;
   run?: Run;
@@ -90,6 +90,9 @@ class DungeonRoom extends PlayRoom {
   messages = {
     input: (_client: Client, m: unknown) => this.run?.input(m),
     rematch: () => this.run?.again(),
+    // The gear menu: opening it pauses. Both answer with every item, which would be too much for each snapshot.
+    pause: (client: Client, on: unknown) => { this.run?.pause(on === true); if (on === true) this.sendItems(client); },
+    equip: (client: Client, m: any) => { this.run?.equip(String(m?.id), (m?.slot || null) as Slot | null); this.sendItems(client); },
     ping: (client: Client, m: unknown) => client.send('pong', m),
   };
 
@@ -102,15 +105,16 @@ class DungeonRoom extends PlayRoom {
   }
   onJoin(client: Client, _options: unknown, character: Character) {
     this.claim(client, character);
-    this.run = new Run(client.sessionId, character.name, loadoutOf(character), gearOf(character.items), character.xp,
-      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32));
+    this.run = new Run(client.sessionId, character.name, character.items, character.xp,
+      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32), randomUUID);
     this.run.onXp = amount => {
       this.saving = this.saving.then(() => addXp(character.id, amount)).catch(error => console.error('Could not save XP.', error));
     };
-    this.run.onLoot = items => {
-      this.saving = this.saving.then(() => saveLoot(character.id, items)).catch(error => console.error('Could not save loot.', items, error));
+    this.run.onEscape = (items, moved) => {
+      this.saving = this.saving.then(() => saveRun(character.id, items, moved)).catch(error => console.error('Could not save gear.', items, error));
     };
   }
+  sendItems(client: Client) { if (this.run) client.send('items', this.run.items); }
   async onLeave(client: Client) {
     this.release(client);
     this.run = undefined;

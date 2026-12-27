@@ -1,6 +1,7 @@
 // Saved characters and what they own.
+import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { itemKind, slotsFor, type Character, type Slot } from '../shared/items.js';
+import { itemKind, slotsFor, type Character, type RunItem, type Slot } from '../shared/items.js';
 import { levelFor } from '../shared/rules.js';
 import { database, transaction } from './database.js';
 
@@ -43,16 +44,25 @@ export async function addXp(characterId: string, amount: number) {
 }
 
 // The only way to create an item.
-export async function grantItem(db: Pool | PoolClient, characterId: string, key: string, equip = false) {
+export async function grantItem(db: Pool | PoolClient, characterId: string, key: string, equip = false, id: string = randomUUID()) {
   const kind = itemKind(key);
   if (!kind) throw new Error(`There is no item called "${key}".`);
-  await db.query('INSERT INTO items (character_id, item_key, equipped_slot) VALUES ($1, $2, $3)',
-    [characterId, key, equip ? slotsFor(kind.type)[0] : null]);
+  await db.query('INSERT INTO items (id, character_id, item_key, equipped_slot) VALUES ($1, $2, $3, $4)',
+    [id, characterId, key, equip ? slotsFor(kind.type)[0] : null]);
 }
 
-// Gear carried out of a dungeon: all of it, or none if something fails.
-export const saveLoot = (characterId: string, keys: string[]) => transaction(async db => {
-  for (const key of keys) await grantItem(db, characterId, key);
+// What a player carries out of a dungeon: the gear they found and, if they changed it, what they wear.
+// All of it, or none if something fails.
+export const saveRun = (characterId: string, items: RunItem[], moved: boolean) => transaction(async db => {
+  await db.query('SELECT id FROM characters WHERE id = $1 FOR UPDATE', [characterId]); // take turns with setEquipped
+  for (const i of items) if (i.found) await grantItem(db, characterId, i.key, false, i.id);
+  if (!moved) return;
+  await db.query('UPDATE items SET equipped_slot = NULL WHERE character_id = $1', [characterId]);
+  for (const i of items) {
+    if (!i.slot) continue;
+    const { rowCount } = await db.query('UPDATE items SET equipped_slot = $1 WHERE id = $2 AND character_id = $3', [i.slot, i.id, characterId]);
+    if (!rowCount) throw new Error(`Item ${i.id} is worn but not saved.`);
+  }
 });
 
 export function createCharacter(accountId: string, name: string, shield: boolean) {

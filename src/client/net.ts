@@ -5,6 +5,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import type { Beetle } from '../shared/beetle.js';
 import { makeDungeon, type Dungeon } from '../shared/dungeon.js';
 import type { FightEvent, Snapshot } from '../shared/fight.js';
+import type { RunItem, Slot } from '../shared/items.js';
 import { RULES, TPS, stepPlayer, type Input, type Player } from '../shared/rules.js';
 
 const DELAY = 6;                 // everyone else is drawn 6 ticks (100 ms) behind
@@ -36,9 +37,11 @@ export class NetGame {
   me: Player | null = null;      // predicted
   dungeon: Dungeon | null = null; // null in the arena
   onEvent: (e: FightEvent) => void = () => {};
+  onItems: (items: RunItem[]) => void = () => {}; // everything you have in a dungeon, after pause(true) and equip()
   onClose: () => void = () => {};
 
   private room!: Room;
+  private paused = false;
   private pending: { seq: number; input: Input }[] = [];
   private seq = 0;
   private acc = 0;
@@ -55,6 +58,7 @@ export class NetGame {
     const client = new Client(url, headers ? { headers } : undefined);
     this.room = await (where === 'arena' ? client.joinOrCreate(where) : client.create(where));
     this.room.onMessage('snap', (s: Snapshot) => this.down.push(() => this.receive(s)));
+    this.room.onMessage('items', (items: RunItem[]) => this.down.push(() => this.onItems(items)));
     this.room.onMessage('pong', (t: number) => this.down.push(() => { this.ping = performance.now() - t; }));
     this.room.onLeave(() => { clearInterval(this.timer); this.onClose(); });
     this.timer = setInterval(() => this.send('ping', performance.now()), 500);
@@ -62,6 +66,9 @@ export class NetGame {
   }
   // In a dungeon this asks for a new one.
   rematch() { this.send('rematch'); }
+  // Dungeons only. No inputs are made while paused; the server holds any it already has, so both sides stay in step.
+  pause(on: boolean) { this.paused = on; this.send('pause', on); }
+  equip(id: string, slot: Slot | null) { this.send('equip', { id, slot }); }
   leave() { clearInterval(this.timer); return this.room.leave(); }
   private send(type: string, m?: unknown) { this.up.push(() => { if (this.room.connection.isOpen) this.room.send(type, m); }); }
 
@@ -73,7 +80,7 @@ export class NetGame {
     while (this.acc >= 1) {
       this.acc--;
       this.nudge.x *= 0.85; this.nudge.y *= 0.85;
-      if (!this.me || !this.snap) continue;
+      if (!this.me || !this.snap || this.paused) continue;
       const input = read(), seq = ++this.seq;
       this.pending.push({ seq, input });
       if (this.pending.length > 120) this.pending.shift();

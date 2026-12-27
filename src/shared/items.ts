@@ -7,6 +7,7 @@ export type Slot = (typeof SLOTS)[number];
 export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
 export type ItemKind = { name: string; type: ItemType; hp?: number; atk?: number; def?: number; drop?: number };
 export type Item = { id: string; key: string; slot: Slot | null }; // slot: where it is worn, null in the backpack
+export type RunItem = Item & { found?: boolean }; // found: picked up in the current dungeon, so not saved yet
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
 export type Character = {
   id: string; name: string; level: number; xp: number; gold: number; items: Item[];
@@ -43,6 +44,14 @@ export function pickLoot(roll: number) {
   const all = Object.entries(ITEMS).filter(([, k]) => k.drop);
   let left = roll * all.reduce((n, [, k]) => n + k.drop!, 0);
   return (all.find(([, k]) => (left -= k.drop!) < 0) ?? all[all.length - 1])[0];
+}
+
+// The same items with one of them moved to a slot, swapping out whatever is there, or to the backpack.
+// Null if that is not allowed.
+export function moveItem<T extends Item>(items: T[], id: string, to: Slot | null): T[] | null {
+  const kind = itemKind(items.find(i => i.id === id)?.key ?? '');
+  if (!kind || (to ? !slotsFor(kind.type).includes(to) : kind.type === 'weapon')) return null; // you always need a weapon
+  return items.map(i => (i.id === id ? { ...i, slot: to } : to && i.slot === to ? { ...i, slot: null } : i));
 }
 
 export const gearOf = (items: Item[]): Gear => Object.fromEntries(items.flatMap(i => (i.slot ? [[i.slot, i.key]] : [])));
