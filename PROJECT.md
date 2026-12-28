@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, horned beetles, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** the stats. Mana and the spin attack it pays for are built, but not tried in live play. Points at level-up come next. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** the stats. Mana and the spin attack it pays for are built, but not tried in live play. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -61,7 +61,7 @@ Check these with the developer before building them.
 
 - **Power brackets:** match players by level plus gear, because training decides most fights and new players would otherwise always lose.
 - **Wager safety:** changing an offer clears both agreements. The server locks the stakes before the fight. Quitting counts as a loss. If the server fails, both offers go back.
-- **Stat points (a best guess, asked for by the developer, who does not know the numbers yet):** 1 point for each level gained, so 9 at level 10. A point adds 6 health or 1 attack, which is half of what a level adds by itself. All 9 in one stat gives a level 10 character 202 health instead of 148, or 32 attack instead of 23: over a third more. Luck's effect is not guessed yet. Characters that already have levels get the points for them. Points left are the level minus 1, minus the points spent, so they need no column.
+- **Stat points (a best guess, asked for by the developer, who does not know the numbers yet):** 1 point for each level gained, so 9 at level 10. A point adds 6 health or 1 attack, which is half of what a level adds by itself, or 4 mana, which is as much as a level adds. All 9 in one stat gives a level 10 character 202 health instead of 148, or 32 attack instead of 23: over a third more. Luck's effect is not guessed yet. Characters that already have levels get the points for them. Points left are the level minus 1, minus the points spent, so they need no column.
 - **Uneven wagers:** allow any deal both accept, with a clear warning when it is lopsided.
 - **Buying stats with gold:** cap it by level, so big wager wins cannot replace training.
 - **Real money:** do not let players buy gold or cash it out without legal advice, because wagers could then count as gambling.
@@ -138,6 +138,7 @@ If something does not start:
 - To add an item, an effect, a rarity or an equipment slot, follow [ITEMS.md](./ITEMS.md). A test checks its table against the game.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
 - To check the pages without playing by hand, build a scratch copy where `trainer` from `test/trainer.ts` supplies the inputs in `main.ts`, and drive it in headless Chrome against a separate server port and a throwaway account.
+- To check only how something looks, no server or account is needed. In a scratch copy, add code to the end of `main.ts` that makes a `Run`, puts the player where you want, calls `openGame(true)` and sets `net` to a plain object with that run's `snapshot()`, `dungeon`, `mine` and `monsters`. Build it, serve it, and take a screenshot with headless Chrome.
 - The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
 
 ### Files
@@ -154,7 +155,7 @@ If something does not start:
 | `src/client/home.ts` | Main page after sign-in: character, record, gold and XP, and saving gear changes |
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms and hallways from a seed. The same seed always gives the same map |
-| `src/client/forest.ts` | How dungeons look: trees, ground, edges, mist and fireflies. Draws from the map alone |
+| `src/client/forest.ts` | How dungeons look: trees, ground, edges, castle ruins, vines, mist and fireflies. Draws from the map and its ruined rooms |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
 | `src/shared/run.ts` | One player's trip through a dungeon as the server sees it: monsters, hits, XP |
@@ -274,6 +275,34 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
+**Next step: points at level-up.** Suggested by Claude and not yet confirmed, so ask first. Players will put points from levelling up into health, attack, luck and mana, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack`, `stat_luck` (migration 007) and `stat_mana` (008) on `characters`. They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
+
+Suggested plan:
+
+1. Load the four columns with the character, and work out the points left: the level minus 1, minus the points spent.
+2. Add the points to `stats` or `loadoutOf`, so that dungeons, the main page and the gear menu all agree. Decide about the arena first, because both of its players use the same functions.
+3. Add a server call that spends one point. It must lock the character row and check that a point is left, as `setEquipped` does.
+4. Show the points left on the main page, with a button for each stat: +6 health, +1 attack, +4 mana. Show luck, but locked until it does something, so nobody wastes a point.
+
+How stats work today:
+
+- There are four: health, attack, defense and mana. The level sets them, always the same way, and worn gear adds to them. Players choose nothing when they level up.
+- Level 1 has 40 health, 5 attack, 0 defense and 20 mana. Each level adds 12, 2, 2 and 4. Health, attack and defense are approved numbers, so changing them needs a yes.
+- `stats` in `rules.ts` works them out and `loadoutOf` in `items.ts` adds up the gear. The server, the main page and the gear menu all use both, so a new source of stats belongs there.
+- Speed, double damage and the other effects come only from gear and work only in dungeons.
+- The database saves XP, gold, items and the points put into each stat, but not the totals. The server must check anything a player chooses or buys.
+
+Decided: points come on top of the automatic growth and do not replace it.
+
+Start from the guessed numbers under [Suggested, not confirmed](#suggested-not-confirmed), and check them by playing. Still open:
+
+1. What does luck do?
+2. Can points be moved after they are spent?
+3. If gold buys stats, what is the limit? Nothing in the game earns gold yet.
+4. Do points count in the arena, and can items give luck too? Training is meant to decide fights, so this changes the balance.
+
+Put off by the developer, to revisit later: whether defense becomes a stat that takes points. Until then it grows with the level and gear only.
+
 **Built last: mana and the spin attack.** The developer agreed to these numbers, but has not played with them yet:
 
 - 20 mana at level 1 and 4 more for each level. A spin costs 10. Mana comes back at 1 a second, plus 4 for each monster beaten. The numbers are in `RULES`; the amount for each level is in `stats`.
@@ -290,35 +319,14 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Suggested next, not confirmed: stairs and chests that fit the ruins, a camp for Sid, landmarks such as a pond or a giant tree, a thicker forest edge, and small animals.
 
-**Next: points at level-up.** Players will put points from levelling up into health, attack, luck and mana, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack`, `stat_luck` (migration 007) and `stat_mana` (008) on `characters`. They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
-
-How stats work today:
-
-- There are four: health, attack, defense and mana. The level sets them, always the same way, and worn gear adds to them. Players choose nothing when they level up.
-- Level 1 has 40 health, 5 attack and 0 defense. Each level adds 12, 2 and 2. These are approved numbers, so changing them needs a yes.
-- `stats` in `rules.ts` works them out and `loadoutOf` in `items.ts` adds up the gear. The server, the main page and the gear menu all use both, so a new source of stats belongs there.
-- Speed, double damage and the other effects come only from gear and work only in dungeons.
-- The database saves XP, gold, items and the points put into each stat, but not the totals. The server must check anything a player chooses or buys.
-
-Decided: points come on top of the automatic growth and do not replace it.
-
-Start from the guessed numbers under [Suggested, not confirmed](#suggested-not-confirmed), and check them by playing. Still open:
-
-1. What does luck do?
-2. Can points be moved after they are spent?
-3. If gold buys stats, what is the limit? Nothing in the game earns gold yet.
-4. Do points count in the arena, and can items give luck too? Training is meant to decide fights, so this changes the balance.
-
-Put off by the developer, to revisit later: whether defense becomes a stat that takes points. Until then it grows with the level and gear only.
-
-**Built last: Sid the boss, with his sword, item luck, and the stat columns.** The developer plans to add more items that use luck. Still to decide about Sid:
+**Built earlier: Sid the boss, with his sword, and item luck.** The developer plans to add more items that use luck. Still to decide about Sid:
 
 - Should the stairs stay locked until he is beaten? They are open now, so a player can step on them by accident during the fight and miss the sword. If they lock, every dungeon needs a win against him. In simulation, a bot that never blocks always lost to him.
 - Should the master sword also beat players with one hit in the arena? It does not now.
 - With the sword, Sid falls to one hit for 40 XP times his level in every dungeon. That may be too fast.
 - "Zelda" is Nintendo's name, so rename the sword before the game goes public.
 
-**Built before that: item rarity,** with colors, a glow on weapons and better bonuses. How it works is in [ITEMS.md](./ITEMS.md). Ask what the developer thinks of:
+**Built earlier: item rarity,** with colors, a glow on weapons and better bonuses. How it works is in [ITEMS.md](./ITEMS.md). Ask what the developer thinks of:
 
 - which rarity each item has. They were picked from the old chest odds, before luck decided these, so some no longer match how hard an item is to find. Also, only two legendary items can be found, and no weapon or shield is legendary
 - how much stronger rare gear is, which also counts in the arena
@@ -339,6 +347,7 @@ Ask what the developer noticed while playing. Open points about the forest:
 
 Not yet tried in live play, only in tests:
 
+- The spin attack and mana, Sid's fight among the ruins, and the odds of finding items by luck.
 - The new items and their effects. All their numbers are first guesses.
 - Opening the gear menu while a beetle charges. Everything should freeze, then carry on from the same spot.
 - Beetle hits while wearing the crystal: number, knockback and stagger, but no health lost.
