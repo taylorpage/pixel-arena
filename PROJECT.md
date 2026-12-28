@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, eight kinds of monsters, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are now a dense pine forest, with leafy plants to cut that sometimes leave a small heart or a gold coin.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, eight kinds of monsters, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest or a volcano, chosen on the main page, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore.
 
-**Current focus:** back to the stats. The pine forest and the plants to cut are played and approved. Forest monsters are built and merged; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** back to the stats. The pine forest and the plants to cut are played and approved. Forest monsters, the mini map and the volcano are built and merged; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -28,7 +28,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Actions | Move, attack, block if a shield is equipped, and a spin attack that costs mana |
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. Spin attack with L or E, in dungeons only. The mouse does not aim: you face the way you last moved |
 | Art style | Pixel art with two art pixels for each world pixel, so gear is easy to see on the character. The world, speeds and hitboxes did not change |
-| Biomes | The full game will have several. The forest comes first, and all dungeons use it for now. The arena keeps its stone room |
+| Biomes | The full game will have several. The forest came first, then the volcano. The player picks one on the main page. The arena keeps its stone room |
+| The volcano | Asked for by the developer, as lively as the forest. Same rooms, numbers and Sid. Claude chose the rest: pools of lava that burn 8% of full health about twice a second, but not monsters, and seven monsters that fight exactly like the forest's |
 | Dungeon shape | No rigid square walls: corners are cut at 45 degrees, and walls bulge |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid. Paths are 10 tiles wide, because the developer found 3 too slim, and rooms are 15 to 20 by 13 to 16 |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
@@ -101,6 +102,8 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, dense groves of pines, stumps and boulders to walk around, leafy plants that slow you until you cut them, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a monster in every room except the first and about three times as many roaming anywhere, most of them one of seven kinds of forest monster and two or three horned beetles, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. Some cut plants leave a small heart or one gold coin, picked up by walking over it. The page asks before you leave while carrying gear or gold. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **The volcano:** the second kind of dungeon, with its own button on the main page. Islands in a moving sea of lava, pools that burn, small volcanoes that smoke, burnt trees, black glass, fire crystals, burnt castle ruins, plants to cut, embers, ash and bursting bubbles. Its monsters are a slime of lava, a hound, a fire bat, a scorpion, a ram, a golem and a walking volcano. "New dungeon" stays in the same place.
+- **Main menu button:** above the game, and on the screen shown when a dungeon or fight ends. Leaving a dungeon with gear or gold, or a fight, asks first.
 - **Mini map:** a circle in the top right corner of a dungeon. It shows only what has been on screen and fills in as you explore. M or the Map button shows the whole dungeon, without pausing. It marks you, chests (dull once open), the stairs and Sid, but no other monsters. What has been seen is kept in the browser only, and is gone after a reload.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** spending gold, or getting rid of items. `npm run give` also hands out gold.
@@ -158,6 +161,8 @@ If something does not start:
 | `src/shared/items.ts` | Every item, its rarity and its bonuses, and how gear changes a fighter |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page after sign-in: character, record, gold and XP, and saving gear changes |
+| `src/client/volcano.ts` | How the volcano looks. Works like `forest.ts` and shares its helpers |
+| `src/client/volcano-monsters.ts` | The volcano's monsters |
 | `src/client/minimap.ts` | The dungeon's map in the corner, and the large one |
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed. The same seed always gives the same map |
@@ -237,6 +242,9 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Hallways are 10 tiles wide (`WIDE`); the developer asked for this. They turn only in the gaps between places, so they never touch each other or another room.
 - `soften` then takes out the straight lines: it fills corners with slopes of up to 5 tiles, lets walls bulge out by one tile, and puts up to five stumps or boulders in each room after the first. It has its own rolls, apart from the layout's.
 - The browser draws the forest in pieces of 16 x 16 tiles around the player (`grow` in `main.ts`), because a whole map would be too big a picture.
+- `makeDungeon(seed, biome)` also makes volcanoes: the same rooms, then `melt` adds pools of lava (`POOLS`), map tile `l`. You can walk into it, so prediction does not change; `Run` does the burning (`LAVA`). Two dry tiles stay around each pool.
+- The volcano's pieces are see-through where there is lava. Two pictures move below them (`heat` in `main.ts`).
+- To add another biome: `BIOMES` in `dungeon.ts`, its scenery in a file like `volcano.ts`, `place` in `main.ts`, colors in `minimap.ts`, monsters in `beetle.ts`, and a button.
 - Map tiles are `.` floor, `#` wall, `t` the trunk of a tree, `o` a stump or boulder, `r` a piece of castle ruin, and `1` to `4` half tiles, which are solid in one corner. Always test walls with `solid` in `rules.ts`, never by looking for `.`.
 - `move` slides along slopes and around trees, stumps and boulders. Straight walls still just stop you, so the arena feels the same. A beetle that charges into any of these is stunned.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
@@ -306,7 +314,13 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Built last: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
+**Built last: the volcano,** asked for on 27 December 2026. Not played by the developer yet. A level 1 bot in starter gear won 28 of 30 with Sid there, and 30 of 30 in the forest. Ask:
+
+- whether lava should burn more, less or not at all, and whether monsters should burn too
+- whether the volcano should be harder than the forest, give better loot, or need a certain level. It is the same for now
+- whether it should have its own boss, and its beetles their own look. Both are the forest's
+
+**Built before that: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
 
 **Next step: points at level-up.** Suggested by Claude and not yet confirmed, so ask first. Players will put points from levelling up into health, attack, luck and mana, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack`, `stat_luck` (migration 007) and `stat_mana` (008) on `characters`. They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
 
