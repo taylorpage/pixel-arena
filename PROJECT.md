@@ -97,7 +97,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Common gear (starter, leather and iron) is not named; the rest is in the color of its rarity. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Rarity also colors slots, item details and chest finds, and makes weapons glow.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. They look like a forest: clearings and paths between trees, with slopes instead of square corners, stumps and boulders to walk around, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, stumps and boulders to walk around, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** earning gold by playing, or getting rid of items. Use `npm run give` for gold.
 
@@ -229,7 +229,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Hallways are 10 tiles wide (`WIDE`); the developer asked for this. They turn only in the gaps between places, so they never touch each other or another room.
 - `soften` then takes out the straight lines: it fills corners with slopes of up to 5 tiles, lets walls bulge out by one tile, and puts up to five stumps or boulders in each room after the first. It has its own rolls, apart from the layout's.
 - The browser draws the forest in pieces of 16 x 16 tiles around the player (`grow` in `main.ts`), because a whole map would be too big a picture.
-- Map tiles are `.` floor, `#` wall, `o` a stump or boulder, and `1` to `4` half tiles, which are solid in one corner. Always test walls with `solid` in `rules.ts`, never by looking for `.`.
+- Map tiles are `.` floor, `#` wall, `o` a stump or boulder, `r` a piece of castle ruin, and `1` to `4` half tiles, which are solid in one corner. Always test walls with `solid` in `rules.ts`, never by looking for `.`.
 - `move` slides along slopes and around stumps and boulders. Straight walls still just stop you, so the arena feels the same. A beetle that charges into any of these is stunned.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
@@ -274,7 +274,14 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Next step, chosen by the developer: forest assets.** Which ones is not decided yet. The open points about the forest are below. The art is in `src/client/forest.ts` and `art.ts`.
+**In progress, chosen by the developer: forest assets.** The art is in `src/client/forest.ts`. Built first, at the developer's request: castle ruins and vines.
+
+- Sid's room and about a third of the others are ruins (`ruins` in `dungeon.ts`), never the first room.
+- Each has broken walls or columns near its corners. They are solid: map tile `r`. Beetles that charge into them are stunned.
+- For looks only: a castle wall with windows and banners behind the north side, old paving and rubble.
+- Vines grow on the stone, creep over the ground and hang from trees, also outside the ruins.
+
+Suggested next, not confirmed: stairs and chests that fit the ruins, a camp for Sid, landmarks such as a pond or a giant tree, a thicker forest edge, and small animals.
 
 **After that: the stat system.** Players will put points from levelling up into health, attack and luck, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack` and `stat_luck` on `characters` (migration 007). They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
 
@@ -320,6 +327,8 @@ Ask what the developer noticed while playing. Open points about the forest:
 - The developer said they did not like the border of the map, then asked for wider paths instead. It is not clear whether the row of bushes along the edge still bothers them.
 - Chests and stairs still have their old look. The stairs were hidden under the forest ground until 27 December 2026, so there seemed to be no way to finish a dungeon. Anything new that lies on the ground needs a depth above 0 in `main.ts`.
 - Whether the mist is too strong or too weak.
+- Whether hiding behind the ruins makes Sid too easy. He stops chasing when he cannot see you.
+- Whether walking into a new room stutters, because the ruins add more to draw.
 
 Not yet tried in live play, only in tests:
 

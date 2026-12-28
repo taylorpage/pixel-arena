@@ -6,7 +6,7 @@ import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../s
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, GIANT, HERO, RARITY_COLORS, beetleFrames, blade, bossFrames, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
-import { MIST, PIECE, THING, fireflies, forest, growForest } from './forest.js';
+import { MIST, PIECE, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
@@ -130,12 +130,12 @@ class Arena extends Phaser.Scene {
     this.backdrop.setVisible(!d);
     for (const key of [...this.pieces.keys()]) this.fell(key);
     this.growing.clear();
-    this.woods = d && forest(d.map);
+    this.woods = d && forest(d.map, d.ruins);
     for (const t of this.things) t.destroy();
     this.things = [];
     for (const m of this.mist) m.setVisible(!!d);
     if (this.woods) {
-      this.things = this.woods.things.map(t => this.add.image(t.x, t.y, t.look).setOrigin(0.5, THING.y / THING.h).setScale(1 / DETAIL).setDepth(10 + t.y / 10));
+      this.things = this.woods.things.map(t => this.add.image(t.x, t.y, t.look).setOrigin(0.5, t.foot).setScale(1 / DETAIL).setDepth(10 + t.y / 10));
     }
     this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
     for (const c of this.chests) c.destroy();

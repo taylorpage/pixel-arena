@@ -77,7 +77,7 @@ test('every dead end has a chest, except the start and the stairs', () => {
 test('there is a wide way from the start to the exit and to every chest', () => {
   // The radius in pixels of what must fit through: nearly a whole hallway, which is 160 wide, or less where something stands in a room.
   for (let seed = 0; seed < 40; seed++) for (const [R, things] of [[76, false], [24, true]] as const) {
-    const { map: full, start, exit, chests } = makeDungeon(seed), STEP = 8, map = things ? full : full.map(row => row.replaceAll('o', '.'));
+    const { map: full, start, exit, chests } = makeDungeon(seed), STEP = 8, map = things ? full : full.map(row => row.replaceAll(/[or]/g, '.'));
     const ring = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8) * R, Math.sin((i * Math.PI) / 8) * R]);
     const seen = new Set([`${start.x},${start.y}`]);
     for (const key of seen) {
@@ -101,6 +101,23 @@ test('dungeons have slopes, bulges and things to walk around, and every slope is
     }));
   }
   assert.ok(things > 300, `only ${things} things`);
+});
+test('castle ruins stand around the stairs and in some other rooms, clear of the walls and the middle', () => {
+  let rooms = 0, ruined = 0;
+  for (let seed = 0; seed < 500; seed++) {
+    const d = dungeon(seed), has = (r: Room, p: { x: number; y: number }) => p.x >= r.x * T && p.x < (r.x + r.w) * T && p.y >= r.y * T && p.y < (r.y + r.h) * T;
+    rooms += d.rooms.length; ruined += d.ruins.length;
+    assert.ok(d.ruins.some(r => has(r, d.exit)) && !d.ruins.some(r => has(r, d.start)), `seed ${seed}`);
+    for (const r of d.ruins) {
+      const pieces = d.map.slice(r.y, r.y + r.h).join('').split('r').length - 1, mx = r.x + Math.floor(r.w / 2), my = r.y + Math.floor(r.h / 2);
+      assert.ok(pieces > 0, `seed ${seed} has a castle without walls`);
+      for (let y = my - 3; y < my + 3; y++) assert.ok(!d.map[y].slice(mx - 3, mx + 3).includes('r'), `seed ${seed}: ruins in the middle`);
+    }
+    d.map.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === 'r') for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) assert.ok('.r'.includes(d.map[y + j][x + i]), `seed ${seed}: no way around ${x}, ${y}`);
+    }));
+  }
+  assert.ok(ruined / rooms > 0.3 && ruined / rooms < 0.5, `${ruined} of ${rooms} rooms`);
 });
 test('slopes let you slide along them at about walking speed, and never let you in', () => {
   const map = ['########', '#1....2#', '#......#', '#......#', '#......#', '#3....4#', '########'];

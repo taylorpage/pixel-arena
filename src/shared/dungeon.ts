@@ -7,7 +7,7 @@ import { T } from './rules.js';
 const GRID = 5, PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[] }; // start, exit and chests are in pixels
+export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; ruins: Room[] }; // ruins: the rooms where a castle stood. // start, exit and chests are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -70,9 +70,10 @@ export function makeDungeon(seed: number): Dungeon {
     rooms.push(next);
   }
   const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
-  soften(tiles, rooms, seed);
+  const old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always around the stairs
+  soften(tiles, rooms, ruins, seed);
   return {
-    seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })),
+    seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })), ruins: ruins.map(({ x, y, w, h }) => ({ x, y, w, h })),
     start: middle(rooms[0]), exit: middle(last),
     chests: rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle), // one at every dead end
   };
@@ -80,7 +81,7 @@ export function makeDungeon(seed: number): Dungeon {
 
 // Takes the straight lines out of a finished map: corners are cut off, walls bulge outward, and things stand in the rooms.
 // It has its own rolls, and never closes a way through or joins two places that were apart.
-function soften(tiles: string[][], rooms: Room[], seed: number) {
+function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
   const random = seeded(seed ^ 0x2f6e2b1), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const at = (x: number, y: number) => tiles[y]?.[x] ?? '#';
   const every = (n: number, ok: (i: number) => boolean) => { for (let i = 0; i < n; i++) if (!ok(i)) return false; return true; };
@@ -97,6 +98,7 @@ function soften(tiles: string[][], rooms: Room[], seed: number) {
       const fits = (k: number) => every(k + 1, i => at(x + i * dx, y - dy) === '#' && at(x - dx, y + i * dy) === '#'
         && every(k + 1 - i, j => at(x + i * dx, y + j * dy) === '.'));
       let k = inRoom(x, y) ? int(2, 5) : 4;
+      if (ruins.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) k = 2; // squarer, and it leaves space for the walls
       while (k && !fits(k)) k--;
       for (let i = 0; i < k; i++) for (let j = 0; i + j < k; j++) tiles[y + j * dy][x + i * dx] = i + j === k - 1 ? half(dx, dy) : '#';
     }
@@ -124,12 +126,23 @@ function soften(tiles: string[][], rooms: Room[], seed: number) {
     }
   });
 
-  // Up to five stumps or boulders in each room after the first, away from its middle, its doors and each other.
-  for (const r of rooms.slice(1)) for (let tries = 0, left = 5; tries < 10 && left; tries++) {
+  // What is left of a castle: a corner of its wall, or only a column, at each corner of the room. Two tiles or more stay free
+  // on the outside, and the middle and the ways in stay wide.
+  for (const r of ruins) {
+    const inset = r.w >= 17 && r.h >= 15 ? int(2, 3) : 2;
+    for (const [dx, dy] of corners) {
+      const x = dx > 0 ? r.x + inset : r.x + r.w - 1 - inset, y = dy > 0 ? r.y + inset : r.y + r.h - 1 - inset, across = int(1, 2), down = r.h - 2 * inset >= 11 ? int(1, 2) : 1;
+      const wall = random() < 0.25 ? [[x, y]] : [[x, y], ...Array.from({ length: across }, (_, i) => [x + (i + 1) * dx, y]), ...Array.from({ length: down }, (_, i) => [x, y + (i + 1) * dy])];
+      if (wall.every(([a, b]) => every(9, i => at(a - 1 + (i % 3), b - 1 + Math.floor(i / 3)) === '.'))) for (const [a, b] of wall) tiles[b][a] = 'r';
+    }
+  }
+
+  // Up to five stumps or boulders in each room after the first, two among ruins, away from its middle, its doors and each other.
+  for (const r of rooms.slice(1)) for (let tries = 0, left = ruins.includes(r) ? 2 : 5; tries < 10 && left; tries++) {
     const x = r.x + int(1, r.w - 2), y = r.y + int(1, r.h - 2), mx = r.x + Math.floor(r.w / 2) - 0.5, my = r.y + Math.floor(r.h / 2) - 0.5; // see middle()
     if (Math.max(Math.abs(x - mx), Math.abs(y - my)) < 3) continue;
     const near = (n: number, ok: (a: number, b: number) => boolean) => every(2 * n + 1, i => every(2 * n + 1, j => ok(x + i - n, y + j - n)));
-    if (!near(1, (a, b) => at(a, b) === '.') || !near(2, (a, b) => inRoom(a, b) || at(a, b) !== '.') || !near(4, (a, b) => at(a, b) !== 'o')) continue;
+    if (!near(1, (a, b) => at(a, b) === '.') || !near(2, (a, b) => inRoom(a, b) || at(a, b) !== '.') || !near(4, (a, b) => at(a, b) !== 'o' && at(a, b) !== 'r')) continue;
     tiles[y][x] = 'o'; left--;
   }
 }

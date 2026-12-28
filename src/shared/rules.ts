@@ -3,7 +3,7 @@
 
 export const W = 240, H = 176, T = 16, TPS = 60;
 
-// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder standing in a room,
+// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder standing in a room, 'r', a piece of castle ruin,
 // and half tiles, cut from corner to corner: 1 is solid at its top left, 2 top right, 3 bottom left and 4 bottom right.
 // This one is the arena.
 export const MAP: readonly string[] = [
@@ -95,7 +95,7 @@ function slide(p: { x: number; y: number }, dx: number, dy: number, map: readonl
   const n = Math.abs(dx || dy) * SLIDE;
   for (const [cx, cy] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]) {
     const x = p.x + dx + cx, y = p.y + dy + cy, tile = tileAt(map, x, y);
-    if (!tile || !solid(map, x, y) || tile === '#') continue;
+    if (!tile || !solid(map, x, y) || tile === '#' || tile === 'r') continue;
     if (tile === 'o') {
       const side = dx ? p.y - (Math.floor(y / T) + 0.5) * T : p.x - (Math.floor(x / T) + 0.5) * T, way = side < 0 ? -n : n;
       if (Math.abs(side) > 2 && !stuck(map, p.x + (dx ? 0 : way), p.y + (dx ? way : 0), hw, hh)) { if (dx) p.y += way; else p.x += way; return; }
