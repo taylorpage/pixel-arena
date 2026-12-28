@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, eight kinds of monsters, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest or a volcano, chosen on the main page, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, monsters, which give XP, and a boss by the stairs who drops the Zelda master sword: Sid in the forest, Fenrir in the volcano. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest or a volcano, chosen on the main page, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore.
 
-**Current focus:** back to the stats. The pine forest and the plants to cut are played and approved. Forest monsters, the mini map and the volcano are built and merged; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** back to the stats. The pine forest and the plants to cut are played and approved. Forest monsters, the mini map, the volcano and Fenrir are built; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -29,7 +29,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. Spin attack with L or E, in dungeons only. The mouse does not aim: you face the way you last moved |
 | Art style | Pixel art with two art pixels for each world pixel, so gear is easy to see on the character. The world, speeds and hitboxes did not change |
 | Biomes | The full game will have several. The forest came first, then the volcano. The player picks one on the main page. The arena keeps its stone room |
-| The volcano | Asked for by the developer, as lively as the forest. Same rooms, numbers and Sid. Claude chose the rest: pools of lava that burn 8% of full health about twice a second, but not monsters, and seven monsters that fight exactly like the forest's |
+| The volcano | Asked for by the developer, as lively as the forest. Same rooms and numbers. Claude chose the rest: pools of lava that burn 8% of full health about twice a second, but not monsters, and seven monsters that fight exactly like the forest's |
 | Dungeon shape | No rigid square walls: corners are cut at 45 degrees, and walls bulge |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid. Paths are 10 tiles wide, because the developer found 3 too slim, and rooms are 15 to 20 by 13 to 16 |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
@@ -44,6 +44,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | Sid, the boss | A huge man with black hair and a beard, waiting by the stairs at the end of every dungeon. Beating him gives the Zelda master sword, which beats any monster with one hit |
+| Fenrir, the volcano's boss | Asked for by the developer: a wolf that squats giant boulders of lava. Claude read "squats" as lifting, and chose the name, the throwing and the numbers. He has Sid's health, XP and drop |
 | Item luck | Every item has luck points. The more its bonuses are worth, the lower its luck and the harder it is to find in chests. Worked out, never typed in. See [ITEMS.md](./ITEMS.md#luck) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
@@ -141,6 +142,7 @@ If something does not start:
 
 - Each feature gets its own branch, such as `feat/armor-slots`, then a fast-forward merge into `main`. Commit messages follow [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md).
 - `npm run dev` restarts the server on every change to its files, and the server applies new migrations to the local database when it starts. Finish a migration before saving it there.
+- When something is finished, also update "Where we left off" in [README.md](./README.md).
 - Never edit a migration that has been applied. Add the next number instead.
 - To add an item, an effect, a rarity or an equipment slot, follow [ITEMS.md](./ITEMS.md). A test checks its table against the game.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
@@ -276,6 +278,14 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Its one-hit kills work in dungeons only, like all effects. In the arena it is a +6 attack sword.
 - Start the server with `BOSS=off` to leave him out. The online tests do.
 
+**Fenrir, the boss of the volcano** (`WOLF` in `beetle.ts`, art in `volcano-monsters.ts`)
+
+- He squats his boulder by the stairs until he sees you. From more than 60 pixels away he usually squats it twice and throws it at where you stand. A red circle shows where it lands, 52 ticks later. Close by he slams it down, and he can charge like Sid.
+- Below half health he throws three, one after another: one at you and one on each side.
+- A shield facing him stops a boulder. That does not stun him, unlike a blocked charge or slam.
+- Boulders in the air are `rocks` on the monster, and fly over walls and trees. They vanish when he dies.
+- To add another boss: `BOSSES` in `beetle.ts`, who gets it in `begin` in `run.ts`, and frames named `boss-<kind>-...`.
+
 **Forest monsters** (`FOREST` and `forester` in `beetle.ts`)
 
 | Monster | XP | Health | Damage at level 1 | How it fights |
@@ -314,11 +324,12 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Built last: the volcano,** asked for on 27 December 2026. Not played by the developer yet. A level 1 bot in starter gear won 28 of 30 with Sid there, and 30 of 30 in the forest. Ask:
+**Built last: the volcano and its boss Fenrir,** asked for on 27 December 2026. The developer has not said yet how they play. A level 1 bot in starter gear, which walks out of the circles, won 29 of 30, and 30 of 30 in the forest. Ask:
 
 - whether lava should burn more, less or not at all, and whether monsters should burn too
 - whether the volcano should be harder than the forest, give better loot, or need a certain level. It is the same for now
-- whether it should have its own boss, and its beetles their own look. Both are the forest's
+- whether Fenrir should drop something of his own. He drops the master sword, like Sid
+- whether its beetles should have their own look
 
 **Built before that: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
 
