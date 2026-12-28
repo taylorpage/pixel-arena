@@ -45,7 +45,7 @@ input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--red
 .panel{background:var(--deep);padding:20px;border-bottom:8px solid #120816}
 #enter-arena,#enter-dungeon,#enter-volcano,.detail button{width:100%}#enter-dungeon,#enter-volcano{margin-top:10px}
 .dungeon-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:10px}
-.dungeon-bar .buttons{display:flex;flex-wrap:wrap;gap:8px}
+.dungeon-bar .buttons,.over .buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .gear-menu{position:relative;z-index:1;background:var(--deep);padding:12px}
 .gear-menu .heading{align-items:center}.gear-menu h2,.gear-menu h3{margin:0}.gear-menu h3{font:700 20px/1.3 "Pixelify Sans",ui-monospace,monospace}
 .gear-menu .heading+.note{margin:4px 0 0}.gear-menu .home{margin-top:14px}.gear-menu .doll{margin-top:0}.gear-menu .stats{margin-bottom:0}.gear-menu .backpack{margin-top:8px}

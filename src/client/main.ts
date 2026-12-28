@@ -593,7 +593,7 @@ for (const [id, where] of [['enter-dungeon', 'forest'], ['enter-volcano', 'volca
   void play();
 };
 $('new-dungeon').onclick = () => { $('new-dungeon').blur(); if (!giveUpLoot()) return; if (menuOpen()) closeMenu(); void play(); };
-$('leave-arena').onclick = () => {
+const toMenu = () => {
   const phase = net?.snap?.phase;
   if (!inDungeon && (phase === 'count' || phase === 'fight') && !confirm('Leave now? You will lose this fight.')) return;
   if (inDungeon && !giveUpLoot()) return;
@@ -601,6 +601,8 @@ $('leave-arena').onclick = () => {
   setStage('home');
   void refreshHome(left); // the server saves the result before it lets go
 };
+$('leave-arena').onclick = toMenu;
+$('over-menu').onclick = () => { if (!net || performance.now() - shownAt >= 500) toMenu(); }; // not while still clicking to attack, as in play()
 
 setupAccountUi(character => {
   characterName = character.name;
