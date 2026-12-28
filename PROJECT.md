@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, horned beetles, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are now a dense pine forest, with leafy plants to cut that sometimes leave a small heart or a gold coin.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, eight kinds of monsters, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are now a dense pine forest, with leafy plants to cut that sometimes leave a small heart or a gold coin.
 
-**Current focus:** back to the stats. The pine forest and the plants to cut are played and approved. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** back to the stats. The pine forest and the plants to cut are played and approved. Forest monsters are built and merged; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -38,7 +38,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Bushes | Leafy plants all over the dungeon, not round bushes. They slow you to 45% of walking speed until one hit cuts them. Some leave a small heart or a single gold coin |
 | Keeping loot | Gear and gold are yours when you take the stairs. Dying, leaving or starting a new dungeon loses them. That gold follows the same rule as gear was Claude's choice |
 | Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. It is red, because it can still be lost. Dying, leaving or starting a new dungeon puts you back in what you wore before |
-| Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
+| Beetle XP | 4 times the beetle's level |
+| Forest monsters | Most of the monsters. Beetles are few: one in each fourth room. About 35 forest monsters and two or three beetles in a dungeon: the developer asked for twice the monsters, did not want to keep meeting beetles, then doubled the forest monsters again, and then the number of kinds: eight with the beetle, not counting Sid. Health follows from the XP a monster gives: 10 for each XP at level 1, and 3 more with each level. They must not be too hard at level 1 |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | Sid, the boss | A huge man with black hair and a beard, waiting by the stairs at the end of every dungeon. Beating him gives the Zelda master sword, which beats any monster with one hit |
@@ -99,7 +100,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Common gear (starter, leather and iron) is not named; the rest is in the color of its rarity. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Rarity also colors slots, item details and chest finds, and makes weapons glow.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, dense groves of pines, stumps and boulders to walk around, leafy plants that slow you until you cut them, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. Some cut plants leave a small heart or one gold coin, picked up by walking over it. The page asks before you leave while carrying gear or gold. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, dense groves of pines, stumps and boulders to walk around, leafy plants that slow you until you cut them, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a monster in every room except the first and about three times as many roaming anywhere, most of them one of seven kinds of forest monster and two or three horned beetles, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. Some cut plants leave a small heart or one gold coin, picked up by walking over it. The page asks before you leave while carrying gear or gold. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** spending gold, or getting rid of items. `npm run give` also hands out gold.
 
@@ -162,7 +163,7 @@ If something does not start:
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
 | `src/shared/run.ts` | One player's trip through a dungeon as the server sees it: monsters, hits, XP, bushes, gold |
-| `src/shared/beetle.ts` | The horned beetle: how it behaves, its stats and tuning numbers (`BEETLE`) |
+| `src/shared/beetle.ts` | Every monster: the horned beetle, the forest monsters and Sid. How they behave, their stats and tuning numbers (`BEETLE`, `FOREST`, `BOSS`) |
 | `src/shared/controls.ts` | Checks and queues a player's inputs, and stops speed hacks. Used by fights and dungeons |
 | `src/server/index.ts` | Account API and Colyseus rooms that run matches and dungeons |
 | `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
@@ -204,6 +205,7 @@ The room is 240 x 176 world pixels, or 15 x 11 tiles of 16. It is drawn at 480 x
 
 ## Known limits
 
+- A dungeon snapshot holds every monster, about 200 KB a second as JSON with 38 of them. Fine on one computer, but send only the ones near the player before going online.
 - Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged.
 - Amulets show only from the front, and rings as a small dot on the hand. The backpack icons are still in the older, coarser style.
 - Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; only beetles give XP.
@@ -264,16 +266,34 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Its one-hit kills work in dungeons only, like all effects. In the arena it is a +6 attack sword.
 - Start the server with `BOSS=off` to leave him out. The online tests do.
 
+**Forest monsters** (`FOREST` and `forester` in `beetle.ts`)
+
+| Monster | XP | Health | Damage at level 1 | How it fights |
+| --- | --- | --- | --- | --- |
+| Sporeling, a walking mushroom | 1 | 10 | 3 | Slow, with a short hop at you |
+| Wolf | 2 | 20 | 4 | Fast, lunges from further away |
+| Bat | 1 | 10 | 3 | Swerves from side to side, then dives |
+| Spider | 2 | 20 | 4 | Quickest walker, bites from close by after a short warning |
+| Boar | 3 | 30 | 6 | Charges as far as a beetle. A tree stuns it for longer |
+| Bear | 5 | 50 | 7 | The toughest. Slams in a red circle when you are close, charges when you are not |
+| Stumpling, a tree stump | 3 | 30 | 6 | Very slow, slams the ground in a red circle |
+
+- XP is multiplied by the level, as for beetles. They run through the same steps as the beetle (`stepBeetle`), without a shell. A shield stops all of them.
+- They give back 6% of full health for each XP, a beetle 25%. The healing effect of gear shrinks with it.
+- They guard three of four rooms, and `roam` in `run.ts` puts more anywhere on open floor, also in hallways, never near the start or in Sid's room. The kinds take turns. They start at least five tiles apart, and most see you from about seven, so two can come at once.
+- Sid does not follow the health rule: 140 health for 40 XP at level 1.
+- A body wider than a tile is also checked between its corners (`stuck` in `rules.ts`). Before that, Sid walked through trees.
+
 **The horned beetle** is ported from the solo prototype with its numbers. The developer likes how fighting it feels, so do not change that without asking. What is different or new here:
 
 - It ignores players more than 120 pixels away or behind a wall, so beetles in other rooms stay put.
 - A blocked charge costs 18 guard, like a blocked sword hit, and can break your guard. The prototype had no guard.
 - After a hit you are safe for 30 ticks, as in the arena, not the prototype's 45.
 - Player health is the approved arena value, twice the prototype's.
-- Without XP gear, every level takes 25 beetles of your own level. A cleared dungeon gives a bit over a third of a level.
+- Without XP gear, every level takes 25 beetles of your own level, but beetles are few now. A cleared dungeon gives about 93 XP at level 1, up from 44 when there were only beetles, and Sid 40 more. So clearing everything is more than a level at level 1.
 - In simulation, at levels 1, 5 and 10: a bot that always blocks wins every dungeon, one that blocks about 70% of the time wins 98% or more, and one that only swings never wins. With the 10-tile paths, a win takes the blocking bot about 3.5 to 4.5 minutes. The other two bots were last measured with the old 3-tile paths. Without the healing, the 70% bot won only about 20%.
 
-**After the forest became dense,** a level 1 bot that always blocks, in starter gear, won 20 of 20 dungeons without Sid, in about 4 minutes each. With Sid it won 5 of 20. On `main`, before the trees, it won 3 of 30, so they do not seem to make him harder. These are small samples.
+**After the forest became dense,** a level 1 bot that always blocks, in starter gear, won 20 of 20 dungeons without Sid, in about 4 minutes each. With Sid it won 5 of 20. On `main`, before the trees, it won 3 of 30, so they do not seem to make him harder. These are small samples. With the forest monsters, and a bot that now also blocks slams, it won 30 of 30 both with and without Sid, in about 5 minutes. That is mostly the better bot, so do not compare it with the older numbers.
 
 ## Links
 
@@ -319,7 +339,13 @@ Put off by the developer, to revisit later: whether defense becomes a stat that 
 - Mana works in dungeons only. `Run` hands it out and `spawn` gives none, so nobody can spin in the arena.
 - `stat_mana` (migration 008) holds points put into mana. The plan is 4 mana for each point. Nothing uses it yet, like the other stat columns.
 
-**Built last: the pine forest, and plants to cut.** Played and approved by the developer on 27 December 2026. What they asked for, in order: bushes that give health and maybe a gold coin; leafy plants instead of round bushes, with many trees in the way; more pines and plants, hard to walk through; only pines, twice as many; six kinds of tree; then a redraw, because the trees looked terrible and not like a forest. Still open:
+**Built last: forest monsters.** Merged into `main` on 27 December 2026. The developer has not said yet how they play. They had put a second monster on hold, then asked for these. Ask:
+
+- whether they are the right strength, and whether there are enough of them now
+- whether levels come too fast
+- whether Sid is harder now that trees stop him
+
+**Built before that: the pine forest, and plants to cut.** Played and approved by the developer on 27 December 2026. What they asked for, in order: bushes that give health and maybe a gold coin; leafy plants instead of round bushes, with many trees in the way; more pines and plants, hard to walk through; only pines, twice as many; six kinds of tree; then a redraw, because the trees looked terrible and not like a forest. Still open:
 
 - whether gold should be lost when you die. Claude chose this, and the developer has not said otherwise
 - whether beetles should be slowed by plants too
@@ -352,7 +378,6 @@ Built on 27 December 2026 and merged into `main`: the gear menu in dungeons, 31 
 
 Ask what the developer noticed while playing. Open points about the forest:
 
-- With one beetle in each room, the bigger rooms may feel empty. More beetles would also mean more XP.
 - The developer said they did not like the border of the map, then asked for wider paths instead. The row of bushes along the edge is still there, now in darker greens. It is not clear whether it still bothers them.
 - Chests and stairs still have their old look. The stairs were hidden under the forest ground until 27 December 2026, so there seemed to be no way to finish a dungeon. Anything new that lies on the ground needs a depth above 0 in `main.ts`.
 - Whether the mist is too strong or too weak.
@@ -361,7 +386,7 @@ Ask what the developer noticed while playing. Open points about the forest:
 
 Not yet tried in live play, only in tests:
 
-- The spin attack and mana, Sid's fight among the ruins, and the odds of finding items by luck.
+- The bat, spider, boar and bear, the spin attack and mana, Sid's fight among the ruins, and the odds of finding items by luck.
 - The new items and their effects. All their numbers are first guesses.
 - Opening the gear menu while a beetle charges. Everything should freeze, then carry on from the same spot.
 - Beetle hits while wearing the crystal: number, knockback and stagger, but no health lost.
@@ -373,7 +398,7 @@ Suggested but not confirmed:
 2. Make better gear more likely at higher levels.
 3. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
 
-On hold, by the developer's choice: a second ordinary monster, and the market, including selling items for gold. Do not suggest these as the next step.
+On hold, by the developer's choice: the market, including selling items for gold. Do not suggest it as the next step.
 
 Every main page piece suggested so far is built.
 
