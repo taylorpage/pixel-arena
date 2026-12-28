@@ -101,6 +101,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, dense groves of pines, stumps and boulders to walk around, leafy plants that slow you until you cut them, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a monster in every room except the first and about three times as many roaming anywhere, most of them one of seven kinds of forest monster and two or three horned beetles, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. Some cut plants leave a small heart or one gold coin, picked up by walking over it. The page asks before you leave while carrying gear or gold. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Mini map:** a circle in the top right corner of a dungeon. It shows only what has been on screen and fills in as you explore. M or the Map button shows the whole dungeon, without pausing. It marks you, chests (dull once open), the stairs and Sid, but no other monsters. What has been seen is kept in the browser only, and is gone after a reload.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
 - **Not possible yet:** spending gold, or getting rid of items. `npm run give` also hands out gold.
 
@@ -157,6 +158,7 @@ If something does not start:
 | `src/shared/items.ts` | Every item, its rarity and its bonuses, and how gear changes a fighter |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page after sign-in: character, record, gold and XP, and saving gear changes |
+| `src/client/minimap.ts` | The dungeon's map in the corner, and the large one |
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed. The same seed always gives the same map |
 | `src/client/forest.ts` | How dungeons look: pines, plants to cut, ground, edges, castle ruins, vines, mist and fireflies. Draws from the map and its ruined rooms |
@@ -208,7 +210,7 @@ The room is 240 x 176 world pixels, or 15 x 11 tiles of 16. It is drawn at 480 x
 - A dungeon snapshot holds every monster, about 200 KB a second as JSON with 38 of them. Fine on one computer, but send only the ones near the player before going online.
 - Item bonuses in `src/shared/items.ts` are first guesses, not approved numbers. Starter gear adds nothing, so the approved feel is unchanged.
 - Amulets show only from the front, and rings as a small dot on the hand. The backpack icons are still in the older, coarser style.
-- Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; only beetles give XP.
+- Every account can create one level-1 character. XP is loaded from PostgreSQL by the server, and the level follows from it; only monsters give XP.
 - Account email verification and password reset are not implemented. The self-managed auth is a project MVP, not ready for public signup.
 - The current session cookie requires the frontend and API to share a site; production must use HTTPS and `NODE_ENV=production`.
 - A character can be in only one arena at a time. The server tracks this in memory, so running several server processes would need shared tracking.
@@ -304,6 +306,8 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
+**Built last: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
+
 **Next step: points at level-up.** Suggested by Claude and not yet confirmed, so ask first. Players will put points from levelling up into health, attack, luck and mana, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack`, `stat_luck` (migration 007) and `stat_mana` (008) on `characters`. They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
 
 Suggested plan:
@@ -339,7 +343,7 @@ Put off by the developer, to revisit later: whether defense becomes a stat that 
 - Mana works in dungeons only. `Run` hands it out and `spawn` gives none, so nobody can spin in the arena.
 - `stat_mana` (migration 008) holds points put into mana. The plan is 4 mana for each point. Nothing uses it yet, like the other stat columns.
 
-**Built last: forest monsters.** Merged into `main` on 27 December 2026. The developer has not said yet how they play. They had put a second monster on hold, then asked for these. Ask:
+**Built before the mini map: forest monsters.** Merged into `main` on 27 December 2026. The developer has not said yet how they play. They had put a second monster on hold, then asked for these. Ask:
 
 - whether they are the right strength, and whether there are enough of them now
 - whether levels come too fast
