@@ -30,6 +30,9 @@ button[hidden],.over[hidden]{display:none}
 #worn1{left:auto;right:10px;text-align:right}
 .worn .tinted,.detail .tinted{color:var(--rarity)}
 .worn ul{list-style:none;margin:0;padding:0}.worn ul+ul{margin-top:5px}.worn .bonuses{font:700 .85em/1.3 "Atkinson Hyperlegible",system-ui,sans-serif;color:#9fd6a8}.worn .minus{color:#ff9d91}
+/* The dungeon's map, over the game. Clicks go through it. */
+.minimap{position:absolute;top:8px;right:8px;width:23%;background:#12241fe0;border:3px solid var(--deep);border-radius:50%;pointer-events:none;image-rendering:pixelated}
+.minimap.large{top:50%;left:50%;right:auto;width:auto;height:94%;border-radius:0;transform:translate(-50%,-50%);background:#12241feb}
 .over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;background:#1b0e20cc;padding:16px}
 .over p{margin:0;max-width:42ch}
 .low{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px 36px;margin-top:24px}

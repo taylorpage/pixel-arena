@@ -9,6 +9,7 @@ import { BLADE, DETAIL, FORESTER, GIANT, HERO, RARITY_COLORS, beetleFrames, blad
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
+import { MiniMap } from './minimap.js';
 import { NetGame } from './net.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -30,6 +31,9 @@ let tapped = false, tappedSpin = false; // so a very quick tap is never missed
 addEventListener('keydown', e => {
   if (inDungeon && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !$('game-page').hidden && (e.code === 'KeyI' || (e.code === 'Escape' && menuOpen()))) {
     e.preventDefault(); toggleMenu(); return;
+  }
+  if (e.code === 'KeyM' && inDungeon && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !$('minimap').hidden && !menuOpen()) {
+    e.preventDefault(); toggleMap(); return;
   }
   if (!KEYS[e.code] || menuOpen() || !$('over').hidden || (e.target as HTMLElement).tagName === 'INPUT') return;
   e.preventDefault(); held.add(e.code);
@@ -168,7 +172,8 @@ class Arena extends Phaser.Scene {
       this.under.fillStyle(0x1b0e20, 0.3).fillRect(at.x - 3, at.y + 3, 6, 2);
       im.setTexture(`drop-${at.kind}`).setPosition(at.x, snap(at.y - hop)).setDepth(9).setVisible(true);
     });
-    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); }
+    $('minimap').hidden = $('open-map').hidden = !d || !net?.mine || s?.phase === 'over';
+    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); const { scrollX: x, scrollY: y } = this.cameras.main; minimap.draw(d, { x, y }, net.mine, s?.dungeon?.opened ?? [], net.monsters); }
     net?.monsters.forEach((b, i) => (b.boss ? this.boss(b, time) : b.kind ? this.forester(i, b, time) : this.beetle(i, b, time)));
     const intro = d && this.met && time - this.met < 2200 && net?.monsters.some(b => b.boss && b.hp > 0);
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : intro ? BOSS.name : '').setFontSize(intro ? 20 : 26).setY(intro ? 140 : 62);
@@ -484,6 +489,9 @@ function closeMenu() {
   changed = null; held.clear(); tapped = tappedSpin = false;
   net?.pause(false);
 }
+const minimap = new MiniMap($<HTMLCanvasElement>('minimap'));
+const toggleMap = () => { minimap.large = !minimap.large; };
+$('open-map').onclick = () => { $('open-map').blur(); if (!menuOpen()) toggleMap(); };
 $('open-menu').onclick = () => { $('open-menu').blur(); toggleMenu(); };
 $('close-menu').onclick = closeMenu;
 
