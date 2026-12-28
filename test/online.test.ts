@@ -44,7 +44,7 @@ async function createCharacter(cookie: string, name: string) {
 
 before(async () => {
   server = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, PORT: String(PORT), CLIENT_ORIGIN },
+    env: { ...process.env, PORT: String(PORT), CLIENT_ORIGIN, BOSS: 'off' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise<void>((resolve, reject) => {
@@ -357,7 +357,7 @@ test('loot from a dungeon is saved whole or not at all', async () => {
 test('stopping the server mid-fight is not saved as a result', { skip: process.platform === 'win32' }, async () => {
   const port = PORT + 100, before = await records(), nets = [new NetGame(), new NetGame()];
   const other = spawn(process.execPath, ['--import', 'tsx', 'src/server/index.ts'], {
-    env: { ...process.env, PORT: String(port), CLIENT_ORIGIN }, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, PORT: String(port), CLIENT_ORIGIN, BOSS: 'off' }, stdio: ['ignore', 'pipe', 'inherit'],
   });
   const exited = new Promise<void>(resolve => other.once('exit', () => resolve()));
   try {

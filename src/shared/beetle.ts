@@ -18,12 +18,26 @@ export const BEETLE = {
   heal: 0.25,           // share of the player's full health that beating it gives back
 };
 
+// Sid, the boss: a huge man with long black hair and a beard. He fights like a beetle without a shell, but he also slams the
+// ground around him, and below half health he gets angry: faster, with shorter warnings.
+export const BOSS = {
+  ...BEETLE, name: 'SID', drop: 'master-sword',
+  hw: 12, hh: 9, walk: 0.7, sight: 190, chargeFrom: 160,
+  firstWait: 110,       // standing still once he sees you, so you can take him in
+  charge: 3.3, chargeTicks: 50, shell: 0.7,
+  slam: 48, slamTicks: 48, // how far it reaches, and the warning before it
+  hp: 3.5,              // times a beetle's
+  angry: 0.7,           // times the length of warnings
+  xp: 40, heal: 1,
+};
+
 export type Beetle = {
+  boss?: boolean;
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number;
-  mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest'; t: number; dx: number; dy: number; flash: number;
+  mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam'; t: number; dx: number; dy: number; flash: number;
 };
-export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'block' | 'break' | 'hurt'; n?: number };
+export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number };
 
 export function beetle(x: number, y: number, level: number): Beetle {
   const hp = 40 + 12 * (level - 1);
@@ -33,9 +47,17 @@ export function beetle(x: number, y: number, level: number): Beetle {
   };
 }
 
+export function boss(x: number, y: number, level: number): Beetle {
+  const b = beetle(x, y, level), hp = Math.round(b.hp * BOSS.hp);
+  return { ...b, boss: true, hp, max: hp, atk: b.atk + 2, mode: 'rest', t: BOSS.firstWait };
+}
+// He has not seen the player yet. Only his first rest is this long.
+export const waiting = (b: Beetle) => !!b.boss && b.mode === 'rest' && b.t === BOSS.firstWait;
+export const angry = (b: Beetle) => !!b.boss && b.hp < b.max / 2;
+
 // One tick of one beetle, which may hit the player.
 export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: number, random: () => number): BeetleEvent | null {
-  const B = BEETLE, go = (dx: number, dy: number) => move(b, dx, dy, map, B.hw, B.hh);
+  const B = b.boss ? BOSS : BEETLE, mad = angry(b), hurry = mad ? BOSS.angry : 1, pace = mad ? 1.25 : 1, go = (dx: number, dy: number) => move(b, dx, dy, map, B.hw, B.hh);
   if (b.hp <= 0) return null;
   if (b.flash) b.flash--;
   if (b.vx || b.vy) {
@@ -51,18 +73,25 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
     b.face = faceOf(x, y);
     if (d > 26) {
       const side = Math.sin(tick / 40) * 0.5; // it weaves a little
-      go((x / d - (y / d) * side) * B.walk, (y / d + (x / d) * side) * B.walk);
+      go((x / d - (y / d) * side) * B.walk * pace, (y / d + (x / d) * side) * B.walk * pace);
     }
-    if (!b.t && d < B.chargeFrom) { b.mode = 'ready'; b.t = B.telegraph; return { type: 'ready' }; }
+    if (!b.t && b.boss && d < BOSS.slam) { b.mode = 'slam'; b.t = Math.round(BOSS.slamTicks * hurry); return { type: 'ready' }; }
+    if (!b.t && d < B.chargeFrom) { b.mode = 'ready'; b.t = Math.round(B.telegraph * hurry); return { type: 'ready' }; }
     return null;
   }
 
+  if (waiting(b) && (d > B.sight || !sees(map, b, p))) return null;
   if (b.t) b.t--;
+  if (b.mode === 'slam') {
+    if (b.t) return null;
+    b.dx = x / d; b.dy = y / d; b.mode = 'rest'; b.t = B.rest;
+    return !p.safe && d < BOSS.slam ? strike(b, p) : { type: 'slam' };
+  }
   if (b.mode === 'ready') {
     if (b.t > B.lock) { b.dx = x / d; b.dy = y / d; b.face = faceOf(x, y); }
     if (!b.t) { b.mode = 'charge'; b.t = B.chargeTicks; return { type: 'charge' }; }
   } else if (b.mode === 'charge') {
-    const wall = go(b.dx * B.charge, b.dy * B.charge);
+    const wall = go(b.dx * B.charge * pace, b.dy * B.charge * pace);
     if (!p.safe && Math.abs(b.x - p.x) < B.hw + HW + 2 && Math.abs(b.y - p.y) < B.hh + HH + 2) return strike(b, p);
     if (wall) { b.mode = 'stun'; b.t = B.stunWall; return { type: 'wall' }; }
     if (!b.t) { b.mode = 'rest'; b.t = B.rest; }
@@ -91,9 +120,10 @@ function strike(b: Beetle, p: Player): BeetleEvent {
 }
 
 // The player's sword lands on it. big: it was stunned, so the shell did not help. times: 2 for a critical hit.
-export function hitBeetle(b: Beetle, p: Player, times = 1) {
-  const big = b.mode === 'stun', [dx, dy] = DIRS[p.face], push = big ? 0.5 : 2.2;
-  const n = damage(p.atk * (big ? 1 : BEETLE.shell), b.def) * times;
+// slay: one hit takes all the health it has left.
+export function hitBeetle(b: Beetle, p: Player, times = 1, slay = false) {
+  const big = b.mode === 'stun', [dx, dy] = DIRS[p.face], push = b.boss ? 0.4 : big ? 0.5 : 2.2;
+  const n = slay ? b.hp : damage(p.atk * (big ? 1 : (b.boss ? BOSS : BEETLE).shell), b.def) * times;
   b.hp = Math.max(0, b.hp - n); b.flash = 8;
   if (b.mode !== 'charge') { b.vx = dx * push; b.vy = dy * push; }
   return { n, big };

@@ -1,6 +1,6 @@
 // What a character wears and carries, with a comparison before every change.
 // The main page and the dungeon's gear menu each have one.
-import { gearOf, gearRarity, itemKind, itemStats, loadoutOf, moveItem, perksOf, SLOTS, slotsFor, wornItems, type Gear, type GearRarity, type ItemKind, type ItemType, type Perks, type Rarity, type RunItem, type Slot } from '../shared/items.js';
+import { gearOf, gearRarity, itemKind, itemStats, loadoutOf, luckOf, moveItem, perksOf, SLOTS, slotsFor, wornItems, type Gear, type GearRarity, type ItemKind, type ItemType, type Perks, type Rarity, type RunItem, type Slot } from '../shared/items.js';
 import { stats } from '../shared/rules.js';
 import { itemIcon, portrait, RARITY_COLORS } from './art.js';
 
@@ -36,6 +36,7 @@ const PERKS: [keyof Effects, (n: number) => string][] = [
   ['hearts', n => `${n} extra health from each heart`],
   ['regen', n => `${n} health every 10 seconds`],
   ['revive', () => 'a second life, once per dungeon'],
+  ['slay', () => 'every monster falls to one hit'],
 ];
 // What one effect does, or nothing if the gear does not have it.
 const perk = (of: Effects, [key, text]: (typeof PERKS)[number]) => { const n = Number(of[key] ?? 0); return n > (key === 'speed' ? 1 : 0) ? text(n) : ''; };
@@ -58,6 +59,7 @@ const SHORT: [keyof Effects, (n: number) => string][] = [
   ['hearts', n => `+${n} health per heart`],
   ['regen', n => `+${n} health every 10s`],
   ['revive', () => '1 second life per dungeon'],
+  ['slay', () => 'One-hit kills'],
 ];
 // The names of a fighter's gear that is not common, in the colors of their rarity, then what everything they wear adds up to. Effects do nothing in the arena.
 export function wornText(gear: Gear, rarity: GearRarity, inDungeon: boolean) {
@@ -161,6 +163,7 @@ export class GearView {
       return;
     }
     const parts: HTMLElement[] = [tint(el('h3', '', kind.name), item.rarity), el('p', 'note', `${item.rarity[0].toUpperCase()}${item.rarity.slice(1)} ${TYPE_NAMES[kind.type].toLowerCase()}. ${bonus(kind)}.`)];
+    if (kind.chest !== false) parts.push(el('p', 'note', `Luck ${luckOf(item)} of 100. The higher it is, the easier this is to find in chests.`));
     if (item.found) parts.push(el('p', 'at-risk', 'You can wear this now, but you lose it if you die or leave before taking the stairs.'));
     const option = (text: string, to: Slot | null) => {
       const b = el('button', '', text) as HTMLButtonElement;

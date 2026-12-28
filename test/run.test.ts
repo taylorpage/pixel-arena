@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from '../src/shared/beetle.js';
+import { BEETLE, BOSS, beetle, boss, hitBeetle, stepBeetle, waiting, type Beetle } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
-import { ITEMS, SLOTS, itemStats, loadoutOf, newRarity, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
+import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, solid, spawn, stepPlayer, xpForLevel, type Player } from '../src/shared/rules.js';
 import { CHEST, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
@@ -242,8 +242,8 @@ test('a chest find has a rarity, which is kept by the stairs', () => {
 });
 test('ITEMS.md lists every item as it is in the game', () => {
   const page = readFileSync(new URL('../ITEMS.md', import.meta.url), 'utf8');
-  for (const [key, { name, rarity, drop }] of Object.entries(ITEMS)) {
-    const row = `| ${name} | \`${key}\` | ${rarity} | ${bonus(itemStats({ key, rarity })!)} | ${drop ?? 'never'} |`;
+  for (const [key, { name, rarity, chest }] of Object.entries(ITEMS)) {
+    const row = `| ${name} | \`${key}\` | ${rarity} | ${bonus(itemStats({ key, rarity })!)} | ${chest === false ? 'never' : luckOf({ key, rarity })} |`;
     assert.ok(page.includes(row), `ITEMS.md needs this row:\n${row}`);
   }
 });
@@ -276,7 +276,7 @@ test('what you wear is kept by the stairs, and goes back to before if you fall',
     assert.equal(run.items.length, survives ? 3 : 2);
   }
 });
-test('every dungeon has gear, about half the other chests do, and rarer items are rarer', () => {
+test('every dungeon has gear, about half the other chests do, and items with more luck are found more', () => {
   let seed = 0; const found: Record<string, number> = {}; let chests = 0, gear = 0;
   for (let i = 0; i < 1500; i++) {
     const { contents } = new Run('a', 'Bot', STARTER, 0, () => ++seed, () => seed * 31, newId);
@@ -284,9 +284,79 @@ test('every dungeon has gear, about half the other chests do, and rarer items ar
     chests += contents.length;
     for (const key of contents) if (key) { gear++; found[key] = (found[key] ?? 0) + 1; }
   }
-  assert.deepEqual(Object.keys(found).sort(), Object.keys(ITEMS).filter(k => ITEMS[k].drop).sort());
+  assert.deepEqual(Object.keys(found).sort(), Object.keys(ITEMS).filter(k => ITEMS[k].chest !== false).sort());
   assert.ok(gear / chests > 0.5 && gear / chests < 0.75, `${gear} of ${chests} chests`);
   assert.ok(found['leather-cap'] > 2 * found['steel-sword']);
+});
+test('the better the bonuses, the lower the luck, and chests follow the luck', () => {
+  const all = Object.keys(ITEMS).map(key => { const i = { key, rarity: newRarity(key) }; return { key, worth: worthOf(i), luck: luckOf(i) }; });
+  for (const a of all) {
+    assert.ok(Number.isInteger(a.luck) && a.luck >= 1 && a.luck <= 100, `${a.key}: ${a.luck}`);
+    for (const b of all) if (a.worth > b.worth) assert.ok(a.luck <= b.luck, `${a.key} is better than ${b.key} but has more luck`);
+  }
+  assert.ok(luckOf({ key: 'iron-sword', rarity: 'legendary' }) < luckOf({ key: 'iron-sword', rarity: 'common' }), 'a rarer copy is better, so it has less');
+  const inChests = all.filter(i => ITEMS[i.key].chest !== false), total = inChests.reduce((n, i) => n + i.luck, 0), found: Record<string, number> = {};
+  for (let n = 0; n < total; n++) { const key = pickLoot((n + 0.5) / total); found[key] = (found[key] ?? 0) + 1; }
+  assert.deepEqual(found, Object.fromEntries(inChests.map(i => [i.key, i.luck])));
+});
+// Only Sid, the player just below him, facing up.
+function sid(items = STARTER) {
+  const run = new Run('a', 'Bot', items, 0, () => 3, () => 7, newId, true), b = run.monsters.find(m => m.boss)!;
+  run.monsters = [b]; Object.assign(run.p, { x: b.x, y: b.y + 18, face: 'up' });
+  let seq = 0;
+  const swing = () => Array.from({ length: 30 }, (_, i) => { run.input({ seq: ++seq, view: run.tick, ...IDLE, attack: i === 0 }); run.step(); return run.snapshot().events; }).flat();
+  return { run, b, swing };
+}
+test('Sid waits by the stairs of every dungeon, alone in the room and always on the floor', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const { monsters, dungeon } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId, true), all = monsters.filter(m => m.boss);
+    assert.equal(all.length, 1); assert.ok(all[0].hp > monsters[0].hp); assert.equal(monsters.length, dungeon.rooms.length - 1);
+    assert.deepEqual([all[0].x, all[0].y], [dungeon.exit.x, dungeon.exit.y - 32]);
+    const r = dungeon.rooms.find(r => dungeon.exit.x >= r.x * T && dungeon.exit.x < (r.x + r.w) * T && dungeon.exit.y >= r.y * T && dungeon.exit.y < (r.y + r.h) * T)!;
+    assert.ok(monsters.every(m => m.boss || m.x < r.x * T || m.x >= (r.x + r.w) * T || m.y < r.y * T || m.y >= (r.y + r.h) * T));
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) assert.ok(!solid(dungeon.map, all[0].x + x * BOSS.hw, all[0].y + y * BOSS.hh), `seed ${seed}`);
+  }
+});
+test('Sid stands still until he sees you, and then a moment longer', () => {
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId, true), b = run.monsters.find(m => m.boss)!, { x, y } = b;
+  run.monsters = [b];
+  for (let t = 0; t < 600; t++) run.step();
+  assert.ok(waiting(b)); assert.deepEqual([b.x, b.y], [x, y]);
+  Object.assign(run.p, { x, y: y + 60 });
+  for (let t = 0; t < BOSS.firstWait; t++) run.step();
+  assert.deepEqual([b.x, b.y, b.mode], [x, y, 'walk']);
+  for (let t = 0; t < 120; t++) run.step();
+  assert.notDeepEqual([b.x, b.y], [x, y]);
+});
+test('Sid slams the ground around him, which a shield can stop and distance avoids', () => {
+  for (const [far, blocking, type] of [[30, false, 'hurt'], [30, true, 'block'], [60, false, 'slam']] as const) {
+    const p = { ...spawn(0, { level: 1, shield: true }), x: 100, y: 92, face: 'right' as const, blocking }, b = boss(100 + far, 92, 1);
+    Object.assign(b, { mode: 'slam', t: 5 });
+    assert.equal(until(b, p, t => !!t)!.type, type);
+  }
+});
+test('beating Sid gives the master sword once, kept by taking the stairs', () => {
+  const { run, b, swing } = sid(), saved: RunItem[][] = [];
+  run.onEscape = items => { saved.push(items); };
+  b.hp = 1;
+  const events = swing(), swords = () => run.items.filter(i => i.key === 'master-sword');
+  assert.deepEqual(events.filter(e => e.type === 'loot').map(e => [e.item, e.rarity]), [['master-sword', 'legendary']]);
+  assert.equal(run.earned, BOSS.xp); assert.equal(swords().length, 1); assert.ok(swords()[0].found); assert.equal(saved.length, 0);
+  Object.assign(run.p, run.dungeon.exit); run.step();
+  assert.equal(saved[0].filter(i => i.key === 'master-sword').length, 1);
+  for (let t = 0; t < 60; t++) run.step();
+  run.again();
+  const again = run.monsters.find(m => m.boss)!; run.monsters = [again]; again.hp = 1;
+  Object.assign(run.p, { x: again.x, y: again.y + 18, face: 'up' }); (run as any).reward(again);
+  assert.equal(swords().length, 1, 'whoever has one gets no second');
+});
+test('the master sword beats anything in one hit, and only when worn', () => {
+  const beetles = wearing('master-sword'); beetles.b.max = beetles.b.hp = 5000; beetles.swing();
+  assert.equal(beetles.b.hp, 0);
+  const sword: Item = { id: 'm', key: 'master-sword', rarity: 'legendary', slot: 'weapon' };
+  const strong = sid([sword]); strong.swing(); assert.equal(strong.b.hp, 0);
+  const weak = sid([...STARTER, { ...sword, slot: null }]); weak.swing(); assert.ok(weak.b.hp > 0 && weak.b.hp < weak.b.max);
+  assert.equal(ITEMS['master-sword'].chest, false);
 });
 test('levels gained count from the next dungeon, which starts fresh', () => {
   let seed = 0;

@@ -1,7 +1,7 @@
 // One player's trip through a dungeon, as the server sees it. No network code, so tests can run it directly.
-import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from './beetle.js';
+import { BEETLE, BOSS, beetle, boss, hitBeetle, stepBeetle, type Beetle } from './beetle.js';
 import { Controls } from './controls.js';
-import { makeDungeon, seeded, type Dungeon } from './dungeon.js';
+import { makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
 import type { FightEvent, Snapshot } from './fight.js';
 import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
@@ -36,7 +36,7 @@ export class Run {
   // nextSeed, which the browser knows, or a player could work out what every chest holds.
   // owned is what the character has saved. newId names each item found, and it is saved under that name.
   constructor(private id: string, private name: string, private owned: Item[], private xp: number,
-    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string) { this.begin(); }
+    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string, private withBoss = false) { this.begin(); }
 
   get loot() { return this.items.filter(i => i.found).map(i => i.key); }
 
@@ -72,11 +72,11 @@ export class Run {
       this.monsters.forEach((b, i) => {
         if (b.hp <= 0 || this.struck.has(b)) return;
         const at = this.seen(i) ?? b;
-        if (!reaches(p, at.x, at.y, BEETLE.hw)) return;
+        if (!reaches(p, at.x, at.y, (b.boss ? BOSS : BEETLE).hw)) return;
         this.struck.add(b);
-        const { crit, leech } = this.perks, lucky = crit > 0 && this.random() < crit;
-        const { n, big } = hitBeetle(b, p, lucky ? 2 : 1);
-        this.emit(lucky ? 'crit' : big ? 'crack' : 'hit', -1, n, b);
+        const { crit, leech, slay } = this.perks, lucky = crit > 0 && this.random() < crit;
+        const { n, big } = hitBeetle(b, p, lucky ? 2 : 1, slay > 0);
+        this.emit(lucky || slay ? 'crit' : big ? 'crack' : 'hit', -1, n, b);
         if (b.hp <= 0) this.reward(b, leech); else this.heal(leech);
       });
     }
@@ -86,9 +86,7 @@ export class Run {
       this.opened[i] = true;
       const item = this.contents[i];
       if (item) {
-        const rarity = newRarity(item);
-        this.items.push({ id: this.newId(), key: item, rarity, slot: null, found: true });
-        this.emit('loot', -1, undefined, c, item, rarity);
+        this.find(item, c);
         return;
       }
       const n = CHEST.hp + this.perks.hearts;
@@ -100,7 +98,7 @@ export class Run {
     for (const b of this.monsters) {
       const e = stepBeetle(b, p, map, this.tick, this.random);
       if (!e) continue;
-      if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall') this.emit(e.type, -1, undefined, b);
+      if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall' || e.type === 'slam') this.emit(e.type, -1, undefined, b);
       else this.emit(e.type, 0, e.n);
       const { thorns } = this.perks;
       if (!thorns || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
@@ -136,14 +134,16 @@ export class Run {
     this.random = seeded(this.dungeon.seed ^ 0x5bd1e995); // its own rolls, apart from the ones that made the map
     this.items = [...this.owned]; // without anything found but not carried out, and wearing what they wore before
     this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
-    // One beetle in every room except the first, at least a tile away from the walls.
+    // One beetle in every room except the first, at least a tile away from the walls. Sid has the room with the stairs to himself.
+    const { exit } = this.dungeon, last = (r: Room) => exit.x >= r.x * T && exit.x < (r.x + r.w) * T && exit.y >= r.y * T && exit.y < (r.y + r.h) * T;
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
-    this.monsters = this.dungeon.rooms.slice(1).map(r => {
+    this.monsters = this.dungeon.rooms.slice(1).filter(r => !this.withBoss || !last(r)).map(r => {
       for (;;) {
         const x = within(r.x, r.w), y = within(r.y, r.h);
         if (this.dungeon.map[Math.floor(y / T)][Math.floor(x / T)] === '.') return beetle(x, y, level);
       }
     });
+    if (this.withBoss) this.monsters.push(boss(exit.x, exit.y - 32, level)); // just behind the stairs, where nothing else ever stands
     this.opened = this.dungeon.chests.map(() => false);
     const roll = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
@@ -153,12 +153,19 @@ export class Run {
   }
   // extra: health the same blow gives back, so that both show as one number.
   private reward(b: Beetle, extra = 0) {
-    const n = Math.round(BEETLE.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
+    const kind = b.boss ? BOSS : BEETLE, n = Math.round(kind.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
-    this.heal(Math.round(this.p.max * (BEETLE.heal + this.perks.heal)) + extra);
+    this.heal(Math.round(this.p.max * (kind.heal + this.perks.heal)) + extra);
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
+    if (b.boss && !this.items.some(i => i.key === BOSS.drop)) this.find(BOSS.drop, { x: b.x, y: b.y - 20 }); // one is enough
+  }
+  // Gear from a chest or the boss. Like all of it, kept only by taking the stairs.
+  private find(key: string, at: { x: number; y: number }) {
+    const rarity = newRarity(key);
+    this.items.push({ id: this.newId(), key, rarity, slot: null, found: true });
+    this.emit('loot', -1, undefined, at, key, rarity);
   }
   private heal(n: number) {
     const { p } = this, healed = Math.min(p.max - p.hp, n);

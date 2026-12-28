@@ -120,6 +120,56 @@ export function beetleFrames(): [string, HTMLCanvasElement][] {
   return [['front', draw(false)], ['back', draw(true)], ['white', draw(false, '#ffffff')]];
 }
 
+// The boss: big arms, a fur collar, and black hair and a beard down to his chest.
+export const GIANT = { w: 76, h: 90, x: 38, y: 78 }; // x, y: the point that stands on his position
+export function bossFrames(): [string, HTMLCanvasElement][] {
+  const hair = '#17121f', shine = '#40395a', skin = '#d99a72', dark = shade(skin, -0.25), tunic = '#5c4636', fur = '#a08a72', pants = '#3b3550';
+  const draw = (back: boolean, step: number, up: boolean) => {
+    const { R, M, finish } = pen(GIANT.w, GIANT.h);
+    // Legs and boots
+    for (const [x, lift] of [[22, step > 0 ? 4 : 0], [41, step < 0 ? 4 : 0]]) {
+      R(pants, x, 66, 13, 14 - lift); R(shade(pants, -0.3), x + 10, 66, 3, 14 - lift);
+      R('#4a2f24', x - 1, 78 - lift, 15, 9); R('#6e4a36', x - 1, 78 - lift, 15, 2); R('#2f1c18', x - 1, 85 - lift, 15, 2);
+    }
+    // Arms: hanging down, or both fists in the air
+    const arm = (y: number, fist: number) => {
+      M(skin, 4, y, 12, 26); M(shade(skin, 0.25), 5, y + 2, 3, 14); M(dark, 13, y, 3, 26);
+      M('#6e4a36', 4, y + (up ? 6 : 17), 12, 6); M('#f0c84e', 9, y + (up ? 8 : 19), 2, 2); // leather cuffs
+      M(skin, 2, fist, 15, 12); M(shade(skin, 0.25), 3, fist + 1, 8, 2); M(dark, 2, fist + 9, 15, 3); for (const x of [6, 10, 13]) M(dark, x, fist + 4, 1, 5);
+    };
+    if (up) arm(14, 3); else arm(40, 63);
+    // Body
+    R(tunic, 14, 38, 48, 30); R(shade(tunic, 0.15), 17, 42, 5, 20); R(shade(tunic, -0.3), 55, 40, 7, 28); R(shade(tunic, -0.4), 14, 66, 48, 3);
+    R('#2f1c18', 14, 59, 48, 6); if (!back) { R('#f0c84e', 32, 58, 12, 8); R('#2f1c18', 35, 60, 6, 4); }
+    M(fur, 9, 35, 20, 8); M(shade(fur, 0.3), 11, 35, 14, 2); for (const x of [10, 15, 20, 25]) M(fur, x, 43, 3, 3);
+    // Head
+    R(skin, 25, 13, 26, 22);
+    if (back) {
+      R(hair, 22, 5, 32, 4); R(hair, 18, 8, 40, 42); for (const [x, n] of [[18, 5], [25, 9], [33, 7], [40, 10], [48, 6], [54, 3]]) R(hair, x, 49, 5, n);
+      for (const x of [23, 31, 38, 46, 52]) R(shine, x, 14 + (x % 5) * 2, 1, 30); R(shine, 26, 8, 14, 2);
+      return finish();
+    }
+    R(shade(skin, 0.2), 28, 15, 18, 2); M(dark, 25, 24, 3, 6);
+    R(hair, 23, 4, 30, 5); R(hair, 19, 7, 38, 7); M(hair, 17, 11, 9, 44); M(hair, 19, 54, 5, 6); M(hair, 25, 13, 5, 4); // long hair, past the shoulders
+    M(shine, 20, 16, 1, 34); M(shine, 23, 24, 1, 24); R(shine, 25, 6, 13, 2);
+    M(hair, 28, 18, 8, 3); M('#ffffff', 29, 22, 6, 3); M(K, 32, 22, 3, 3); // heavy brows and eyes
+    R(dark, 36, 24, 4, 5); R(shade(skin, 0.2), 36, 23, 2, 5); // nose
+    M(hair, 25, 27, 5, 6); R(hair, 28, 29, 20, 4); R(hair, 26, 32, 24, 10); R(hair, 28, 42, 20, 6); R(hair, 31, 48, 14, 5); R(hair, 34, 53, 8, 4); // beard
+    R('#8a3f3a', 34, 33, 8, up ? 4 : 2); if (up) R('#ffffff', 35, 33, 6, 1); // he shouts while his fists are up
+    for (const [x, y, n] of [[30, 36, 9], [35, 40, 12], [41, 39, 11], [46, 35, 7]]) R(shine, x, y, 1, n);
+    return finish();
+  };
+  const white = (from: HTMLCanvasElement) => {
+    const { c, x } = canvas(from.width, from.height);
+    x.drawImage(from, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+    return c;
+  };
+  return [false, true].flatMap(back => ([['0', 0, false], ['1', 1, false], ['2', 0, false], ['3', -1, false], ['up', 0, true]] as const).flatMap(([name, step, up]) => {
+    const c = draw(back, step, up), key = `${back ? 'back' : 'front'}-${name}`;
+    return [[key, c], [`${key}-white`, white(c)]] as [string, HTMLCanvasElement][];
+  }));
+}
+
 const SWORD = [
   '.........kkk', '........kwwk', '.......kwwgk', '......kwwgk.', '.....kwwgk..', '....kwwgk...',
   '.kkkwwgk....', '.kykwgk.....', '..kykk......', '.khkyk......', 'khk.kk......', 'kk..........',
@@ -198,6 +248,7 @@ const ICONS: Record<string, [string[], Record<string, string>]> = {
   'health-charm': [AMULET, { w: '#f8e26a', g: '#c79a35', r: '#5fb868' }],
   'life-crystal': [CRYSTAL, { w: '#ffe3f4', g: '#f08cc8', r: '#b0509a' }],
   'swift-feather': [FEATHER, { w: '#ffffff', g: '#9fd4f0', r: '#4793cf' }],
+  'master-sword': [SWORD, { w: '#ffffff', g: '#9cc8ff', y: '#5a4fd0', h: '#3f35a0' }], // a blue hilt
   'bone-sword': [SWORD, { w: '#fff6dc', g: '#cbb994' }],
   'golden-sword': [SWORD, { w: '#fff0a0', g: '#e0a830' }],
   'assassin-blade': [SWORD, { w: '#8fe0a8', g: '#2f6b58' }],
@@ -364,9 +415,9 @@ export const heroFrames = (side: number, gear: Gear) => (['down', 'up', 'right',
 const GLOW = 3; // room for that on every side
 export const BLADE = { w: 36 + 2 * GLOW, h: 11 + 2 * GLOW, x: 4 + GLOW, y: 5 + GLOW };
 export function blade(key = 'training-sword', rarity: Rarity = 'common') {
-  const { R, finish } = pen(BLADE.w - 2 * GLOW, BLADE.h - 2 * GLOW), { w, g } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' }, wide = key === 'steel-sword' || key === 'cursed-greatsword' ? 1 : 0;
-  R('#f0c84e', 1, 4, 2, 3); R('#7a3f2c', 3, 4, 5, 3); R('#a05a3c', 3, 4, 5, 1); // pommel and grip
-  R(metal(key) ? '#f0c84e' : shade(g, -0.3), 8, 1, 2, 9); R(shade(g, -0.35), 8, 8, 2, 2);
+  const { R, finish } = pen(BLADE.w - 2 * GLOW, BLADE.h - 2 * GLOW), { w, g, y, h = '#7a3f2c' } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' } as Record<string, string>, wide = key === 'master-sword' || key === 'steel-sword' || key === 'cursed-greatsword' ? 1 : 0;
+  R('#f0c84e', 1, 4, 2, 3); R(h, 3, 4, 5, 3); R(shade(h, 0.25), 3, 4, 5, 1); // pommel and grip
+  R(y ?? (metal(key) ? '#f0c84e' : shade(g, -0.3)), 8, 1, 2, 9); R(shade(y ?? g, -0.35), 8, 8, 2, 2);
   R(g, 10, 3 - wide, 21, 5 + 2 * wide); R(w, 10, 3 - wide, 21, 2 + wide); R(shade(g, -0.3), 10, 7 + wide, 21, 1); R(g, 31, 4 - wide, 2, 3 + 2 * wide); R(w, 31, 4, 3, 2);
   if (metal(key)) R(shade(g, -0.2), 11, 5, 15, 1);
   const sword = finish(), { c, x } = canvas(BLADE.w, BLADE.h);

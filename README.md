@@ -1,6 +1,6 @@
 # Pixel arena
 
-Create an account and a character, equip items, then play the online 1v1 demo. For decisions, progress and what comes next, see [PROJECT.md](./PROJECT.md).
+Create an account and a character, equip items, then play the online 1v1 demo. For decisions, progress and what comes next, see [PROJECT.md](./PROJECT.md). For items and their rarity, see [ITEMS.md](./ITEMS.md).
 
 ## Run it
 
@@ -22,7 +22,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | File | What it does |
 | --- | --- |
 | `src/shared/rules.ts` | Combat rules, stats and every tuning number (`RULES`) |
-| `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
+| `src/shared/items.ts` | Every item, its rarity and its bonuses, and how gear changes a fighter |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
 | `src/client/gear.ts` | Slots, backpack and stats, on the main page and in the dungeon's gear menu |
 | `src/shared/run.ts` | A trip through a dungeon as the server sees it: monsters, hits, XP |

@@ -52,7 +52,7 @@ test('rarer copies have better bonuses, never worse penalties, and the saved rar
     assert.deepEqual(all[0], ITEMS[key]);
     for (const [k, n] of Object.entries(ITEMS[key])) if (typeof n === 'number') all.forEach((kind, i) => {
       const now = kind[k] as number;
-      if (n < 0 || ['speed', 'revive', 'drop'].includes(k)) assert.equal(now, n);
+      if (n < 0 || ['speed', 'revive', 'slay'].includes(k)) assert.equal(now, n);
       else if (i) assert.ok(now > n && now >= (all[i - 1][k] as number), `${key} ${k}`);
     });
   }

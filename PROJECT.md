@@ -2,9 +2,9 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
+**Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, horned beetles, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** item rarity, with colors and better bonuses, is built. The developer has not seen it in play yet. Items have their own page: [ITEMS.md](./ITEMS.md). See [Next session](#next-session).
+**Current focus:** forest assets, the art of the dungeons. After that, the stat system: the database has columns for health, attack and luck points, but nothing uses them yet. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -39,6 +39,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
+| Sid, the boss | A huge man with black hair and a beard, waiting by the stairs at the end of every dungeon. Beating him gives the Zelda master sword, which beats any monster with one hit |
+| Item luck | Every item has luck points. The more its bonuses are worth, the lower its luck and the harder it is to find in chests. Worked out, never typed in. See [ITEMS.md](./ITEMS.md#luck) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
 | Holding block too long | Breaks your guard. You cannot block again until it refills |
@@ -50,6 +52,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Arena stakes | A wager of gold, items or both. Each player offers what they are willing to lose, and both must press Agree |
 | Money | In-game gold only |
 | Levelling up | Automatic. Each level needs 100 more XP than the last: 100 for level 2, 200 more for level 3, and so on. Level 10 is the highest and takes 4,500 XP in total |
+| Stats | Health, attack and luck to start with, shown on the main page. Levelling up will give points to put into them, on top of the automatic growth, which stays as it is. Luck has no effect until its system is designed |
 | Gold's later use | A market for items and stat upgrades |
 
 ### Suggested, not confirmed
@@ -58,6 +61,7 @@ Check these with the developer before building them.
 
 - **Power brackets:** match players by level plus gear, because training decides most fights and new players would otherwise always lose.
 - **Wager safety:** changing an offer clears both agreements. The server locks the stakes before the fight. Quitting counts as a loss. If the server fails, both offers go back.
+- **Stat points (a best guess, asked for by the developer, who does not know the numbers yet):** 1 point for each level gained, so 9 at level 10. A point adds 6 health or 1 attack, which is half of what a level adds by itself. All 9 in one stat gives a level 10 character 202 health instead of 148, or 32 attack instead of 23: over a third more. Luck's effect is not guessed yet. Characters that already have levels get the points for them. Points left are the level minus 1, minus the points spent, so they need no column.
 - **Uneven wagers:** allow any deal both accept, with a clear warning when it is lopsided.
 - **Buying stats with gold:** cap it by level, so big wager wins cannot replace training.
 - **Real money:** do not let players buy gold or cash it out without legal advice, because wagers could then count as gambling.
@@ -68,7 +72,7 @@ Check these with the developer before building them.
 1. Should there later be exits between floors, with harder floors and better loot each time? For now you leave with your loot by the stairs, whether or not you beat every beetle.
 2. Does the market sell players' items, only the game's, or both?
 3. Must both wager offers be worth about the same?
-4. Is there a limit on stats bought with gold?
+4. Is there a limit on stats bought with gold? This may be settled by the stats feature, which comes next.
 5. Are the item bonuses, the rarity of each item and the strength of each rarity right? They are guesses. A full iron set with the iron shield gives 6 defense and 1 attack, about three levels' worth of defense.
 
 ## Build order
@@ -76,7 +80,7 @@ Check these with the developer before building them.
 - [x] **1. Combat room:** one hero, one sword and shield, one monster
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
-- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: rooms, hallways, the horned beetle, XP, and chests with gear and hearts
+- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: rooms, hallways, the horned beetle, XP, chests with gear and hearts, and Sid the boss by the stairs
 - [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; beetles give XP; gold is saved but nothing in the game earns or spends it yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
@@ -88,7 +92,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Accounts:** sign up, sign in and out, with a seven-day session. One character per account.
 - **Main page:** opens after signing in. Shows the character wearing their gear, level, an XP bar, gold, wins and losses, health, attack and defense (with the share that comes from gear), eight equipment slots and the backpack.
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column. In a dungeon, a meter shows your level and XP live, and reaching a level is announced on screen. The extra strength still waits for the next dungeon.
-- **Items:** 49 of them, in `src/shared/items.ts`. Chests can hold 45: all but the two starter pieces and the two testing items. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
+- **Items:** 50 of them, in `src/shared/items.ts`. Chests can hold 45: all but the two starter pieces, the two testing items and the Zelda master sword. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Item effects:** added on 27 December 2026 with 31 items meant for testing, until the developer brings their own ideas. Health back with each hit, thorns, double damage, extra XP, more healing from beetles, bigger hearts, slow healing, a second life and more speed. Effects work in dungeons only and add up, except speed, where the fastest piece counts. Some gear has a price, such as attack for less health. Those plus and minus stats count in the arena too.
 - **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Common gear (starter, leather and iron) is not named; the rest is in the color of its rarity. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Rarity also colors slots, item details and chest finds, and makes weapons glow.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
@@ -230,7 +234,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
-- `drop` in `items.ts` says how often chests hold each item: leather most, dragon armor and the phoenix feather least. About half of the gear found is one of the 31 newer items. These are first guesses too, and do not depend on level or, for now, on rarity.
+- Luck points say how often chests hold each item. `luckOf` in `items.ts` works them out from the item's bonuses, so the strongest gear is the hardest to find: leather most often, the cursed greatsword least. The numbers are first guesses and do not depend on level. See [ITEMS.md](./ITEMS.md#luck).
 - The server rolls loot from its own secret number and tells the browser what a chest held only once it is open. `saveRun` in `characters.ts` saves a dungeon's gear, and what the player wears, all together.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
@@ -242,6 +246,15 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - `Run` holds its own copy of the player's items. The server sends them only when the menu opens or gear changes, not in snapshots. Each item found gets its database id at once, so it can be worn before it is saved.
 - Putting on gear that adds health raises the maximum only, so swapping never heals.
 - One swing can hit several monsters, each once. Hits are checked against where the player saw the monster, as in the arena.
+
+**Sid, the boss** (`BOSS` and `boss` in `beetle.ts`)
+
+- He stands just behind the stairs, alone in that room, and does nothing until he sees you. After about two seconds more he charges like a beetle or slams the ground around him. A red circle shows how far the slam reaches. A raised shield facing him stops both.
+- Below half health he turns red, moves faster and warns for a shorter time.
+- He has 3.5 times a beetle's health and gives 40 XP times his level and all your health back. These numbers are first guesses.
+- He drops the Zelda master sword if you do not have one yet. As with other finds, it is kept only by taking the stairs. The stairs are open while he lives, so you can leave without beating him, also by accident during the fight.
+- Its one-hit kills work in dungeons only, like all effects. In the arena it is a +6 attack sword.
+- Start the server with `BOSS=off` to leave him out. The online tests do.
 
 **The horned beetle** is ported from the solo prototype with its numbers. The developer likes how fighting it feels, so do not change that without asking. What is different or new here:
 
@@ -261,9 +274,39 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Built last: item rarity,** with colors, a glow on weapons and better bonuses. How it works is in [ITEMS.md](./ITEMS.md). Ask what the developer thinks of:
+**Next step, chosen by the developer: forest assets.** Which ones is not decided yet. The open points about the forest are below. The art is in `src/client/forest.ts` and `art.ts`.
 
-- which rarity each item has. They follow the old chest odds, so only two legendary items can be found, and no weapon or shield is legendary
+**After that: the stat system.** Players will put points from levelling up into health, attack and luck, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack` and `stat_luck` on `characters` (migration 007). They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
+
+How stats work today:
+
+- There are three: health, attack and defense. The level sets them, always the same way, and worn gear adds to them. Players choose nothing when they level up.
+- Level 1 has 40 health, 5 attack and 0 defense. Each level adds 12, 2 and 2. These are approved numbers, so changing them needs a yes.
+- `stats` in `rules.ts` works them out and `loadoutOf` in `items.ts` adds up the gear. The server, the main page and the gear menu all use both, so a new source of stats belongs there.
+- Speed, double damage and the other effects come only from gear and work only in dungeons.
+- The database saves XP, gold, items and the points put into each stat, but not the totals. The server must check anything a player chooses or buys.
+
+Decided: points come on top of the automatic growth and do not replace it.
+
+Start from the guessed numbers under [Suggested, not confirmed](#suggested-not-confirmed), and check them by playing. Still open:
+
+1. What does luck do?
+2. Can points be moved after they are spent?
+3. If gold buys stats, what is the limit? Nothing in the game earns gold yet.
+4. Do points count in the arena, and can items give luck too? Training is meant to decide fights, so this changes the balance.
+
+Put off by the developer, to revisit later: whether defense becomes a stat that takes points. Until then it grows with the level and gear only.
+
+**Built last: Sid the boss, with his sword, item luck, and the stat columns.** The developer plans to add more items that use luck. Still to decide about Sid:
+
+- Should the stairs stay locked until he is beaten? They are open now, so a player can step on them by accident during the fight and miss the sword. If they lock, every dungeon needs a win against him. In simulation, a bot that never blocks always lost to him.
+- Should the master sword also beat players with one hit in the arena? It does not now.
+- With the sword, Sid falls to one hit for 40 XP times his level in every dungeon. That may be too fast.
+- "Zelda" is Nintendo's name, so rename the sword before the game goes public.
+
+**Built before that: item rarity,** with colors, a glow on weapons and better bonuses. How it works is in [ITEMS.md](./ITEMS.md). Ask what the developer thinks of:
+
+- which rarity each item has. They were picked from the old chest odds, before luck decided these, so some no longer match how hard an item is to find. Also, only two legendary items can be found, and no weapon or shield is legendary
 - how much stronger rare gear is, which also counts in the arena
 - the colors and the glow
 
@@ -275,7 +318,7 @@ Ask what the developer noticed while playing. Open points about the forest:
 
 - With one beetle in each room, the bigger rooms may feel empty. More beetles would also mean more XP.
 - The developer said they did not like the border of the map, then asked for wider paths instead. It is not clear whether the row of bushes along the edge still bothers them.
-- Chests and stairs still have their old look.
+- Chests and stairs still have their old look. The stairs were hidden under the forest ground until 27 December 2026, so there seemed to be no way to finish a dungeon. Anything new that lies on the ground needs a depth above 0 in `main.ts`.
 - Whether the mist is too strong or too weak.
 
 Not yet tried in live play, only in tests:
@@ -291,7 +334,7 @@ Suggested but not confirmed:
 2. Make better gear more likely at higher levels.
 3. Check by playing: how often gear drops, its rarities, and +10 health for hearts. All are first guesses.
 
-On hold, by the developer's choice: a second monster, and the market, including selling items for gold. Do not suggest these as the next step.
+On hold, by the developer's choice: a second ordinary monster, and the market, including selling items for gold. Do not suggest these as the next step.
 
 Every main page piece suggested so far is built.
 
