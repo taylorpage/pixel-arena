@@ -24,9 +24,9 @@ let shownXp = -1; // in the dungeon's meter
 let inDungeon = false; // what the game page shows: a dungeon, or the arena
 
 /* ---- keyboard and mouse ---- */
-const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', ShiftLeft: 'b', ShiftRight: 'b', Mouse0: 'a', Mouse2: 'b' };
+const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', KeyL: 's', KeyE: 's', ShiftLeft: 'b', ShiftRight: 'b', Mouse0: 'a', Mouse2: 'b' };
 const held = new Set<string>();
-let tapped = false; // so a very quick tap is never missed
+let tapped = false, tappedSpin = false; // so a very quick tap is never missed
 addEventListener('keydown', e => {
   if (inDungeon && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !$('game-page').hidden && (e.code === 'KeyI' || (e.code === 'Escape' && menuOpen()))) {
     e.preventDefault(); toggleMenu(); return;
@@ -34,6 +34,7 @@ addEventListener('keydown', e => {
   if (!KEYS[e.code] || menuOpen() || !$('over').hidden || (e.target as HTMLElement).tagName === 'INPUT') return;
   e.preventDefault(); held.add(e.code);
   if (KEYS[e.code] === 'a' && !e.repeat) tapped = true;
+  if (KEYS[e.code] === 's' && !e.repeat) tappedSpin = true;
 });
 addEventListener('keyup', e => held.delete(e.code));
 // Left and right click work on the game picture only. Letting go counts anywhere, in case the mouse has moved off it.
@@ -52,8 +53,8 @@ addEventListener('contextmenu', e => { if (clickedGame) e.preventDefault(); }); 
 addEventListener('blur', () => held.clear());
 const on = (k: string) => [...held].some(c => KEYS[c] === k);
 function read(): Input {
-  const i = { x: +on('r') - +on('l'), y: +on('d') - +on('u'), attack: on('a') || tapped, block: on('b') };
-  tapped = false;
+  const i = { x: +on('r') - +on('l'), y: +on('d') - +on('u'), attack: on('a') || tapped, block: on('b'), spin: on('s') || tappedSpin };
+  tapped = tappedSpin = false;
   return i;
 }
 
@@ -262,6 +263,9 @@ class Arena extends Phaser.Scene {
 
   fighter(i: number, p: Player, gear: Gear, weapon: Rarity | undefined, time: number, dead: boolean) {
     if (dead) return;
+    const spun = p.spin && p.swing ? Math.min(1, p.swing / (RULES.windup + RULES.active)) : 0; // how much of a spin attack is done
+    const ahead = Math.atan2(DIRS[p.face][1], DIRS[p.face][0]);
+    if (spun) p = { ...p, face: (['right', 'down', 'left', 'up'] as const)[(Math.round(ahead / (Math.PI / 2)) + 4 + Math.floor(spun * 4)) % 4] }; // he turns with it
     const x = snap(p.x), y = snap(p.y), depth = 10 + y / 10, last = this.lastPos[i];
     if (Math.hypot(p.x - last.x, p.y - last.y) > 0.15) last.still = 0; else last.still++;
     last.x = p.x; last.y = p.y;
@@ -277,7 +281,11 @@ class Arena extends Phaser.Scene {
         .setPosition(snap(x + dx * (up ? 8 : 6) + (dy && !up ? -6 * dy : 0)), snap(y + dy * (up ? (dy < 0 ? 13 : 6) : 2) + (dx ? 2 : 1)));
     }
     const all = RULES.windup + RULES.active, sword = this.swords[i].setTexture(this.blade(gear.weapon, weapon)).setVisible(true).setDepth(held);
-    if (p.swing && p.swing <= all + 4) {
+    if (spun && p.swing <= all + 4) {
+      const a = ahead + spun * Math.PI * 2;
+      sword.setPosition(x + Math.cos(a) * 6, y + Math.sin(a) * 6).setRotation(a);
+      for (const [r, w, alpha] of [[RULES.spinReach, 2, 0.9], [RULES.spinReach - 3, 4, 0.35]]) this.over.lineStyle(w, 0x9fd4ff, alpha * (p.swing > all ? 0.5 : 1)).beginPath().arc(x, y, r, a - Math.min(4.5, spun * 6.28), a).strokePath();
+    } else if (p.swing && p.swing <= all + 4) {
       const a = Math.atan2(dy, dx) - 1.3 + Math.min(1, p.swing / all) * 2.4;
       sword.setPosition(x + Math.cos(a) * 6, y + Math.sin(a) * 6).setRotation(a);
     } else if (dx) sword.setPosition(x + dx * 2, y + 4).setRotation(dx > 0 ? -0.45 : Math.PI + 0.45); // at rest, pointing ahead, clear of the face
@@ -299,7 +307,8 @@ class Arena extends Phaser.Scene {
   event(e: FightEvent) {
     if (e.x !== undefined && e.y !== undefined) { this.monsterEvent(e, { x: e.x, y: e.y }); return; }
     const p = net && (e.who === net.slot ? net.mine : net.foe);
-    if (e.type === 'swing') beep(420, 0.08, 180, 'triangle');
+    if (e.type === 'swing' && p?.spin) beep(300, 0.3, 900, 'triangle');
+    else if (e.type === 'swing') beep(420, 0.08, 180, 'triangle');
     else if (e.type === 'start') beep(500, 0.2, 900);
     else if (e.type === 'end') beep(300, 0.5, net && e.who === net.slot ? 900 : 60);
     else if (p && e.type === 'hurt') { this.burst(p, 0xff9a8a, `-${e.n}`, 0.008); beep(180, 0.18, 60, 'sawtooth'); }
@@ -350,6 +359,8 @@ function hud() {
     const name = s?.names[i] ?? (i ? 'Blue' : 'Red');
     box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p && !s?.dungeon ? `, level ${p.level}` : '');
     box.querySelector('.hp')!.textContent = !p ? '' : p.endless ? 'Unlimited' : `${p.hp} / ${p.max}`;
+    box.querySelector<HTMLElement>('.mana')!.hidden = !p?.maxMana;
+    if (p?.maxMana) { set('.mana .bar i', p.mana / p.maxMana); box.querySelector('.mp')!.textContent = `${Math.floor(p.mana)} / ${p.maxMana}`; box.querySelector('.mana')!.classList.toggle('low', p.mana < RULES.spinCost); }
     set('.bar i', p ? p.hp / p.max : 0); set('.guard i', p?.shield ? p.guard / RULES.guard : 0);
     const gear = (p && s?.gear[i]) || {}, rarity = (p && s?.rarity[i]) || {}, worn = JSON.stringify([gear, rarity, !!s?.dungeon]);
     if (worn !== shownGear[i]) { shownGear[i] = worn; $(`worn${i}`).replaceChildren(...wornText(gear, rarity, !!s?.dungeon)); }
@@ -414,7 +425,7 @@ function showItems(items: RunItem[]) {
   // The last snapshot can be older than these items, so take hearts from the pair that came together.
   const before = wornItems(net!.snap!.gear[net!.slot] ?? {}, net!.snap!.rarity[net!.slot] ?? {});
   const hearts = p.max - stats(level, loadoutOf({ level, items: before })).hp;
-  if (!menuOpen()) { menu.clear(); $('gear-menu').hidden = false; held.clear(); tapped = false; }
+  if (!menuOpen()) { menu.clear(); $('gear-menu').hidden = false; held.clear(); tapped = tappedSpin = false; }
   menu.busy = false;
   if (moved) menu.say(`${itemName(moved.key)} ${moved.slot ? 'equipped' : 'taken off'}.`);
   menu.show({ level, items, hearts });
@@ -423,7 +434,7 @@ function showItems(items: RunItem[]) {
 }
 function closeMenu() {
   $('gear-menu').hidden = true;
-  changed = null; held.clear(); tapped = false;
+  changed = null; held.clear(); tapped = tappedSpin = false;
   net?.pause(false);
 }
 $('open-menu').onclick = () => { $('open-menu').blur(); toggleMenu(); };

@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, horned beetles, which give XP, and Sid, a boss by the stairs who drops the Zelda master sword. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** forest assets, the art of the dungeons. After that, the stat system: the database has columns for health, attack and luck points, but nothing uses them yet. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** the stats. Mana and the spin attack it pays for are built, but not tried in live play. Points at level-up come next. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -25,8 +25,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | --- | --- |
 | Arena combat | Real time, starting with 1v1 |
 | What wins fights | Mostly training, not skill. The controls stay simple |
-| Actions | Move, attack, and block if a shield is equipped |
-| Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. The mouse does not aim: you face the way you last moved |
+| Actions | Move, attack, block if a shield is equipped, and a spin attack that costs mana |
+| Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. Spin attack with L or E, in dungeons only. The mouse does not aim: you face the way you last moved |
 | Art style | Pixel art with two art pixels for each world pixel, so gear is easy to see on the character. The world, speeds and hitboxes did not change |
 | Biomes | The full game will have several. The forest comes first, and all dungeons use it for now. The arena keeps its stone room |
 | Dungeon shape | No rigid square walls: corners are cut at 45 degrees, and walls bulge |
@@ -52,7 +52,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Arena stakes | A wager of gold, items or both. Each player offers what they are willing to lose, and both must press Agree |
 | Money | In-game gold only |
 | Levelling up | Automatic. Each level needs 100 more XP than the last: 100 for level 2, 200 more for level 3, and so on. Level 10 is the highest and takes 4,500 XP in total |
-| Stats | Health, attack and luck to start with, shown on the main page. Levelling up will give points to put into them, on top of the automatic growth, which stays as it is. Luck has no effect until its system is designed |
+| Stats | Health, attack and luck to start with, then mana, shown on the main page. Levelling up will give points to put into them, on top of the automatic growth, which stays as it is. Luck has no effect until its system is designed |
 | Gold's later use | A market for items and stat upgrades |
 
 ### Suggested, not confirmed
@@ -274,7 +274,14 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**In progress, chosen by the developer: forest assets.** The art is in `src/client/forest.ts`. Built first, at the developer's request: castle ruins and vines.
+**Built last: mana and the spin attack.** The developer agreed to these numbers, but has not played with them yet:
+
+- 20 mana at level 1 and 4 more for each level. A spin costs 10. Mana comes back at 1 a second, plus 4 for each monster beaten. The numbers are in `RULES`; the amount for each level is in `stats`.
+- A spin hits everything within 24 pixels once, for the damage of a normal hit, and pushes it outward. It also goes through beetle shells. That last part was added while building, because most rooms have only one beetle, so check it with the developer.
+- Mana works in dungeons only. `Run` hands it out and `spawn` gives none, so nobody can spin in the arena.
+- `stat_mana` (migration 008) holds points put into mana. The plan is 4 mana for each point. Nothing uses it yet, like the other stat columns.
+
+**Paused: forest assets.** The art is in `src/client/forest.ts`. Built first, at the developer's request: castle ruins and vines.
 
 - Sid's room and about a third of the others are ruins (`ruins` in `dungeon.ts`), never the first room.
 - Each has broken walls or columns near its corners. They are solid: map tile `r`. Beetles that charge into them are stunned.
@@ -283,11 +290,11 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Suggested next, not confirmed: stairs and chests that fit the ruins, a camp for Sid, landmarks such as a pond or a giant tree, a thicker forest edge, and small animals.
 
-**After that: the stat system.** Players will put points from levelling up into health, attack and luck, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack` and `stat_luck` on `characters` (migration 007). They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
+**Next: points at level-up.** Players will put points from levelling up into health, attack, luck and mana, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack`, `stat_luck` (migration 007) and `stat_mana` (008) on `characters`. They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
 
 How stats work today:
 
-- There are three: health, attack and defense. The level sets them, always the same way, and worn gear adds to them. Players choose nothing when they level up.
+- There are four: health, attack, defense and mana. The level sets them, always the same way, and worn gear adds to them. Players choose nothing when they level up.
 - Level 1 has 40 health, 5 attack and 0 defense. Each level adds 12, 2 and 2. These are approved numbers, so changing them needs a yes.
 - `stats` in `rules.ts` works them out and `loadoutOf` in `items.ts` adds up the gear. The server, the main page and the gear menu all use both, so a new source of stats belongs there.
 - Speed, double damage and the other effects come only from gear and work only in dungeons.

@@ -120,10 +120,10 @@ function strike(b: Beetle, p: Player): BeetleEvent {
 }
 
 // The player's sword lands on it. big: it was stunned, so the shell did not help. times: 2 for a critical hit.
-// slay: one hit takes all the health it has left.
+// A spin attack goes through the shell and pushes outward. slay: one hit takes all the health it has left.
 export function hitBeetle(b: Beetle, p: Player, times = 1, slay = false) {
-  const big = b.mode === 'stun', [dx, dy] = DIRS[p.face], push = b.boss ? 0.4 : big ? 0.5 : 2.2;
-  const n = slay ? b.hp : damage(p.atk * (big ? 1 : (b.boss ? BOSS : BEETLE).shell), b.def) * times;
+  const big = b.mode === 'stun', away = Math.hypot(b.x - p.x, b.y - p.y) || 1, [dx, dy] = p.spin ? [(b.x - p.x) / away, (b.y - p.y) / away] : DIRS[p.face], push = b.boss ? 0.4 : big ? 0.5 : 2.2;
+  const n = slay ? b.hp : damage(p.atk * (big || p.spin ? 1 : (b.boss ? BOSS : BEETLE).shell), b.def) * times;
   b.hp = Math.max(0, b.hp - n); b.flash = 8;
   if (b.mode !== 'charge') { b.vx = dx * push; b.vy = dy * push; }
   return { n, big };

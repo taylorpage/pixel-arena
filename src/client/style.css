@@ -49,12 +49,13 @@ button.slot.found,button.slot.found:hover{background:#5c2028}button[aria-pressed
 .at-risk{color:#ff9d91}
 .dungeon-loot{margin:0 0 10px}
 .facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 0;color:var(--soft)}.gold{color:#f8e26a}
+.mana{margin-top:6px}.mana .bar{height:8px}#p0 .mana .bar i,#p1 .mana .bar i{background:#4f9dff}#p0 .mana.low .bar i,#p1 .mana.low .bar i{background:#5d6f96}
 .bar.xp{margin-top:10px}.bar.xp i{background:#f8e26a}.hud .bar.xp{margin-top:0}.hud .bar.xp i{transition:width .3s}#dungeon-xp .name{flex-wrap:wrap;column-gap:12px}.xp-text{margin:4px 0 0;font-size:14px}
 @media (prefers-reduced-motion:reduce){.hud .bar.xp i{transition:none}}
 #home-name{font-size:30px;margin:0;overflow-wrap:anywhere}
 .portrait canvas,.slot canvas{display:block;image-rendering:pixelated}
 .portrait{position:relative;overflow:hidden;background:#4c7f7b}.portrait canvas{position:absolute;top:50%;width:100%;transform:translateY(-50%)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 20px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:14px 0 20px}
 .stats div{background:var(--bg);padding:8px 10px}
 .stats dt{color:var(--soft);font-size:14px}.stats dd{margin:0;font:700 24px/1.1 "Pixelify Sans",ui-monospace,monospace}.stats .extra{min-height:1.5em;font:13px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;color:#9fd6a8}
 .doll{display:grid;grid-template-columns:64px 1fr 64px;gap:10px;margin-top:14px}

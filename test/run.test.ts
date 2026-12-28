@@ -5,7 +5,7 @@ import { BEETLE, BOSS, beetle, boss, hitBeetle, stepBeetle, waiting, type Beetle
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
-import { IDLE, MAP, RULES, T, solid, spawn, stepPlayer, xpForLevel, type Player } from '../src/shared/rules.js';
+import { IDLE, MAP, RULES, T, solid, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
 import { CHEST, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
@@ -357,6 +357,38 @@ test('the master sword beats anything in one hit, and only when worn', () => {
   const strong = sid([sword]); strong.swing(); assert.equal(strong.b.hp, 0);
   const weak = sid([...STARTER, { ...sword, slot: null }]); weak.swing(); assert.ok(weak.b.hp > 0 && weak.b.hp < weak.b.max);
   assert.equal(ITEMS['master-sword'].chest, false);
+});
+// One beetle on each side of the player, who has a full bar of mana.
+function between() {
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), { p } = run, sides = [-20, 20].map(x => ({ ...beetle(p.x + x, p.y, 1), t: 9999 }));
+  run.monsters = sides; p.face = 'right';
+  let seq = 0;
+  const press = (input: Partial<Input>, ticks = 30) => { for (let i = 0; i < ticks; i++) { run.input({ seq: ++seq, view: run.tick, ...IDLE, ...(i ? {} : input) }); run.step(); } };
+  return { run, p, sides, press };
+}
+test('a spin attack costs mana, hits all around, once each, and goes through shells', () => {
+  const plain = between(); plain.press({ attack: true });
+  assert.deepEqual(plain.sides.map(b => b.max - b.hp), [0, 2]); assert.equal(plain.p.mana, 20);
+  const { p, sides, press } = between();
+  press({ spin: true }, 1); assert.ok(p.spin); assert.ok(p.mana > 9.9 && p.mana < 10.1);
+  press({}, 30);
+  assert.deepEqual(sides.map(b => b.max - b.hp), [5, 5]); assert.ok(!p.spin && !p.swing);
+  assert.ok(sides[0].x < p.x - 20 && sides[1].x > p.x + 20, 'it pushes them outward');
+});
+test('mana runs out, comes back with time and with each monster beaten, and grows with the level', () => {
+  const { run, p, sides, press } = between(); run.monsters = [];
+  press({ spin: true }); press({ spin: true }); press({ spin: true }, 1);
+  assert.ok(!p.swing && p.mana < 10, 'too little for a third');
+  const before = p.mana; press({}, 120); assert.ok(Math.abs(p.mana - before - 2) < 0.1);
+  run.monsters = [sides[1]]; sides[1].hp = 1; sides[1].x = p.x + 15; sides[1].y = p.y; p.mana = 0;
+  press({ attack: true }); assert.ok(p.mana > 4 && p.mana < 5);
+  press({}, 60 * 30); assert.equal(p.mana, 20);
+  assert.equal(new Run('a', 'Bot', STARTER, xpForLevel(10), () => 3, () => 7, newId).p.maxMana, 56);
+});
+test('there is no mana in the arena, so no spin attacks', () => {
+  const p = spawn(0, { level: 10, shield: true });
+  for (let t = 0; t < 600; t++) assert.equal(stepPlayer(p, { ...IDLE, spin: t % 2 === 0 }), false);
+  assert.deepEqual([p.mana, p.maxMana, p.spin, p.swing], [0, 0, false, 0]);
 });
 test('levels gained count from the next dungeon, which starts fresh', () => {
   let seed = 0;

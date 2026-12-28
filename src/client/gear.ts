@@ -100,7 +100,7 @@ export class GearView {
     this.part('stats').replaceChildren(...STATS.map(([label, k]) => {
       const extra = now[k] - base[k];
       return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `${signed(extra)} from gear` : ''));
-    }));
+    }), el('div', '', el('dt', '', 'Mana'), el('dd', '', String(now.mana)), el('dd', 'extra', '')));
     for (const [list, slots] of [['armor', SLOTS.slice(0, 4)], ['hands', SLOTS.slice(4)]] as const) {
       this.part(list).replaceChildren(...slots.map(slot => {
         const item = this.wornIn(slot);

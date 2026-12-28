@@ -36,18 +36,23 @@ export const RULES = {
   guardRegen: 0.8,
   guardWait: 25,        // delay before guard comes back
   breakStagger: 40,     // you are stuck this long when your guard breaks
+  spinReach: 24,        // how far a spin attack reaches, all around you
+  spinCost: 10,         // mana
+  manaRegen: 1 / 60,    // per tick: 1 a second
+  manaKill: 4,          // mana back for each monster beaten
   countdown: 150,
   maxRewind: 18,        // lag compensation limit: 300 ms
 };
 
 export type Face = 'up' | 'down' | 'left' | 'right';
-export type Input = { x: number; y: number; attack: boolean; block: boolean };
+export type Input = { x: number; y: number; attack: boolean; block: boolean; spin?: boolean };
 export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean }; // hp, atk and def: added by gear. speed multiplies walking
 export type Player = {
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number; shield: boolean;
   swing: number; hit: boolean; held: boolean; safe: number;
   blocking: boolean; guard: number; wait: number; broken: boolean; stagger: number;
+  mana: number; maxMana: number; spin: boolean; spinHeld: boolean; // spin: the current swing goes all around. Only dungeons give mana, so there is none of this in the arena
   speed: number; endless: boolean; // from gear, in dungeons only. endless: hits land but take no health
 };
 
@@ -66,7 +71,7 @@ export function levelFor(xp: number) {
 
 // Stats come from training, plus whatever gear adds.
 export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; atk?: number; def?: number } = {}) =>
-  ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def });
+  ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def, mana: 20 + 4 * (l - 1) });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
 
 export function spawn(slot: number, { level, shield, speed = 1, endless = false, ...gear }: Loadout): Player {
@@ -76,6 +81,7 @@ export function spawn(slot: number, { level, shield, speed = 1, endless = false,
     level, hp: s.hp, max: s.hp, atk: s.atk, def: s.def, shield,
     swing: 0, hit: false, held: false, safe: 0,
     blocking: false, guard: RULES.guard, wait: 0, broken: false, stagger: 0,
+    mana: 0, maxMana: 0, spin: false, spinHeld: false,
     speed, endless,
   };
 }
@@ -137,14 +143,17 @@ export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boo
   }
   let started = false;
   const pressed = input.attack && !p.held;
-  p.held = input.attack; // holding attack does not repeat it
+  const whirl = !!input.spin && !p.spinHeld;
+  p.held = input.attack; p.spinHeld = !!input.spin; // holding a button does not repeat it
+  if (!p.swing) p.spin = false; // it ended, or a hit cut it short
   p.blocking = false;
   if (!live) return false;
 
   if (p.stagger) {
     p.stagger--; p.swing = 0;
   } else {
-    if (pressed && !p.swing) { p.swing = 1; p.hit = false; started = true; }
+    if (whirl && !p.swing && p.mana >= R.spinCost) { p.mana -= R.spinCost; p.swing = 1; p.spin = true; p.hit = false; started = true; }
+    else if (pressed && !p.swing) { p.swing = 1; p.hit = false; started = true; }
     else if (p.swing) p.swing = p.swing >= R.windup + R.active + R.recover ? 0 : p.swing + 1;
     p.blocking = input.block && p.shield && !p.swing && !p.broken;
 
@@ -162,6 +171,7 @@ export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boo
     }
   }
 
+  p.mana = Math.min(p.maxMana, p.mana + R.manaRegen);
   if (p.blocking) {
     p.guard -= R.guardDrain; p.wait = R.guardWait;
     if (p.guard <= 0) breakGuard(p);
@@ -179,6 +189,7 @@ export function breakGuard(p: Player) {
 
 // Does a's sword reach a target standing at (x, y)? wide: half the target's width.
 export function reaches(a: Player, x: number, y: number, wide = HW) {
+  if (a.spin) return Math.hypot(x - a.x, y - a.y) < RULES.spinReach + wide;
   const [dx, dy] = DIRS[a.face];
   const ahead = (x - a.x) * dx + (y - a.y) * dy;
   const aside = Math.abs((x - a.x) * dy) + Math.abs((y - a.y) * dx);

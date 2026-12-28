@@ -134,6 +134,7 @@ export class Run {
     this.random = seeded(this.dungeon.seed ^ 0x5bd1e995); // its own rolls, apart from the ones that made the map
     this.items = [...this.owned]; // without anything found but not carried out, and wearing what they wore before
     this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
+    this.p.mana = this.p.maxMana = stats(level).mana;
     // One beetle in every room except the first, at least a tile away from the walls. Sid has the room with the stairs to himself.
     const { exit } = this.dungeon, last = (r: Room) => exit.x >= r.x * T && exit.x < (r.x + r.w) * T && exit.y >= r.y * T && exit.y < (r.y + r.h) * T;
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
@@ -156,6 +157,7 @@ export class Run {
     const kind = b.boss ? BOSS : BEETLE, n = Math.round(kind.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
+    this.p.mana = Math.min(this.p.maxMana, this.p.mana + RULES.manaKill);
     this.heal(Math.round(this.p.max * (kind.heal + this.perks.heal)) + extra);
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
