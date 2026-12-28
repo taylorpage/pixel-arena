@@ -3,7 +3,7 @@
 // No drawing and no browser APIs, so test bots use this same class.
 import { Client, type Room } from '@colyseus/sdk';
 import type { Beetle } from '../shared/beetle.js';
-import { brush, makeDungeon, type Dungeon } from '../shared/dungeon.js';
+import { brush, makeDungeon, type Biome, type Dungeon } from '../shared/dungeon.js';
 import type { FightEvent, Snapshot } from '../shared/fight.js';
 import type { RunItem, Slot } from '../shared/items.js';
 import { RULES, TPS, stepPlayer, type Input, type Player } from '../shared/rules.js';
@@ -56,9 +56,9 @@ export class NetGame {
   private down = new Pipe(this.wait);
   private timer?: ReturnType<typeof setInterval>;
 
-  async connect(url: string, headers?: Record<string, string>, where: 'arena' | 'dungeon' = 'arena') {
+  async connect(url: string, headers?: Record<string, string>, where: 'arena' | 'dungeon' = 'arena', biome: Biome = 'forest') {
     const client = new Client(url, headers ? { headers } : undefined);
-    this.room = await (where === 'arena' ? client.joinOrCreate(where) : client.create(where));
+    this.room = await (where === 'arena' ? client.joinOrCreate(where) : client.create(where, { biome }));
     this.room.onMessage('snap', (s: Snapshot) => this.down.push(() => this.receive(s)));
     this.room.onMessage('items', (items: RunItem[]) => this.down.push(() => this.onItems(items)));
     this.room.onMessage('pong', (t: number) => this.down.push(() => { this.ping = performance.now() - t; }));
@@ -98,7 +98,7 @@ export class NetGame {
     const est = s.tick - performance.now() * perMs;
     this.offset = this.offset === null || Math.abs(est - this.offset) > 30 ? est : this.offset + (est - this.offset) * 0.05;
     const d = s.dungeon, moved = !!d && d.seed !== this.dungeon?.seed;
-    if (moved) { this.dungeon = makeDungeon(d.seed); this.buffer = []; this.thick = brush(this.dungeon, i => this.cut.has(i)); } // the same map the server made
+    if (moved) { this.dungeon = makeDungeon(d.seed, d.biome); this.buffer = []; this.thick = brush(this.dungeon, i => this.cut.has(i)); } // the same map the server made
     this.cut = new Set(d?.cut);
     this.buffer.push({ tick: s.tick, p: s.players[1 - this.slot] ?? null, monsters: d?.monsters ?? [] });
     if (this.buffer.length > 60) this.buffer.shift();

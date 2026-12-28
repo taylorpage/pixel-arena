@@ -36,6 +36,15 @@ export const FOREST = {
 };
 export type ForestKind = keyof typeof FOREST;
 
+// The monsters of the volcano. Each fights exactly like one of the forest, so both places are equally hard: a slime of lava that hops,
+// a burning hound, a bat with wings of fire, a scorpion, a ram that charges, a golem of rock, and a small volcano that walks.
+export const LIKE = { magma: 'sporeling', hound: 'wolf', firebat: 'bat', scorpion: 'spider', ram: 'boar', golem: 'bear', cone: 'stumpling' } as const;
+export type VolcanoKind = keyof typeof LIKE;
+export type SmallKind = ForestKind | VolcanoKind;
+export const likeOf = (kind: SmallKind): ForestKind => (LIKE as Partial<Record<SmallKind, ForestKind>>)[kind] ?? kind as ForestKind;
+export const VOLCANO = Object.fromEntries(Object.entries(LIKE).map(([kind, like]) => [kind, { ...FOREST[like], name: kind }])) as Record<VolcanoKind, (typeof FOREST)[ForestKind]>;
+const KINDS: Record<SmallKind, (typeof FOREST)[ForestKind]> = { ...FOREST, ...VOLCANO };
+
 // Sid, the boss: a huge man with long black hair and a beard. He fights like a beetle without a shell, but he also slams the
 // ground around him, and below half health he gets angry: faster, with shorter warnings.
 export const BOSS = {
@@ -50,7 +59,7 @@ export const BOSS = {
 };
 
 export type Beetle = {
-  boss?: boolean; kind?: ForestKind; // neither: a horned beetle
+  boss?: boolean; kind?: SmallKind; // neither: a horned beetle
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number;
   mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam'; t: number; dx: number; dy: number; flash: number;
@@ -59,7 +68,7 @@ export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block'
 
 // 10 health for each XP at level 1, and 3 more with each level. xp: what it gives at level 1.
 export const healthFor = (xp: number, level: number) => xp * (10 + 3 * (level - 1));
-export const kindOf = (b: Beetle) => (b.boss ? BOSS : b.kind ? FOREST[b.kind] : BEETLE);
+export const kindOf = (b: Beetle) => (b.boss ? BOSS : b.kind ? KINDS[b.kind] : BEETLE);
 
 export function beetle(x: number, y: number, level: number): Beetle {
   const hp = healthFor(BEETLE.xp, level);
@@ -69,8 +78,8 @@ export function beetle(x: number, y: number, level: number): Beetle {
   };
 }
 
-export function forester(kind: ForestKind, x: number, y: number, level: number): Beetle {
-  const b = beetle(x, y, level), K = FOREST[kind], hp = healthFor(K.xp, level);
+export function forester(kind: SmallKind, x: number, y: number, level: number): Beetle {
+  const b = beetle(x, y, level), K = KINDS[kind], hp = healthFor(K.xp, level);
   return { ...b, kind, hp, max: hp, atk: Math.round(b.atk * K.atk), t: K.firstWait };
 }
 

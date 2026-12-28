@@ -1,4 +1,5 @@
 // A whole online fight, as the server sees it. No network code, so tests can run it directly.
+import type { Biome } from './dungeon.js';
 import type { Beetle } from './beetle.js';
 import { Controls } from './controls.js';
 import type { Gear, GearRarity, Rarity } from './items.js';
@@ -16,7 +17,7 @@ export type Snapshot = {
   tick: number; phase: Phase; t: number; winner: number; left: boolean;
   ids: (string | null)[]; names: (string | null)[]; gear: (Gear | null)[]; rarity: (GearRarity | null)[]; ready: boolean[]; ack: number[];
   players: (Player | null)[]; events: FightEvent[];
-  dungeon?: { seed: number; monsters: Beetle[]; opened: boolean[]; cut: number[]; drops: Drop[]; loot: string[]; gold: number; xp: number; total: number; level: number }; // cut: which bushes. xp and gold: earned here. See run.ts
+  dungeon?: { seed: number; biome: Biome; monsters: Beetle[]; opened: boolean[]; cut: number[]; drops: Drop[]; loot: string[]; gold: number; xp: number; total: number; level: number }; // cut: which bushes. xp and gold: earned here. See run.ts
 };
 type Slot = {
   id: string; name: string; loadout: Loadout; gear: Gear; rarity: GearRarity; p: Player; ready: boolean; controls: Controls;

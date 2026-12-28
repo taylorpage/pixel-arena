@@ -1,7 +1,7 @@
 // One player's trip through a dungeon, as the server sees it. No network code, so tests can run it directly.
-import { BEETLE, BOSS, FOREST, beetle, boss, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
+import { BEETLE, BOSS, FOREST, VOLCANO, beetle, boss, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type SmallKind } from './beetle.js';
 import { Controls } from './controls.js';
-import { brush, makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
+import { brush, makeDungeon, seeded, type Biome, type Dungeon, type Room } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
 import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
@@ -12,6 +12,8 @@ export const CHEST = { hp: 10, reach: 12, gear: 0.5 };
 // Bushes fall to one hit. Some leave a small heart, which gives back a share of full health, or one gold coin.
 // heart and coin: how often. wide: half a bush. Distances are in pixels.
 export const BUSH = { heart: 0.025, coin: 0.035, heal: 0.1, wide: 7, reach: 12 };
+// Standing in lava burns this share of full health, about twice a second. Monsters do not mind it.
+export const LAVA = 0.08;
 export const REVIVE = { hp: 0.5, safe: 90 }; // the share of full health you get up with, and ticks without damage
 
 export class Run {
@@ -44,7 +46,7 @@ export class Run {
   // nextSeed, which the browser knows, or a player could work out what every chest holds.
   // owned is what the character has saved. newId names each item found, and it is saved under that name.
   constructor(private id: string, private name: string, private owned: Item[], private xp: number,
-    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string, private withBoss = false) { this.begin(); }
+    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string, private withBoss = false, private biome: Biome = 'forest') { this.begin(); }
 
   get loot() { return this.items.filter(i => i.found).map(i => i.key); }
 
@@ -125,6 +127,13 @@ export class Run {
       this.emit('hit', -1, thorns, b);
       if (b.hp <= 0) this.reward(b);
     }
+    // Both feet must be in it, so its edge is safe.
+    if (!p.safe && p.hp > 0 && [-3, 3].every(dx => map[Math.floor((p.y + 3) / T)]?.[Math.floor((p.x + dx) / T)] === 'l')) {
+      const n = Math.max(1, Math.round(p.max * LAVA));
+      if (!p.endless) p.hp = Math.max(0, p.hp - n);
+      p.safe = RULES.hurtSafe;
+      this.emit('hurt', 0, n);
+    }
     this.trail.push(this.monsters.map(({ x, y }) => ({ x, y })));
     if (this.trail.length > RULES.maxRewind + 1) this.trail.shift();
     if (p.hp <= 0 && this.perks.revive && !this.revived) {
@@ -141,7 +150,7 @@ export class Run {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
       ids: [this.id], names: [this.name], gear: [gearOf(this.items)], rarity: [gearRarity(this.items)], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], cut: [...this.cut], drops: [...this.drops], loot: this.loot, gold: this.gold, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, biome: this.biome, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], cut: [...this.cut], drops: [...this.drops], loot: this.loot, gold: this.gold, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -149,7 +158,7 @@ export class Run {
 
   private begin() {
     const level = levelFor(this.xp); // levels gained in the last dungeon count from here
-    this.dungeon = makeDungeon(this.nextSeed());
+    this.dungeon = makeDungeon(this.nextSeed(), this.biome);
     this.random = seeded(this.dungeon.seed ^ 0x5bd1e995); // its own rolls, apart from the ones that made the map
     this.items = [...this.owned]; // without anything found but not carried out, and wearing what they wore before
     this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
@@ -166,8 +175,8 @@ export class Run {
     });
     const guarded = (i: number) => i % 4 === 2;
     this.monsters = places.filter((_, i) => guarded(i)).map(({ x, y }) => beetle(x, y, level));
-    // Many more roam the rest of the forest, about three for each room. The kinds take turns, so every dungeon has all of them.
-    const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, 3 * places.length - this.monsters.length, last)];
+    // Many more roam the rest of the dungeon, about three for each room. The kinds take turns, so every dungeon has all of them.
+    const kinds = Object.keys(this.biome === 'volcano' ? VOLCANO : FOREST) as SmallKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, 3 * places.length - this.monsters.length, last)];
     this.monsters.push(...small.map(({ x, y }, i) => forester(kinds[i % kinds.length], x, y, level)));
     if (this.withBoss) this.monsters.push(boss(exit.x, exit.y - 32, level)); // just behind the stairs, where nothing else ever stands
     this.opened = this.dungeon.chests.map(() => false);

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEETLE, BOSS, FOREST, beetle, boss, forester, healthFor, hitBeetle, kindOf, stepBeetle, waiting, type Beetle, type ForestKind } from '../src/shared/beetle.js';
+import { BEETLE, BOSS, FOREST, VOLCANO, beetle, boss, forester, healthFor, hitBeetle, kindOf, stepBeetle, waiting, type Beetle, type ForestKind } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, solid, move, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
-import { BUSH, CHEST, REVIVE, Run } from '../src/shared/run.js';
+import { BUSH, CHEST, LAVA, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
 const STARTER: Item[] = [{ id: 'sword', key: 'training-sword', rarity: 'common', slot: 'weapon' }, { id: 'shield', key: 'wooden-shield', rarity: 'common', slot: 'shield' }];
@@ -494,4 +494,27 @@ test('Sid cannot walk through a tree, though he is wider than its trunk', () => 
       assert.ok(Math.abs(b.x - tree.x) > T / 2 + BOSS.hw - 1 || Math.abs(b.y - tree.y) > T / 2 + BOSS.hh - 1, `he stands in the tree, coming from ${k}`);
     }
   }
+});
+test('lava burns whoever stands in it, but not at its edge, and not with unlimited health', () => {
+  for (const endless of [false, true]) {
+    const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId, false, 'volcano'), { p, dungeon: { map } } = run;
+    const y = map.findIndex(row => row.includes('ll')), x = map[y].indexOf('ll');
+    run.monsters = []; p.endless = endless;
+    Object.assign(p, { x: x * T + 1, y: (y + 0.5) * T }); run.step();
+    assert.equal(p.hp, p.max, 'one foot is still dry');
+    p.x = (x + 1) * T; run.step();
+    const once = p.max - Math.round(p.max * LAVA);
+    assert.equal(p.hp, endless ? p.max : once);
+    assert.equal(run.snapshot().events.filter(e => e.type === 'hurt').length, 1);
+    run.step(); assert.equal(p.hp, endless ? p.max : once, 'not again at once');
+    for (let t = 0; t < 60 * 20; t++) { run.input({ seq: t + 1, view: run.tick, ...IDLE }); run.step(); }
+    assert.equal(run.over, !endless); assert.equal(run.won, false);
+  }
+});
+test('the volcano has monsters of its own, which fight like those of the forest', () => {
+  const make = (biome: 'forest' | 'volcano') => new Run('a', 'Bot', STARTER, 0, () => 5, () => 7, newId, true, biome).monsters.filter(m => m.kind);
+  const hot = make('volcano'), cold = make('forest');
+  assert.deepEqual(new Set(hot.map(m => m.kind)), new Set(Object.keys(VOLCANO)));
+  assert.equal(hot.length, cold.length);
+  assert.deepEqual(hot.slice(0, 7).map(m => [{ ...kindOf(m), name: '' }, m.hp, m.atk]), cold.slice(0, 7).map(m => [{ ...kindOf(m), name: '' }, m.hp, m.atk]));
 });

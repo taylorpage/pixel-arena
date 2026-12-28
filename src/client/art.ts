@@ -134,7 +134,7 @@ export function beetleFrames(): [string, HTMLCanvasElement][] {
 }
 
 // The same picture, all in white, for the moment it is hit.
-const white = (from: HTMLCanvasElement) => {
+export const white = (from: HTMLCanvasElement) => {
   const { c, x } = canvas(from.width, from.height);
   x.drawImage(from, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
   return c;

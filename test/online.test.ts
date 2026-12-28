@@ -225,6 +225,17 @@ test('a dungeon runs on the server, saves XP, and counts as playing', async () =
   await database().query('UPDATE characters SET xp = 0 WHERE id = $1', [accounts[0].characterId]);
 });
 
+test('a player can choose the volcano, and anything unknown is a forest', async () => {
+  const headers = { Cookie: accounts[0].cookie, Origin: CLIENT_ORIGIN };
+  for (const [ask, get] of [['volcano', 'volcano'], ['moon', 'forest']]) {
+    const n = new NetGame();
+    await n.connect(URL, headers, 'dungeon', ask as 'volcano');
+    for (const end = Date.now() + 5000; !n.dungeon;) { assert.ok(Date.now() < end, 'timed out'); await new Promise(r => setTimeout(r, 10)); }
+    assert.deepEqual(n.dungeon, makeDungeon(n.snap!.dungeon!.seed, get as 'volcano'));
+    await n.leave();
+  }
+});
+
 test('the gear menu pauses a dungeon and changes what you wear, over the network', async () => {
   const n = new NetGame(), headers = { Cookie: accounts[0].cookie, Origin: CLIENT_ORIGIN };
   let items: RunItem[] | null = null;
