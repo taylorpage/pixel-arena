@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (27 December 2026):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms and one monster, the horned beetle, which gives XP. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon.
 
-**Current focus:** colors that highlight weapons and other items by how rare or strong they are. See [Next session](#next-session).
+**Current focus:** item rarity, with colors and better bonuses, is built. The developer has not seen it in play yet. Items have their own page: [ITEMS.md](./ITEMS.md). See [Next session](#next-session).
 
 ## The game
 
@@ -38,6 +38,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. It is red, because it can still be lost. Dying, leaving or starting a new dungeon puts you back in what you wore before |
 | Beetle XP | 4 times the beetle's level, so a level takes two or three dungeons |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
+| Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
 | Holding block too long | Breaks your guard. You cannot block again until it refills |
@@ -68,7 +69,7 @@ Check these with the developer before building them.
 2. Does the market sell players' items, only the game's, or both?
 3. Must both wager offers be worth about the same?
 4. Is there a limit on stats bought with gold?
-5. Are the item bonuses in `src/shared/items.ts` right? They are guesses. A full iron set with the iron shield gives 6 defense and 1 attack, about three levels' worth of defense.
+5. Are the item bonuses, the rarity of each item and the strength of each rarity right? They are guesses. A full iron set with the iron shield gives 6 defense and 1 attack, about three levels' worth of defense.
 
 ## Build order
 
@@ -89,7 +90,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Levels:** worked out from saved XP by `levelFor` in `src/shared/rules.ts`. The database has no level column. In a dungeon, a meter shows your level and XP live, and reaching a level is announced on screen. The extra strength still waits for the next dungeon.
 - **Items:** 49 of them, in `src/shared/items.ts`. Chests can hold 45: all but the two starter pieces and the two testing items. Selecting one shows how stats would change before equipping it. A weapon can be swapped but not removed. When both accessory slots are full, the player picks which to replace.
 - **Item effects:** added on 27 December 2026 with 31 items meant for testing, until the developer brings their own ideas. Health back with each hit, thorns, double damage, extra XP, more healing from beetles, bigger hearts, slow healing, a second life and more speed. Effects work in dungeons only and add up, except speed, where the fastest piece counts. Some gear has a price, such as attack for less health. Those plus and minus stats count in the arena too.
-- **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Basic gear (`common` in `items.ts`: starter, leather and iron) is not named. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Name colors by rarity or strength come later.
+- **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Common gear (starter, leather and iron) is not named; the rest is in the color of its rarity. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Rarity also colors slots, item details and chest finds, and makes weapons glow.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
 - **Dungeons:** opened from the main page and run by the server. They look like a forest: clearings and paths between trees, with slopes instead of square corners, stumps and boulders to walk around, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a horned beetle in every room except the first, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. The page asks before you leave while carrying gear. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
@@ -130,9 +131,7 @@ If something does not start:
 - Each feature gets its own branch, such as `feat/armor-slots`, then a fast-forward merge into `main`. Commit messages follow [COMMIT_CONVENTIONS.md](./COMMIT_CONVENTIONS.md).
 - `npm run dev` restarts the server on every change to its files, and the server applies new migrations to the local database when it starts. Finish a migration before saving it there.
 - Never edit a migration that has been applied. Add the next number instead.
-- To add an item: add it to `ITEMS` (with `drop` if chests should hold it) in `src/shared/items.ts` and give it art in `ICONS` in `src/client/art.ts`. Its colors there are also used on the character. The `metal` pattern there lists the key beginnings drawn as metal plates, such as `iron-`; all others look like leather. No migration needed.
-- To add an item effect: add it to `NO_PERKS` in `items.ts`, describe it in `PERKS` in `gear.ts`, and make it work in `run.ts`. Only the server uses effects, so they need no prediction. The exception is speed, which is part of the player.
-- To add an equipment slot: add it to `SLOTS` in `items.ts`, name it in `gear.ts`, and write a migration, because the database checks slot names.
+- To add an item, an effect, a rarity or an equipment slot, follow [ITEMS.md](./ITEMS.md). A test checks its table against the game.
 - To run the slow online tests faster, run them in groups at the same time with `--test-name-pattern`, giving each group its own `TEST_PORT`.
 - To check the pages without playing by hand, build a scratch copy where `trainer` from `test/trainer.ts` supplies the inputs in `main.ts`, and drive it in headless Chrome against a separate server port and a throwaway account.
 - The tests do not cover the browser pages. Check those by hand: an invisible arena once got through with every test passing.
@@ -145,7 +144,8 @@ If something does not start:
 | `src/server/characters.ts` | Saved characters: creating them, giving items, equipping, saving fight results |
 | `src/server/database.ts` | PostgreSQL connection. Applies each file in `src/server/migrations/` once, at startup |
 | `src/server/give.ts` | `npm run give`: developer tool that hands out items, gold and XP |
-| `src/shared/items.ts` | Every item and its bonuses, and how gear changes a fighter |
+| `ITEMS.md` | How items, rarity and bonuses work, and a table of every item |
+| `src/shared/items.ts` | Every item, its rarity and its bonuses, and how gear changes a fighter |
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page after sign-in: character, record, gold and XP, and saving gear changes |
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
@@ -230,7 +230,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
-- `drop` in `items.ts` says how often chests hold each item: leather most, dragon armor and the phoenix feather least. About half of the gear found is one of the 31 newer items. These are first guesses too, and do not depend on level.
+- `drop` in `items.ts` says how often chests hold each item: leather most, dragon armor and the phoenix feather least. About half of the gear found is one of the 31 newer items. These are first guesses too, and do not depend on level or, for now, on rarity.
 - The server rolls loot from its own secret number and tells the browser what a chest held only once it is open. `saveRun` in `characters.ts` saves a dungeon's gear, and what the player wears, all together.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
@@ -261,15 +261,13 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Next step, chosen by the developer: highlight weapons and items with colors,** based on how rare or strong they are, so that other players can see how cool an item is.
+**Built last: item rarity,** with colors, a glow on weapons and better bonuses. How it works is in [ITEMS.md](./ITEMS.md). Ask what the developer thinks of:
 
-Known so far:
+- which rarity each item has. They follow the old chest odds, so only two legendary items can be found, and no weapon or shield is legendary
+- how much stronger rare gear is, which also counts in the arena
+- the colors and the glow
 
-- The names in the corner of the game are the first place for it (`wornText` in `gear.ts`, `.worn` in `style.css`). They are all cream now, and were made with these colors in mind.
-- The developer wants names there, not icons. A row of small icons was built first and turned down.
-- `common` in `items.ts` marks starter, leather and iron gear, which is not named on screen. There are no other tiers yet.
-
-Ask before building: which tiers and colors (such as rare, epic and legendary), and which items go in each. Also worth asking: should the colors show in the backpack, on chest finds and on the weapon in the hero's hand too, and should the tier decide how often chests drop an item, in place of `drop`? Red already means gear that can still be lost in a dungeon, and green and red are used for bonuses and penalties, so tier colors should not be mistaken for those.
+The developer expects the way an item gets its rarity to change. `newRarity` in `items.ts` is the one place to do it. They turned down small icons in the corner of the game and want names there.
 
 Built on 27 December 2026 and merged into `main`: the gear menu in dungeons, 31 more items for chests, names and bonuses of gear on screen, and forest dungeons with slopes and 10-tile paths. The developer plans to bring their own item ideas later. "Usable" was read as gear you wear; items used with a key press, such as potions or bombs, do not exist yet.
 

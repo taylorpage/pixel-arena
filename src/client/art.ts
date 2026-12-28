@@ -1,5 +1,5 @@
 // All the art. Icons are written as text; everything in the game world is drawn from small blocks of color.
-import type { Gear } from '../shared/items.js';
+import type { Gear, Rarity } from '../shared/items.js';
 import { MAP, T } from '../shared/rules.js';
 
 // Pictures have DETAIL pixels for each pixel of the game world, which itself stays 240 x 176.
@@ -7,6 +7,9 @@ export const DETAIL = 2;
 const K = '#1d1024', TILE = T * DETAIL;
 const PAL: Record<string, string> = { k: K, r: '#d8483c' };
 const TEAM = ['#d8483c', '#4793cf'], HAIR = ['#8a4a30', '#d9b25c'], SKIN = '#f2bd90';
+
+// Used wherever an item's rarity shows. Not the pale green of bonuses, nor the red of gear that can still be lost.
+export const RARITY_COLORS: Record<Rarity, string> = { common: '#b9b3bd', uncommon: '#52d653', rare: '#4f9dff', epic: '#c77dff', legendary: '#ff9f2e' };
 
 export function canvas(w: number, h: number) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -357,15 +360,28 @@ function hero(face: HeroFace, frame: number, gear: Gear, side = 0) {
 export const heroFrames = (side: number, gear: Gear) => (['down', 'up', 'right', 'left'] as const).flatMap(face =>
   [0, 1, 2, 3].map((frame): [string, HTMLCanvasElement] => [`${face}-${frame}`, hero(face, frame, gear, side)]));
 
-// A sword pointing right, held by the grip at its left end.
-export const BLADE = { w: 36, h: 11, x: 4, y: 5 };
-export function blade(key = 'training-sword') {
-  const { R, finish } = pen(BLADE.w, BLADE.h), { w, g } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' }, wide = key === 'steel-sword' || key === 'cursed-greatsword' ? 1 : 0;
+// A sword pointing right, held by the grip at its left end. It glows in the color of its rarity, unless it is common.
+const GLOW = 3; // room for that on every side
+export const BLADE = { w: 36 + 2 * GLOW, h: 11 + 2 * GLOW, x: 4 + GLOW, y: 5 + GLOW };
+export function blade(key = 'training-sword', rarity: Rarity = 'common') {
+  const { R, finish } = pen(BLADE.w - 2 * GLOW, BLADE.h - 2 * GLOW), { w, g } = itemColors(key) ?? { w: '#ffffff', g: '#ffffff' }, wide = key === 'steel-sword' || key === 'cursed-greatsword' ? 1 : 0;
   R('#f0c84e', 1, 4, 2, 3); R('#7a3f2c', 3, 4, 5, 3); R('#a05a3c', 3, 4, 5, 1); // pommel and grip
   R(metal(key) ? '#f0c84e' : shade(g, -0.3), 8, 1, 2, 9); R(shade(g, -0.35), 8, 8, 2, 2);
   R(g, 10, 3 - wide, 21, 5 + 2 * wide); R(w, 10, 3 - wide, 21, 2 + wide); R(shade(g, -0.3), 10, 7 + wide, 21, 1); R(g, 31, 4 - wide, 2, 3 + 2 * wide); R(w, 31, 4, 3, 2);
   if (metal(key)) R(shade(g, -0.2), 11, 5, 15, 1);
-  return finish();
+  const sword = finish(), { c, x } = canvas(BLADE.w, BLADE.h);
+  if (rarity !== 'common') {
+    const light = canvas(sword.width, sword.height); // the sword's shape in one color
+    light.x.drawImage(sword, 0, 0); light.x.globalCompositeOperation = 'source-in';
+    light.x.fillStyle = RARITY_COLORS[rarity]; light.x.fillRect(0, 0, sword.width, sword.height);
+    for (const [far, alpha] of [[3, 0.12], [2, 0.25], [1, 1]]) { // soft outside, solid next to the sword
+      x.globalAlpha = alpha;
+      for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) x.drawImage(light.c, GLOW + i * far, GLOW + j * far);
+    }
+    x.globalAlpha = 1;
+  }
+  x.drawImage(sword, GLOW, GLOW);
+  return c;
 }
 
 // A shield as seen from the front, the side or behind. It lights up while raised and turns grey when the guard is broken.
@@ -389,11 +405,11 @@ export function shield(key: string | undefined, side: number, view: 'front' | 's
 
 // The hero standing on the arena floor, wearing their gear.
 // Taller than needed: the page fits the width and trims the floor above and below.
-export function portrait(gear: Gear) {
+export function portrait(gear: Gear, weapon?: Rarity) {
   const { c, x } = canvas(80, 220);
   x.drawImage(room(), 5 * TILE, 2 * TILE, 80, 220, 0, 0, 80, 220);
   x.fillStyle = '#1b0e204d'; x.fillRect(27, 124, 26, 8);
-  if (gear.weapon) { x.save(); x.translate(55, 119); x.rotate(-Math.PI / 2); x.drawImage(blade(gear.weapon), -BLADE.x - 2, -BLADE.y); x.restore(); }
+  if (gear.weapon) { x.save(); x.translate(55, 119); x.rotate(-Math.PI / 2); x.drawImage(blade(gear.weapon, weapon), -BLADE.x - 2, -BLADE.y); x.restore(); }
   x.drawImage(hero('down', 0, gear), 24, 90);
   if (gear.shield) x.drawImage(shield(gear.shield, 0, 'front', 'low'), 15, 106);
   return c;

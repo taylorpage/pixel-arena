@@ -340,16 +340,19 @@ test('items: starter gear, swapping, and only your own', async () => {
 test('loot from a dungeon is saved whole or not at all', async () => {
   const owned = async () => (await database().query("SELECT item_key FROM items WHERE character_id = $1 AND item_key IN ('power-ring', 'iron-boots') AND equipped_slot IS NULL", [accounts[1].characterId])).rows.length;
   const start = await owned();
-  const found = (key: string, slot: RunItem['slot'] = null): RunItem => ({ id: randomUUID(), key, slot, found: true });
+  const found = (key: string, slot: RunItem['slot'] = null): RunItem => ({ id: randomUUID(), key, rarity: 'rare', slot, found: true });
   const worn = async () => Object.fromEntries((await database().query('SELECT id, equipped_slot FROM items WHERE character_id = $1 AND equipped_slot IS NOT NULL', [accounts[1].characterId])).rows.map(r => [r.equipped_slot, r.id]));
   await assert.rejects(() => saveRun(accounts[1].characterId, [found('power-ring'), found('not-an-item')], false)); assert.equal(await owned(), start);
   await saveRun(accounts[1].characterId, [found('power-ring'), found('iron-boots')], false); assert.equal(await owned(), start + 2);
   const before = await worn(), sword = found('iron-sword', 'weapon');
   assert.ok(before.weapon && before.shield);
-  const stranger: RunItem = { id: randomUUID(), key: 'iron-helm', slot: 'head' }; // worn, but not theirs
+  const stranger: RunItem = { id: randomUUID(), key: 'iron-helm', rarity: 'common', slot: 'head' }; // worn, but not theirs
   await assert.rejects(() => saveRun(accounts[1].characterId, [sword, stranger], true)); assert.deepEqual(await worn(), before);
-  await saveRun(accounts[1].characterId, [sword, { id: before.shield, key: 'wooden-shield', slot: 'shield' }], true);
+  await saveRun(accounts[1].characterId, [sword, { id: before.shield, key: 'wooden-shield', rarity: 'common', slot: 'shield' }], true);
   assert.deepEqual(await worn(), { weapon: sword.id, shield: before.shield });
+  // The rarity a copy was found with is what is saved and loaded, whatever items.ts says about that item.
+  const { account } = await (await fetch(`${API}/api/me`, { headers: { Cookie: accounts[1].cookie } })).json() as { account: { character: Character } };
+  assert.deepEqual(account.character.items.filter(i => i.slot).map(i => [i.key, i.rarity]).sort(), [['iron-sword', 'rare'], ['wooden-shield', 'common']]);
 });
 test('stopping the server mid-fight is not saved as a result', { skip: process.platform === 'win32' }, async () => {
   const port = PORT + 100, before = await records(), nets = [new NetGame(), new NetGame()];

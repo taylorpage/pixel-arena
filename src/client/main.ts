@@ -2,10 +2,10 @@ import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
 import type { Beetle } from '../shared/beetle.js';
 import type { Dungeon } from '../shared/dungeon.js';
-import { loadoutOf, type Gear, type RunItem } from '../shared/items.js';
+import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, HERO, beetleFrames, blade, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { BLADE, DETAIL, HERO, RARITY_COLORS, beetleFrames, blade, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
 import { MIST, PIECE, THING, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
@@ -110,9 +110,9 @@ class Arena extends Phaser.Scene {
     return key;
   }
 
-  blade(item?: string) {
-    const key = `blade-${item}`;
-    if (!this.textures.exists(key)) this.textures.addCanvas(key, blade(item));
+  blade(item?: string, rarity?: Rarity) {
+    const key = `blade-${item}-${rarity}`;
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, blade(item, rarity));
     return key;
   }
   shield(...of: Parameters<typeof shield>) {
@@ -148,7 +148,7 @@ class Arena extends Phaser.Scene {
     if (d !== this.shown) this.place(d);
     if (net && s) for (let i = 0; i < 2; i++) {
       const p = i === net.slot ? net.mine : net.foe;
-      if (p) this.fighter(i, p, s.gear[i] ?? {}, time, s.phase === 'over' && s.winner === (d ? -1 : 1 - i) && p.hp <= 0);
+      if (p) this.fighter(i, p, s.gear[i] ?? {}, s.rarity[i]?.weapon, time, s.phase === 'over' && s.winner === (d ? -1 : 1 - i) && p.hp <= 0);
     }
     s?.dungeon?.opened.forEach((opened, i) => this.chests[i]?.setTexture(`chest-${opened}`));
     net?.monsters.forEach((b, i) => this.beetle(i, b, time));
@@ -234,7 +234,7 @@ class Arena extends Phaser.Scene {
     }
   }
 
-  fighter(i: number, p: Player, gear: Gear, time: number, dead: boolean) {
+  fighter(i: number, p: Player, gear: Gear, weapon: Rarity | undefined, time: number, dead: boolean) {
     if (dead) return;
     const x = snap(p.x), y = snap(p.y), depth = 10 + y / 10, last = this.lastPos[i];
     if (Math.hypot(p.x - last.x, p.y - last.y) > 0.15) last.still = 0; else last.still++;
@@ -250,7 +250,7 @@ class Arena extends Phaser.Scene {
       this.shields[i].setTexture(this.shield(gear.shield, i, view, p.broken ? 'broken' : up ? 'up' : 'low')).setFlipX(dx < 0).setVisible(true).setDepth(held + 0.01)
         .setPosition(snap(x + dx * (up ? 8 : 6) + (dy && !up ? -6 * dy : 0)), snap(y + dy * (up ? (dy < 0 ? 13 : 6) : 2) + (dx ? 2 : 1)));
     }
-    const all = RULES.windup + RULES.active, sword = this.swords[i].setTexture(this.blade(gear.weapon)).setVisible(true).setDepth(held);
+    const all = RULES.windup + RULES.active, sword = this.swords[i].setTexture(this.blade(gear.weapon, weapon)).setVisible(true).setDepth(held);
     if (p.swing && p.swing <= all + 4) {
       const a = Math.atan2(dy, dx) - 1.3 + Math.min(1, p.swing / all) * 2.4;
       sword.setPosition(x + Math.cos(a) * 6, y + Math.sin(a) * 6).setRotation(a);
@@ -285,22 +285,22 @@ class Arena extends Phaser.Scene {
   }
 
   // The item itself rises out of the chest.
-  found(at: { x: number; y: number }, item: string) {
+  found(at: { x: number; y: number }, item: string, rarity: Rarity) {
     const key = `icon-${item}`;
     if (!this.textures.exists(key)) this.textures.addCanvas(key, itemIcon(item));
     const im = this.add.image(at.x, at.y - 6, key).setDepth(650);
     this.tweens.add({ targets: im, y: at.y - 22, duration: 500, ease: 'Quad.easeOut' });
     this.tweens.add({ targets: im, alpha: 0, delay: 1300, duration: 300, onComplete: () => im.destroy() });
-    this.burst({ x: at.x, y: at.y - 20 }, 0xf8e26a, itemName(item), 0, 1600);
+    this.burst({ x: at.x, y: at.y - 20 }, parseInt(RARITY_COLORS[rarity].slice(1), 16), itemName(item), 0, 1600);
     beep(500, 0.5, 1500, 'triangle');
   }
 
-  monsterEvent({ type, n, item }: FightEvent, at: { x: number; y: number }) {
+  monsterEvent({ type, n, item, rarity = 'common' }: FightEvent, at: { x: number; y: number }) {
     if (type === 'hit') { this.burst(at, 0xffffff, `${n}`, 0); beep(200, 0.12, 90); }
     else if (type === 'crack') { this.burst(at, 0xf8e26a, `${n}`, 0.004); beep(260, 0.16, 90); }
     else if (type === 'crit') { this.burst(at, 0xffb14a, `${n}!`, 0.008); beep(340, 0.2, 90); }
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
-    else if (type === 'loot' && item) this.found(at, item);
+    else if (type === 'loot' && item) this.found(at, item, rarity);
     else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }
     else if (type === 'wall') { this.burst(at, 0x86c060, '', 0.004); beep(80, 0.15, 50); }
     else if (type === 'ready') beep(110, 0.2, 160);
@@ -324,8 +324,8 @@ function hud() {
     box.querySelector('.who')!.textContent = name + (net && net.slot === i ? ' (you)' : '') + (p && !s?.dungeon ? `, level ${p.level}` : '');
     box.querySelector('.hp')!.textContent = !p ? '' : p.endless ? 'Unlimited' : `${p.hp} / ${p.max}`;
     set('.bar i', p ? p.hp / p.max : 0); set('.guard i', p?.shield ? p.guard / RULES.guard : 0);
-    const gear = (p && s?.gear[i]) || {}, worn = JSON.stringify([gear, !!s?.dungeon]);
-    if (worn !== shownGear[i]) { shownGear[i] = worn; $(`worn${i}`).replaceChildren(...wornText(gear, !!s?.dungeon)); }
+    const gear = (p && s?.gear[i]) || {}, rarity = (p && s?.rarity[i]) || {}, worn = JSON.stringify([gear, rarity, !!s?.dungeon]);
+    if (worn !== shownGear[i]) { shownGear[i] = worn; $(`worn${i}`).replaceChildren(...wornText(gear, rarity, !!s?.dungeon)); }
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
   if (!net || !s) return;
@@ -385,8 +385,7 @@ function showItems(items: RunItem[]) {
   if (!p) return;
   const { level } = p, moved = changed && items.find(i => i.id === changed!.id);
   // The last snapshot can be older than these items, so take hearts from the pair that came together.
-  const worn = net!.snap!.gear[net!.slot] ?? {};
-  const before = Object.entries(worn).map(([slot, key]) => ({ id: slot, key, slot })) as RunItem[];
+  const before = wornItems(net!.snap!.gear[net!.slot] ?? {}, net!.snap!.rarity[net!.slot] ?? {});
   const hearts = p.max - stats(level, loadoutOf({ level, items: before })).hp;
   if (!menuOpen()) { menu.clear(); $('gear-menu').hidden = false; held.clear(); tapped = false; }
   menu.busy = false;

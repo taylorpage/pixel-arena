@@ -5,7 +5,7 @@ import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from '.
 import { addXp, saveFight, saveRun } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
 import { Fight } from '../shared/fight.js';
-import { gearOf, loadoutOf, type Character, type Slot } from '../shared/items.js';
+import { gearOf, gearRarity, loadoutOf, type Character, type Slot } from '../shared/items.js';
 import { TPS } from '../shared/rules.js';
 import { Run } from '../shared/run.js';
 
@@ -67,7 +67,7 @@ class ArenaRoom extends PlayRoom {
   onJoin(client: Client, _options: unknown, character: Character) {
     this.claim(client, character);
     this.characters.set(client.sessionId, character.id);
-    this.fight.join(client.sessionId, loadoutOf(character), character.name, gearOf(character.items));
+    this.fight.join(client.sessionId, loadoutOf(character), character.name, gearOf(character.items), gearRarity(character.items));
   }
   async onLeave(client: Client) {
     this.release(client);

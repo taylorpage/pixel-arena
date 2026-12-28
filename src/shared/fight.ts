@@ -1,7 +1,7 @@
 // A whole online fight, as the server sees it. No network code, so tests can run it directly.
 import type { Beetle } from './beetle.js';
 import { Controls } from './controls.js';
-import type { Gear } from './items.js';
+import type { Gear, GearRarity, Rarity } from './items.js';
 import { MAX_LEVEL, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
 
 export type Phase = 'wait' | 'count' | 'fight' | 'over';
@@ -9,16 +9,16 @@ export type Phase = 'wait' | 'count' | 'fight' | 'over';
 export type FightEvent = {
   type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
     | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive';
-  who: number; tick: number; n?: number; x?: number; y?: number; item?: string;
+  who: number; tick: number; n?: number; x?: number; y?: number; item?: string; rarity?: Rarity;
 };
 export type Snapshot = {
   tick: number; phase: Phase; t: number; winner: number; left: boolean;
-  ids: (string | null)[]; names: (string | null)[]; gear: (Gear | null)[]; ready: boolean[]; ack: number[];
+  ids: (string | null)[]; names: (string | null)[]; gear: (Gear | null)[]; rarity: (GearRarity | null)[]; ready: boolean[]; ack: number[];
   players: (Player | null)[]; events: FightEvent[];
   dungeon?: { seed: number; monsters: Beetle[]; opened: boolean[]; loot: string[]; xp: number; total: number; level: number }; // xp: earned here. See run.ts
 };
 type Slot = {
-  id: string; name: string; loadout: Loadout; gear: Gear; p: Player; ready: boolean; controls: Controls;
+  id: string; name: string; loadout: Loadout; gear: Gear; rarity: GearRarity; p: Player; ready: boolean; controls: Controls;
 };
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -31,12 +31,12 @@ export class Fight {
   private fighters: string[] = []; // kept apart from slots, because someone who quits is gone before the fight ends
   private trail: ({ x: number; y: number } | null)[][] = []; // where everyone was, for lag compensation
 
-  join(id: string, want: Loadout, name: string, gear: Gear = {}): number {
+  join(id: string, want: Loadout, name: string, gear: Gear = {}, rarity: GearRarity = {}): number {
     const i = this.slots.indexOf(null);
     if (i < 0) return -1;
     // Leaves out speed and endless health, which work in dungeons only: a fight against them could never be won.
     const loadout = { level: Math.max(1, Math.min(MAX_LEVEL, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def) };
-    this.slots[i] = { id, name, loadout, gear, p: spawn(i, loadout), ready: false, controls: new Controls() };
+    this.slots[i] = { id, name, loadout, gear, rarity, p: spawn(i, loadout), ready: false, controls: new Controls() };
     if (this.slots.every(Boolean)) this.begin();
     return i;
   }
@@ -95,7 +95,7 @@ export class Fight {
     const s = {
       tick: this.tick, phase: this.phase, t: this.t, winner: this.winner, left: this.left,
       ids: this.slots.map(x => x?.id ?? null), names: this.slots.map(x => x?.name ?? null),
-      gear: this.slots.map(x => x?.gear ?? null), // only for drawing; its bonuses are already in the players' stats
+      gear: this.slots.map(x => x?.gear ?? null), rarity: this.slots.map(x => x?.rarity ?? null), // only for drawing; the bonuses are already in the players' stats
       ready: this.slots.map(x => !!x?.ready),
       ack: this.slots.map(x => x?.controls.ack ?? 0), players: this.slots.map(x => (x ? { ...x.p } : null)), events: this.events,
     };

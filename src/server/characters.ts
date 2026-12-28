@@ -1,7 +1,7 @@
 // Saved characters and what they own.
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { itemKind, slotsFor, type Character, type RunItem, type Slot } from '../shared/items.js';
+import { itemKind, newRarity, slotsFor, type Character, type Rarity, type RunItem, type Slot } from '../shared/items.js';
 import { levelFor } from '../shared/rules.js';
 import { database, transaction } from './database.js';
 
@@ -12,7 +12,7 @@ export class ItemError extends Error {
 export async function loadCharacter(accountId: string, db: Pool | PoolClient = database()): Promise<Character | null> {
   const result = await db.query<Omit<Character, 'level'>>(`
     SELECT c.id, c.name, c.xp, c.gold, COALESCE((
-      SELECT json_agg(json_build_object('id', i.id, 'key', i.item_key, 'slot', i.equipped_slot)
+      SELECT json_agg(json_build_object('id', i.id, 'key', i.item_key, 'rarity', i.rarity, 'slot', i.equipped_slot)
                       ORDER BY i.created_at, i.id)
       FROM items i WHERE i.character_id = c.id
     ), '[]') AS items, f.wins, f.losses, f.draws
@@ -44,18 +44,18 @@ export async function addXp(characterId: string, amount: number) {
 }
 
 // The only way to create an item.
-export async function grantItem(db: Pool | PoolClient, characterId: string, key: string, equip = false, id: string = randomUUID()) {
+export async function grantItem(db: Pool | PoolClient, characterId: string, key: string, equip = false, id: string = randomUUID(), rarity: Rarity = newRarity(key)) {
   const kind = itemKind(key);
   if (!kind) throw new Error(`There is no item called "${key}".`);
-  await db.query('INSERT INTO items (id, character_id, item_key, equipped_slot) VALUES ($1, $2, $3, $4)',
-    [id, characterId, key, equip ? slotsFor(kind.type)[0] : null]);
+  await db.query('INSERT INTO items (id, character_id, item_key, rarity, equipped_slot) VALUES ($1, $2, $3, $4, $5)',
+    [id, characterId, key, rarity, equip ? slotsFor(kind.type)[0] : null]);
 }
 
 // What a player carries out of a dungeon: the gear they found and, if they changed it, what they wear.
 // All of it, or none if something fails.
 export const saveRun = (characterId: string, items: RunItem[], moved: boolean) => transaction(async db => {
   await db.query('SELECT id FROM characters WHERE id = $1 FOR UPDATE', [characterId]); // take turns with setEquipped
-  for (const i of items) if (i.found) await grantItem(db, characterId, i.key, false, i.id);
+  for (const i of items) if (i.found) await grantItem(db, characterId, i.key, false, i.id, i.rarity);
   if (!moved) return;
   await db.query('UPDATE items SET equipped_slot = NULL WHERE character_id = $1', [characterId]);
   for (const i of items) {

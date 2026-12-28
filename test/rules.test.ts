@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { loadoutOf } from '../src/shared/items.js';
+import { ITEMS, POWER, RARITIES, itemStats, loadoutOf, newRarity } from '../src/shared/items.js';
 import { test } from 'node:test';
 import { Fight } from '../src/shared/fight.js';
 import { IDLE, MAX_LEVEL, RULES, applyHit, levelFor, spawn, stepPlayer, xpForLevel, type Face } from '../src/shared/rules.js';
@@ -37,13 +37,27 @@ test('each level needs 100 more XP than the last, up to the highest level', () =
   assert.equal(levelFor(2_000_000_000), MAX_LEVEL);
 });
 test('gear adds to stats, and starter gear changes nothing', () => {
-  const item = (key: string, worn = true) => ({ id: key, key, slot: worn ? 'weapon' as const : null }); // any slot counts as worn
+  const item = (key: string, worn = true) => ({ id: key, key, rarity: newRarity(key), slot: worn ? 'weapon' as const : null }); // any slot counts as worn
   const wear = (...items: ReturnType<typeof item>[]) => spawn(0, loadoutOf({ level: 1, items }));
   const plain = spawn(0, { level: 1, shield: true });
   assert.deepEqual(wear(item('training-sword'), item('wooden-shield')), plain);
   const geared = wear(item('iron-sword'), item('iron-armor'), item('iron-helm'), item('power-ring'), item('health-charm'), item('steel-sword', false), item('gone-from-the-game'), item('toString'));
-  assert.equal(geared.atk, plain.atk + 3); assert.equal(geared.def, plain.def + 4);
-  assert.equal(geared.max, plain.max + 6); assert.equal(geared.hp, geared.max); assert.equal(geared.shield, false);
+  assert.equal(geared.atk, plain.atk + 4); assert.equal(geared.def, plain.def + 4);
+  assert.equal(geared.max, plain.max + 7); assert.equal(geared.hp, geared.max); assert.equal(geared.shield, false);
+});
+test('rarer copies have better bonuses, never worse penalties, and the saved rarity decides', () => {
+  assert.ok(RARITIES.every((r, i) => !i || POWER[r] > POWER[RARITIES[i - 1]]));
+  for (const key of Object.keys(ITEMS)) {
+    const all = RARITIES.map(rarity => itemStats({ key, rarity })! as Record<string, unknown>);
+    assert.deepEqual(all[0], ITEMS[key]);
+    for (const [k, n] of Object.entries(ITEMS[key])) if (typeof n === 'number') all.forEach((kind, i) => {
+      const now = kind[k] as number;
+      if (n < 0 || ['speed', 'revive', 'drop'].includes(k)) assert.equal(now, n);
+      else if (i) assert.ok(now > n && now >= (all[i - 1][k] as number), `${key} ${k}`);
+    });
+  }
+  const sword = (rarity: (typeof RARITIES)[number]) => loadoutOf({ level: 1, items: [{ id: 'a', key: 'cursed-greatsword', rarity, slot: 'weapon' }] });
+  assert.deepEqual(RARITIES.map(r => sword(r).atk), [8, 9, 10, 11, 12]); assert.equal(sword('legendary').hp, -10);
 });
 test('no shield means no blocking', () => {
   const p = spawn(0, { level: 1, shield: false }); stepPlayer(p, { ...IDLE, block: true }); assert.equal(p.blocking, false);
@@ -75,7 +89,7 @@ test('each fight reports its result once, with who fought', () => {
   assert.deepEqual(ends.slice(1), [[['a', 'b'], 1]]); // quitting loses, and leaving afterwards changes nothing
 });
 test('the crystal and the feather do nothing in the arena', () => {
-  const items = ['life-crystal', 'swift-feather'].map((key, i) => ({ id: key, key, slot: i ? 'accessory2' as const : 'accessory1' as const }));
+  const items = ['life-crystal', 'swift-feather'].map((key, i) => ({ id: key, key, rarity: 'legendary' as const, slot: i ? 'accessory2' as const : 'accessory1' as const }));
   const f = new Fight(); f.join('a', loadoutOf({ level: 1, items }), 'A');
   assert.deepEqual([f.slots[0]!.p.endless, f.slots[0]!.p.speed], [false, 1]);
 });

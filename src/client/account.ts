@@ -1,4 +1,4 @@
-import { SLOTS, type Character, type Item } from '../shared/items.js';
+import { RARITIES, SLOTS, type Character, type Item } from '../shared/items.js';
 
 type Account = { email: string; character: Character | null };
 
@@ -9,6 +9,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isItem = (value: unknown): value is Item =>
   isRecord(value) && typeof value.id === 'string' && typeof value.key === 'string' &&
+  (RARITIES as readonly unknown[]).includes(value.rarity) &&
   (value.slot === null || (SLOTS as readonly unknown[]).includes(value.slot));
 
 export function readCharacter(value: unknown): Character | null {

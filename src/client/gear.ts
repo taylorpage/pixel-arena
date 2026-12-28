@@ -1,8 +1,8 @@
 // What a character wears and carries, with a comparison before every change.
 // The main page and the dungeon's gear menu each have one.
-import { gearOf, itemKind, loadoutOf, moveItem, perksOf, SLOTS, slotsFor, type Gear, type ItemKind, type ItemType, type Perks, type RunItem, type Slot } from '../shared/items.js';
+import { gearOf, gearRarity, itemKind, itemStats, loadoutOf, moveItem, perksOf, SLOTS, slotsFor, wornItems, type Gear, type GearRarity, type ItemKind, type ItemType, type Perks, type Rarity, type RunItem, type Slot } from '../shared/items.js';
 import { stats } from '../shared/rules.js';
-import { itemIcon, portrait } from './art.js';
+import { itemIcon, portrait, RARITY_COLORS } from './art.js';
 
 const MIN_CELLS = 12, ROW = 6; // the backpack has no limit; it only never looks smaller than this
 const SLOT_NAMES: Record<Slot, string> = {
@@ -20,6 +20,8 @@ function el(tag: string, className = '', ...children: (Node | string)[]) {
   e.className = className; e.append(...children);
   return e;
 }
+// style.css draws anything marked with this in the rarity's color.
+function tint<T extends HTMLElement>(e: T, rarity: Rarity) { e.classList.add('tinted'); e.style.setProperty('--rarity', RARITY_COLORS[rarity]); return e; }
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 type Effects = Partial<Perks> & { speed?: number; endless?: boolean };
@@ -37,7 +39,7 @@ const PERKS: [keyof Effects, (n: number) => string][] = [
 ];
 // What one effect does, or nothing if the gear does not have it.
 const perk = (of: Effects, [key, text]: (typeof PERKS)[number]) => { const n = Number(of[key] ?? 0); return n > (key === 'speed' ? 1 : 0) ? text(n) : ''; };
-const bonus = (k: ItemKind) => {
+export const bonus = (k: ItemKind) => {
   const added = STATS.filter(([, s]) => k[s]).map(([label, s]) => `${signed(k[s]!)} ${label.toLowerCase()}`).join(', ');
   const special = PERKS.map(p => perk(k, p)).filter(Boolean).join(', ');
   return [added, special && `In dungeons: ${special}`].filter(Boolean).join('. ') || 'No bonus';
@@ -57,15 +59,15 @@ const SHORT: [keyof Effects, (n: number) => string][] = [
   ['regen', n => `+${n} health every 10s`],
   ['revive', () => '1 second life per dungeon'],
 ];
-// The names of a fighter's better gear, then what everything they wear adds up to. Effects do nothing in the arena.
-export function wornText(gear: Gear, inDungeon: boolean) {
-  const items = Object.entries(gear).map(([slot, key]) => ({ id: slot, key, slot })) as RunItem[];
+// The names of a fighter's gear that is not common, in the colors of their rarity, then what everything they wear adds up to. Effects do nothing in the arena.
+export function wornText(gear: Gear, rarity: GearRarity, inDungeon: boolean) {
+  const items = wornItems(gear, rarity);
   const list = (className: string, label: string, rows: HTMLElement[]) => {
     const ul = el('ul', className, ...rows);
     ul.setAttribute('aria-label', label);
     return rows.length ? [ul] : [];
   };
-  const names = SLOTS.flatMap(slot => { const kind = itemKind(gear[slot] ?? ''); return kind && !kind.common ? [el('li', '', kind.name)] : []; });
+  const names = items.flatMap(i => { const kind = itemKind(i.key); return kind && i.rarity !== 'common' ? [tint(el('li', '', kind.name), i.rarity)] : []; });
   const all = { ...loadoutOf({ level: 1, items }), ...perksOf(items) };
   const bonuses = STATS.filter(([, s]) => all[s]).map(([label, s]) => el('li', all[s] < 0 ? 'minus' : '', `${signed(all[s])} ${label.toLowerCase()}`));
   if (inDungeon) bonuses.push(...SHORT.map(p => perk(all, p)).filter(Boolean).map(text => el('li', '', text)));
@@ -91,7 +93,7 @@ export class GearView {
   render() {
     const { level, items } = this.owner, base = this.stats([]), now = this.stats(items);
     const focused = (document.activeElement as HTMLElement | null)?.dataset.item;
-    this.part('portrait').replaceChildren(portrait(gearOf(items)));
+    this.part('portrait').replaceChildren(portrait(gearOf(items), gearRarity(items).weapon));
     this.part('level').textContent = `Level ${level}`;
     this.part('stats').replaceChildren(...STATS.map(([label, k]) => {
       const extra = now[k] - base[k];
@@ -124,8 +126,8 @@ export class GearView {
   }
 
   private button(item: RunItem, name: string) {
-    const label = item.found ? `${name} (lost if you die)` : name;
-    const b = el('button', item.found ? 'slot found' : 'slot', itemIcon(item.key)) as HTMLButtonElement;
+    const label = `${name}, ${item.rarity}${item.found ? ' (lost if you die)' : ''}`;
+    const b = tint(el('button', item.found ? 'slot found' : 'slot', itemIcon(item.key)) as HTMLButtonElement, item.rarity);
     b.type = 'button'; b.dataset.item = item.id; b.title = label;
     b.setAttribute('aria-label', label);
     b.setAttribute('aria-pressed', String(item.id === this.selected));
@@ -152,13 +154,13 @@ export class GearView {
   }
 
   private detail(carried: number) {
-    const item = this.owner.items.find(i => i.id === this.selected), kind = item && itemKind(item.key);
+    const item = this.owner.items.find(i => i.id === this.selected), kind = item && itemStats(item);
     if (!item || !kind) {
       this.part('detail').replaceChildren(el('p', 'note', item ? 'This item is not in the game any more.'
         : carried ? 'Select an item to see what it does.' : this.empty));
       return;
     }
-    const parts: HTMLElement[] = [el('h3', '', kind.name), el('p', 'note', `${TYPE_NAMES[kind.type]}. ${bonus(kind)}.`)];
+    const parts: HTMLElement[] = [tint(el('h3', '', kind.name), item.rarity), el('p', 'note', `${item.rarity[0].toUpperCase()}${item.rarity.slice(1)} ${TYPE_NAMES[kind.type].toLowerCase()}. ${bonus(kind)}.`)];
     if (item.found) parts.push(el('p', 'at-risk', 'You can wear this now, but you lose it if you die or leave before taking the stairs.'));
     const option = (text: string, to: Slot | null) => {
       const b = el('button', '', text) as HTMLButtonElement;

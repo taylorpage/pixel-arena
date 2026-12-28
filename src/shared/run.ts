@@ -3,7 +3,7 @@ import { BEETLE, beetle, hitBeetle, stepBeetle, type Beetle } from './beetle.js'
 import { Controls } from './controls.js';
 import { makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { FightEvent, Snapshot } from './fight.js';
-import { gearOf, loadoutOf, moveItem, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type RunItem, type Slot } from './items.js';
+import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
 
 // A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
@@ -85,7 +85,12 @@ export class Run {
       if (this.opened[i] || Math.hypot(p.x - c.x, p.y - c.y) >= CHEST.reach) return;
       this.opened[i] = true;
       const item = this.contents[i];
-      if (item) { this.items.push({ id: this.newId(), key: item, slot: null, found: true }); this.emit('loot', -1, undefined, c, item); return; }
+      if (item) {
+        const rarity = newRarity(item);
+        this.items.push({ id: this.newId(), key: item, rarity, slot: null, found: true });
+        this.emit('loot', -1, undefined, c, item, rarity);
+        return;
+      }
       const n = CHEST.hp + this.perks.hearts;
       p.max += n; p.hp += n;
       this.emit('chest', -1, n, c);
@@ -117,7 +122,7 @@ export class Run {
   snapshot(): Snapshot {
     const s: Snapshot = {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
-      ids: [this.id], names: [this.name], gear: [gearOf(this.items)], ready: [false], ack: [this.controls.ack],
+      ids: [this.id], names: [this.name], gear: [gearOf(this.items)], rarity: [gearRarity(this.items)], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
       dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], loot: this.loot, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
@@ -165,7 +170,7 @@ export class Run {
     if (!won) return;
     const moved = this.items.some(i => i.slot !== (this.owned.find(o => o.id === i.id)?.slot ?? null));
     if (moved || this.loot.length) this.onEscape(this.items, moved);
-    this.owned = this.items.map(({ id, key, slot }) => ({ id, key, slot }));
+    this.owned = this.items.map(({ id, key, rarity, slot }) => ({ id, key, rarity, slot }));
   }
   private loadout() { return loadoutOf({ level: this.p.level, items: this.items }); }
   private stats() { return stats(this.p.level, this.loadout()); }
@@ -174,7 +179,7 @@ export class Run {
     const back = Math.max(1, Math.min(this.trail.length, this.tick - Math.round(this.controls.view)));
     return this.trail[this.trail.length - back]?.[i];
   }
-  private emit(type: FightEvent['type'], who: number, n?: number, at?: { x: number; y: number }, item?: string) {
-    this.events.push({ type, who, tick: this.tick, n, x: at?.x, y: at?.y, item });
+  private emit(type: FightEvent['type'], who: number, n?: number, at?: { x: number; y: number }, item?: string, rarity?: Rarity) {
+    this.events.push({ type, who, tick: this.tick, n, x: at?.x, y: at?.y, item, rarity });
   }
 }
