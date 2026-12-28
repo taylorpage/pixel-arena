@@ -1,11 +1,11 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
-import { BOSS, angry, waiting, type Beetle } from '../shared/beetle.js';
+import { BOSS, FOREST, angry, kindOf, waiting, type Beetle } from '../shared/beetle.js';
 import type { Dungeon } from '../shared/dungeon.js';
 import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, GIANT, HERO, RARITY_COLORS, beetleFrames, blade, bossFrames, chest, drop, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { BLADE, DETAIL, FORESTER, GIANT, HERO, RARITY_COLORS, beetleFrames, blade, bossFrames, chest, drop, foresterFrames, heroFrames, itemIcon, room, shield, stairs } from './art.js';
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
@@ -91,6 +91,7 @@ class Arena extends Phaser.Scene {
     for (const opened of [false, true]) this.textures.addCanvas(`chest-${opened}`, chest(opened));
     for (const kind of ['heart', 'coin'] as const) this.textures.addCanvas(`drop-${kind}`, drop(kind));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
+    for (const [frame, c] of foresterFrames()) this.textures.addCanvas(frame, c);
     for (const [frame, c] of bossFrames()) this.textures.addCanvas(`boss-${frame}`, c);
     this.giant = this.add.image(0, 0, 'boss-front-0').setOrigin(GIANT.x / GIANT.w, GIANT.y / GIANT.h).setScale(1 / DETAIL).setVisible(false);
     this.backdrop = this.add.image(0, 0, 'room').setOrigin(0).setScale(1 / DETAIL);
@@ -168,7 +169,7 @@ class Arena extends Phaser.Scene {
       im.setTexture(`drop-${at.kind}`).setPosition(at.x, snap(at.y - hop)).setDepth(9).setVisible(true);
     });
     if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); }
-    net?.monsters.forEach((b, i) => (b.boss ? this.boss(b, time) : this.beetle(i, b, time)));
+    net?.monsters.forEach((b, i) => (b.boss ? this.boss(b, time) : b.kind ? this.forester(i, b, time) : this.beetle(i, b, time)));
     const intro = d && this.met && time - this.met < 2200 && net?.monsters.some(b => b.boss && b.hp > 0);
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : intro ? BOSS.name : '').setFontSize(intro ? 20 : 26).setY(intro ? 140 : 62);
     hud();
@@ -236,8 +237,8 @@ class Arena extends Phaser.Scene {
   }
 
   beetle(i: number, b: Beetle, time: number) {
-    const im = this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setOrigin(0.5, 14 / 26).setScale(1 / DETAIL);
     if (b.hp <= 0) return;
+    const im = (this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setScale(1 / DETAIL)).setOrigin(0.5, 14 / 26).setFlipX(false);
     const ready = b.mode === 'ready', shake = ready && !calm.matches ? (Math.floor(time / 33) % 2 ? 1 : -1) : 0;
     const x = snap(b.x) + shake, y = snap(b.y), [dx, dy] = DIRS[b.face];
     im.setTexture(`beetle-${b.flash > 3 ? 'white' : b.face === 'up' ? 'back' : 'front'}`).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
@@ -248,9 +249,32 @@ class Arena extends Phaser.Scene {
       const w = 4 - Math.floor(k / 3) * 0.5, color = ready ? 0xff8d7d : k % 4 === 3 ? 0xcfb48f : 0xf3e3c3;
       px(back, edge ? 0x1d1024 : color, x + dx * (6 + k / 2) - w / 2 - edge, y + dy * (4 + k / 2) - w / 2 - edge, w + 2 * edge, w + 2 * edge);
     }
-    if (ready) { px(this.over, 0x1d1024, x - 2, y - 22, 4, 10); px(this.over, 0xe2503f, x - 1, y - 21, 2, 5); px(this.over, 0xe2503f, x - 1, y - 15, 2, 2); }
-    if (b.mode === 'stun') this.dizzy(x, y - 10, time);
-    if (b.hp < b.max) { px(this.over, 0x1d1024, x - 9, y - 11, 18, 4); px(this.over, 0xa57ae0, x - 8, y - 10, Math.ceil((16 * b.hp) / b.max), 2); }
+    this.signs(b, x, y, 11, time);
+  }
+  // Over a monster's head: the warning, the stars and its health. high: where its head is.
+  signs(b: Beetle, x: number, y: number, high: number, time: number) {
+    const px = (c: number, a: number, b: number, w: number, h: number) => this.over.fillStyle(c).fillRect(snap(a), snap(b), w, h);
+    if (b.mode === 'ready' || b.mode === 'slam') { px(0x1d1024, x - 2, y - high - 11, 4, 10); px(0xe2503f, x - 1, y - high - 10, 2, 5); px(0xe2503f, x - 1, y - high - 4, 2, 2); }
+    if (b.mode === 'stun') this.dizzy(x, y - high + 1, time);
+    if (b.hp < b.max) { px(0x1d1024, x - 9, y - high, 18, 4); px(0xa57ae0, x - 8, y - high + 1, Math.ceil((16 * b.hp) / b.max), 2); }
+  }
+
+  forester(i: number, b: Beetle, time: number) {
+    if (b.hp <= 0 || !b.kind) return;
+    const im = (this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setScale(1 / DETAIL)).setOrigin(0.5, FORESTER.y / FORESTER.h);
+    const warn = b.mode === 'ready' || b.mode === 'slam', shake = warn && !calm.matches ? (Math.floor(time / 33) % 2 ? 0.5 : -0.5) : 0, K = FOREST[b.kind];
+    const hop = b.kind === 'sporeling' && b.mode === 'charge' ? Math.sin((Math.PI * b.t) / K.chargeTicks) * 7 : b.kind === 'bat' ? 6 + (calm.matches || b.mode === 'charge' ? 0 : Math.sin(time / 160 + i) * 2) : 0, x = snap(b.x) + shake, y = snap(b.y);
+    const frame = warn ? 2 : b.mode === 'charge' || b.kind === 'bat' || (b.mode === 'walk' && net?.mine && Math.hypot(b.x - net.mine.x, b.y - net.mine.y) < K.sight) ? Math.floor((time + i * 90) / (b.mode === 'charge' ? 70 : b.kind === 'bat' ? 120 : 170)) % 2 : 0;
+    if (b.face === 'left' || b.face === 'right') im.setFlipX(b.face === 'left'); // up and down keep the side it had
+    im.setTexture(`${b.kind}-${frame}${b.flash > 3 ? '-white' : ''}`).setPosition(x, snap(y - hop)).setVisible(true).setDepth(10 + y / 10);
+    this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 7, y + 3, 14, 3);
+    if (b.mode === 'slam') this.slam(b);
+    this.signs(b, x, y - hop, b.kind === 'bear' ? 18 : 14, time);
+  }
+  // The circle a slam will reach. It fills up until the blow lands.
+  slam(b: Beetle) {
+    const { slam, slamTicks } = kindOf(b), done = Math.max(0, 1 - b.t / (slamTicks * (angry(b) ? BOSS.angry : 1)));
+    this.under.fillStyle(0xe2503f, 0.25).fillCircle(b.x, b.y, slam).fillStyle(0xe2503f, 0.35).fillCircle(b.x, b.y, slam * done).lineStyle(1, 0xff8d7d).strokeCircle(b.x, b.y, slam);
   }
 
   boss(b: Beetle, time: number) {
@@ -261,10 +285,7 @@ class Arena extends Phaser.Scene {
     this.giant.setTexture(`boss-${b.face === 'up' ? 'back' : 'front'}-${pose}${b.flash > 3 ? '-white' : ''}`).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
     if (mad) this.giant.setTint(0xffa090); else this.giant.clearTint();
     this.under.fillStyle(0x1b0e20, 0.35).fillEllipse(x, y + 4, 34, 11);
-    if (b.mode === 'slam') { // it fills up until the fists come down
-      const done = 1 - b.t / (BOSS.slamTicks * (mad ? BOSS.angry : 1));
-      this.under.fillStyle(0xe2503f, 0.25).fillCircle(b.x, b.y, BOSS.slam).fillStyle(0xe2503f, 0.35).fillCircle(b.x, b.y, BOSS.slam * Math.max(0, done)).lineStyle(1, 0xff8d7d).strokeCircle(b.x, b.y, BOSS.slam);
-    }
+    if (b.mode === 'slam') this.slam(b);
     if (b.mode === 'ready') { this.over.fillStyle(0x1d1024).fillRect(x - 3, y - 56, 6, 14).fillStyle(0xe2503f).fillRect(x - 2, y - 55, 4, 7).fillRect(x - 2, y - 46, 4, 3); }
     if (b.mode === 'stun') this.dizzy(x, y - 40, time);
     // His health along the bottom of the screen, once he has seen you and while you are near.
@@ -400,7 +421,7 @@ function hud() {
       renderXp(total, $('dungeon-xp-bar'), $('dungeon-xp-text'));
     }
     const count = (n: number, what: string) => `${n || 'no'} ${what}${n === 1 ? '' : 's'}`;
-    $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${monsters.some(b => b.boss && b.hp > 0) ? 'the boss, ' : ''}${count(monsters.filter(b => b.hp > 0 && !b.boss).length, 'beetle')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
+    $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${monsters.some(b => b.boss && b.hp > 0) ? 'the boss, ' : ''}${count(monsters.filter(b => b.hp > 0 && !b.boss).length, 'monster')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
     $('dungeon-loot').textContent = !items ? 'No gear or gold found yet.'
       : s.phase !== 'over' ? `Carrying: ${items}. Take the stairs to keep it.` : s.winner === 0 ? `Kept: ${items}.` : `Lost: ${items}.`;
     if (s.phase !== 'over') { show('', '', ''); return; }

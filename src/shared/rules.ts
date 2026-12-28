@@ -94,13 +94,18 @@ export function solid(map: readonly string[], x: number, y: number) {
   const u = x - Math.floor(x / T) * T, v = y - Math.floor(y / T) * T; // the place inside the tile
   return tile === '1' ? u + v < T : tile === '2' ? v < u : tile === '3' ? u < v : tile === '4' ? u + v > T : true;
 }
+// Where a body can touch something: its corners, and for one wider or taller than a tile also the middle of its sides and its
+// center, or a tree would fit between the corners.
+const edges = (hw: number, hh: number) => (Math.max(hw, hh) * 2 <= T ? [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]
+  : [-hw, 0, hw].flatMap(x => [-hh, 0, hh].map(y => [x, y])));
 const stuck = (map: readonly string[], x: number, y: number, hw: number, hh: number) =>
-  solid(map, x - hw, y - hh) || solid(map, x + hw, y - hh) || solid(map, x - hw, y + hh) || solid(map, x + hw, y + hh);
+  solid(map, x - hw, y - hh) || solid(map, x + hw, y - hh) || solid(map, x - hw, y + hh) || solid(map, x + hw, y + hh)
+  || (Math.max(hw, hh) * 2 > T && edges(hw, hh).some(([i, j]) => solid(map, x + i, y + j)));
 const SLIDE = 0.7; // the share of a blocked step that carries on along a slope, so the speed stays about the same
 // After a blocked step: along a slope, or around the nearest side of something standing in the room. Straight walls just stop you.
 function slide(p: { x: number; y: number }, dx: number, dy: number, map: readonly string[], hw: number, hh: number) {
   const n = Math.abs(dx || dy) * SLIDE;
-  for (const [cx, cy] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]) {
+  for (const [cx, cy] of edges(hw, hh)) {
     const x = p.x + dx + cx, y = p.y + dy + cy, tile = tileAt(map, x, y);
     if (!tile || !solid(map, x, y) || tile === '#' || tile === 'r') continue;
     if (tile === 'o' || tile === 't') {

@@ -4,7 +4,7 @@ import type { Dungeon } from '../src/shared/dungeon.js';
 import { DIRS, IDLE, T, faceOf, sees, type Input, type Player } from '../src/shared/rules.js';
 
 export function trainer(blocks = true) {
-  let tick = 0, target = -1, map: string[] | null = null, route: Map<string, string> | null = null, goal = '';
+  let tick = 0, target = -1, detour = 0, was = { x: 0, y: 0 }, map: string[] | null = null, route: Map<string, string> | null = null, goal = '';
   const tile = (p: { x: number; y: number }) => `${Math.floor(p.x / T)},${Math.floor(p.y / T)}`;
 
   // The next step on the shortest way to a place, keeping clear of the walls.
@@ -35,8 +35,11 @@ export function trainer(blocks = true) {
     const near = monsters[target];
     if (!near) return toward(d, me, d.exit);
     const x = near.x - me.x, y = near.y - me.y, far = Math.hypot(x, y), face = faceOf(x, y), [dx, dy] = DIRS[face];
+    // Caught on a corner while it wants to walk: for a while it takes the way that keeps clear of the walls.
+    if (tick % 60 === 0) { if (far > 24 && Math.hypot(me.x - was.x, me.y - was.y) < 3) detour = 90; was = { x: me.x, y: me.y }; }
+    if (detour > 0) { detour--; return toward(d, me, near); }
     if (far > 100 || !sees(d.map, me, near)) return toward(d, me, near);
-    if (blocks && (near.mode === 'ready' || near.mode === 'charge')) {
+    if (blocks && (near.mode === 'ready' || near.mode === 'charge' || near.mode === 'slam')) {
       return me.face === face ? { ...IDLE, block: near.mode === 'charge' || near.t < 12 } : { ...IDLE, x: dx, y: dy };
     }
     if (far > 20 || me.face !== face) return { ...IDLE, x: x / far, y: y / far, ...(far <= 20 && { x: dx, y: dy }) };

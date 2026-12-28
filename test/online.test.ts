@@ -215,13 +215,13 @@ test('a dungeon runs on the server, saves XP, and counts as playing', async () =
   clearInterval(loop);
   assert.deepEqual(n.dungeon, makeDungeon(n.snap!.dungeon!.seed), 'both sides should have the same map');
   const seed = n.dungeon!.seed;
-  assert.equal(n.snap!.dungeon!.total % 20, 0); assert.ok(n.snap!.dungeon!.total > start);
+  assert.equal(n.snap!.dungeon!.total % 5, 0); assert.ok(n.snap!.dungeon!.total > start);
   n.rematch();
   while (n.dungeon!.seed === seed && Date.now() < end) await new Promise(r => setTimeout(r, 20));
   assert.notEqual(n.dungeon!.seed, seed);
   assert.equal(n.snap!.dungeon!.xp, 0);
   await n.leave();
-  assert.ok(await saved() > start && (await saved() - start) % 20 === 0, `saved ${await saved() - start} XP`); // 4 for each of the beetle's 5 levels
+  assert.ok(await saved() > start && (await saved() - start) % 5 === 0, `saved ${await saved() - start} XP`); // a multiple of the monsters' level, 5
   await database().query('UPDATE characters SET xp = 0 WHERE id = $1', [accounts[0].characterId]);
 });
 

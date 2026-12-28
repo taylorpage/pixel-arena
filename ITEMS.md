@@ -133,11 +133,11 @@ Bonuses include the item's rarity. Luck says how easily chests give the item: se
 | Iron boots | `iron-boots` | common | +1 defense | 45 |
 | Health charm | `health-charm` | uncommon | +7 health | 42 |
 | Bone sword | `bone-sword` | uncommon | +4 attack, −1 defense | 22 |
-| Spiked shield | `spiked-shield` | uncommon | +2 defense. In dungeons: 6 damage to beetles that hit you or your shield | 17 |
+| Spiked shield | `spiked-shield` | uncommon | +2 defense. In dungeons: 6 damage to monsters that hit you or your shield | 17 |
 | Wizard hat | `wizard-hat` | uncommon | In dungeons: 28% more XP | 26 |
 | Chainmail | `chain-armor` | uncommon | +3 defense | 22 |
 | Thief's gloves | `thief-gloves` | uncommon | In dungeons: 17% chance of double damage | 33 |
-| Healer's gloves | `healer-gloves` | uncommon | In dungeons: an extra 11% of your full health back for each beetle you beat | 31 |
+| Healer's gloves | `healer-gloves` | uncommon | In dungeons: an extra 11% of your full health back for each beetle you beat, less for smaller monsters | 31 |
 | Running boots | `running-boots` | uncommon | In dungeons: 1.25 times the speed | 25 |
 | Mossy boots | `moss-boots` | uncommon | +3 health. In dungeons: 2 health every 10 seconds | 31 |
 | Lucky coin | `lucky-coin` | uncommon | In dungeons: 11% chance of double damage | 42 |
@@ -148,11 +148,11 @@ Bonuses include the item's rarity. Luck says how easily chests give the item: se
 | Tower shield | `tower-shield` | rare | −1 attack, +4 defense | 22 |
 | Crown of leaves | `leaf-crown` | rare | In dungeons: 3 health every 10 seconds | 29 |
 | Berserker helm | `berserker-helm` | rare | +4 attack, −2 defense | 29 |
-| Bramble vest | `thorn-armor` | rare | +2 defense. In dungeons: 5 damage to beetles that hit you or your shield | 19 |
+| Bramble vest | `thorn-armor` | rare | +2 defense. In dungeons: 5 damage to monsters that hit you or your shield | 19 |
 | Shadow garb | `shadow-garb` | rare | In dungeons: 1.15 times the speed, 12% chance of double damage | 24 |
 | Royal robe | `royal-robe` | rare | +18 health | 22 |
 | Giant's gauntlets | `giant-gauntlets` | rare | −4 health, +4 attack | 20 |
-| Ring of thorns | `thorn-ring` | rare | In dungeons: 4 damage to beetles that hit you or your shield | 38 |
+| Ring of thorns | `thorn-ring` | rare | In dungeons: 4 damage to monsters that hit you or your shield | 38 |
 | Glass ring | `glass-ring` | rare | −8 health, +5 attack | 19 |
 | Scholar's amulet | `scholar-amulet` | rare | In dungeons: 30% more XP | 25 |
 | Vampire fang | `vampire-fang` | rare | In dungeons: 2 health back with each sword hit | 33 |

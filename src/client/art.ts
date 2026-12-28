@@ -133,6 +133,111 @@ export function beetleFrames(): [string, HTMLCanvasElement][] {
   return [['front', draw(false)], ['back', draw(true)], ['white', draw(false, '#ffffff')]];
 }
 
+// The same picture, all in white, for the moment it is hit.
+const white = (from: HTMLCanvasElement) => {
+  const { c, x } = canvas(from.width, from.height);
+  x.drawImage(from, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+  return c;
+};
+
+// The other monsters of the forest, facing right. Frames 0 and 1: walking. 2: about to attack.
+export const FORESTER = { w: 44, h: 40, y: 28 }; // y: the row on the middle of its body
+export function foresterFrames(): [string, HTMLCanvasElement][] {
+  const sporeling = (f: number) => {
+    const { R, finish } = pen(FORESTER.w, FORESTER.h), red = '#d8483c', skin = '#f0dfc0', y = f === 2 ? 3 : f; // it crouches before a hop
+    R('#cbb994', 14 - f, 33, 6, 3); R('#cbb994', 24 + (f === 1 ? 1 : 0), 33, 6, 3); // feet
+    R(skin, 15, 20 + y, 14, 14 - y); R(shade(skin, 0.4), 16, 20 + y, 3, 11 - y); R(shade(skin, -0.25), 26, 20 + y, 3, 14 - y);
+    [10, 16, 20, 24, 26, 28, 28, 28, 26].forEach((w, k) => R(shade(red, k > 6 ? -0.35 : k < 2 ? 0.2 : 0), 22 - w / 2, 11 + y + k, w)); // the cap
+    for (const [a, b, w, h] of [[13, 14, 5, 3], [22, 12, 4, 2], [27, 15, 5, 3], [19, 17, 3, 1]]) R('#fff4dc', a, b + y, w, h);
+    R(K, 20, 24 + y, 2, 3); R(K, 26, 24 + y, 2, 3); R('#ffffff', 20, 24 + y, 1, 1); R('#ffffff', 26, 24 + y, 1, 1);
+    R(shade(K, 0.1), 19, 22 + y, 3, 1); R(shade(K, 0.1), 26, 22 + y, 3, 1); R('#a85a4a', 22, 29 + y, 4, 1); // a cross little face
+    return finish();
+  };
+  const wolf = (f: number) => {
+    const { R, finish } = pen(FORESTER.w, FORESTER.h), fur = '#7c8296', dark = shade(fur, -0.38), pale = '#c3c6d2', low = f === 2 ? 3 : 0;
+    for (const [x, far] of [[10, 1], [27, 1], [7, 0], [24, 0]]) { const step = f === 1 ? (far ? -2 : 2) : f === 2 ? 1 : 0; R(far ? dark : fur, x + step, 26, 4, 10); R(far ? dark : pale, x + step, 34, 5, 2); }
+    [[0, 15, 5], [1, 14, 7], [2, 15, 8], [4, 17, 6]].forEach(([x, y, h]) => R(x > 1 ? fur : dark, x, y + low, 3, h)); // tail
+    R(fur, 5, 17 + low, 26, 11); R(shade(fur, 0.2), 7, 17 + low, 22, 2); R(dark, 6, 15 + low, 18, 2); R(pale, 9, 26 + low, 18, 2);
+    for (let x = 7; x < 24; x += 4) R(dark, x, 14 + low, 2, 2); // raised fur
+    R(fur, 25, 11 + low, 13, 12); R(shade(fur, 0.2), 27, 11 + low, 9, 2); R(pale, 32, 18 + low, 10, 5); R(K, 40, 17 + low, 3, 3);
+    R(fur, 26, 6 + low, 4, 6); R(fur, 33, 6 + low, 4, 6); R('#d99a9a', 27, 8 + low, 2, 3); // ears
+    R('#ffd23f', 33, 14 + low, 4, 2); R(K, 35, 14 + low, 1, 2); R(dark, 32, 13 + low, 5, 1);
+    if (f === 2) { R('#7a2430', 34, 23 + low, 7, 3); for (const x of [34, 37, 40]) R('#ffffff', x, 23 + low, 1, 2); } else R(dark, 34, 22 + low, 7, 1);
+    return finish();
+  };
+  const stumpling = (f: number) => {
+    const { R, finish } = pen(FORESTER.w, FORESTER.h), bark = '#77503a', wood = '#dcae7c', up = f === 2 ? 11 : 0;
+    R(shade(bark, -0.3), 12 - (f === 1 ? 2 : 0), 32, 7, 5); R(shade(bark, -0.3), 25 + (f === 1 ? 2 : 0), 32, 7, 5); // roots for feet
+    R(bark, 10, 11, 24, 23); R(shade(bark, 0.2), 11, 12, 3, 21); R(shade(bark, -0.35), 29, 11, 5, 23);
+    for (const [x, y, h] of [[16, 14, 5], [21, 28, 5], [26, 13, 4], [17, 27, 6]]) R(shade(bark, -0.35), x, y, 1, h);
+    [16, 22, 24, 24, 22, 16].forEach((w, k) => R(wood, 22 - w / 2, 7 + k, w)); R(shade(wood, -0.25), 16, 9, 12, 2); R(wood, 18, 9, 8, 1); // its rings
+    for (const side of [0, 1]) { const x = side ? 34 : 5; R(bark, x, 20 - up, 5, 5); R(shade(bark, -0.25), side ? 37 : 3, 22 - up, 4, 10); R(shade(bark, 0.1), side ? 36 : 2, 31 - up, 6, 4); } // arms
+    R('#241018', 14, 18, 6, 5); R('#241018', 24, 18, 6, 5); R('#ffb03a', 15, 19, 4, 3); R('#ffb03a', 25, 19, 4, 3); R('#fff0b0', 16, 20, 2, 1); R('#fff0b0', 26, 20, 2, 1);
+    R('#241018', 16, 26, 12, 3); for (const x of [18, 22, 26]) R(wood, x, 26, 1, 1);
+    R('#4f8a44', 9, 9, 7, 3); R('#79b45a', 10, 8, 5, 1); R('#4f8a44', 10, 12, 2, 4); R('#4f8a44', 30, 3, 2, 6); R('#79b45a', 31, 2, 5, 3); R('#79b45a', 27, 4, 4, 2); // moss and a young twig
+    return finish();
+  };
+  const bat = (f: number) => {
+    const { R, M, finish } = pen(FORESTER.w, FORESTER.h), fur = '#6b4a86', wing = '#a24f78', up = f === 1 ? 6 : f === 2 ? -5 : 0;
+    for (let k = 0; k < 15; k++) { // its wings: up, level, or folded down before it dives
+      const y = 18 + Math.round((up * k) / 14) - Math.round(Math.sin((k / 14) * 3.1) * 3), h = 10 - (k >> 1) + (k % 5 === 0 ? 3 : 0);
+      M(wing, 16 - k, y, 1, h); M(shade(wing, 0.25), 16 - k, y, 1, 2); if (k % 5 === 0) M(shade(wing, -0.4), 16 - k, y, 1, h);
+    }
+    for (const [y, w] of [[14, 10], [15, 12], [16, 14], [17, 14], [18, 14], [19, 14], [20, 14], [21, 14], [22, 12], [23, 12], [24, 10], [25, 8], [26, 6]]) { R(fur, 22 - w / 2, y, w); R(shade(fur, -0.3), 22 + w / 2 - 3, y, 3); }
+    M(fur, 15, 9, 4, 6); M('#e09ab0', 16, 11, 2, 3); R(shade(fur, 0.25), 18, 15, 7, 1); // ears
+    M('#ffe14a', 17, 17, 3, 3); M(K, 18, 18, 1, 2); R('#3a1830', 19, 22, 6, 2); M('#ffffff', 19, 22, 1, 3);
+    M(shade(fur, -0.3), 18, 27, 2, 2);
+    return finish();
+  };
+  const spider = (f: number) => {
+    const { R, finish } = pen(FORESTER.w, FORESTER.h), body = '#8e3b46', leg = '#5d2636', mark = '#ffb347', low = f === 2 ? 3 : 0;
+    for (const [k, x] of [10, 16, 26, 32].entries()) for (const near of [0, 1]) { // eight bent legs
+      const out = k < 2 ? -1 : 1, step = f === 1 ? ((k + near) % 2 ? 2 : -2) : 0, knee = x + out * 5 + step, foot = knee + out * (near ? 3 : 5), top = 15 + low + near * 3;
+      for (let t = 0; t < 6; t++) R(near ? leg : shade(leg, -0.3), Math.round(x + ((knee - x) * t) / 5), 24 + low - Math.round(((24 + low - top) * t) / 5), 2, 2);
+      for (let t = 0; t < 8; t++) R(near ? leg : shade(leg, -0.3), Math.round(knee + ((foot - knee) * t) / 7), Math.round(top + ((35 - top) * t) / 7), 2, 2);
+    }
+    for (const [y, w] of [[13, 10], [14, 14], [15, 18], [16, 20], [17, 20], [18, 22], [19, 22], [20, 22], [21, 22], [22, 20], [23, 20], [24, 18], [25, 14], [26, 10]]) { R(body, 17 - w / 2, y + low, w); R(shade(body, -0.35), 17 + w / 2 - 5, y + low, 5); }
+    R(shade(body, 0.3), 11, 15 + low, 6, 2); R(mark, 13, 18 + low, 8, 2); R(mark, 15, 20 + low, 4, 2); R(mark, 13, 22 + low, 8, 2); // an hourglass
+    R(shade(body, -0.15), 26, 19 + low, 11, 9); R(shade(body, 0.15), 27, 19 + low, 8, 1);
+    R('#fff6c9', 31, 21 + low, 3, 3); R('#fff6c9', 35, 22 + low, 2, 2); R(K, 33, 22 + low, 1, 2); R(K, 36, 22 + low, 1, 1); R('#fff6c9', 29, 20 + low, 1, 1);
+    R('#ffffff', 32, 28 + low, 2, f === 2 ? 4 : 2); R('#ffffff', 35, 27 + low, 2, f === 2 ? 4 : 2); // fangs
+    return finish();
+  };
+  const boar = (f: number) => {
+    const { R, finish } = pen(FORESTER.w, FORESTER.h), fur = '#94603c', dark = shade(fur, -0.4), low = f === 2 ? 3 : 0;
+    for (const [x, far] of [[9, 1], [25, 1], [6, 0], [22, 0]]) { const step = f === 1 ? (far ? -2 : 2) : 0; R(far ? dark : shade(fur, -0.15), x + step, 28, 5, 6); R('#3a2430', x + step, 34, 5, 2); }
+    [16, 22, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 28, 26, 22].forEach((w, k) => R(k > 11 ? shade(fur, -0.25) : fur, 18 - w / 2, 15 + low + k, w)); // a round body
+    R(shade(fur, 0.22), 8, 17 + low, 16, 2);
+    for (let x = 7; x < 30; x += 3) R('#4a2c2a', x, 11 + low + Math.abs(x - 19) / 5 | 0, 2, 6); // bristles
+    R(fur, 27, 16 + low, 10, 13); R(shade(fur, 0.2), 28, 16 + low, 7, 2); R('#d98f86', 36, 21 + low, 5, 7); R('#7a3f44', 38, 23 + low, 1, 3); R('#7a3f44', 40, 23 + low, 1, 3); // its snout
+    R(dark, 27, 12 + low, 5, 5); R('#ffdf6b', 32, 19 + low, 3, 2); R(K, 34, 19 + low, 1, 2); R(dark, 31, 18 + low, 5, 1);
+    for (const [x, y, w, h] of [[34, 26, 5, 2], [37, 21, 2, 6], [38, 20, 2, 2]]) R('#fff4dc', x, y + low, w, h); // a tusk
+    R(dark, 1, 19 + low, 3, 2); R(dark, 0, 16 + low, 2, 4);
+    return finish();
+  };
+  const bear = (f: number) => { // it stands up, and lifts its paws before a blow
+    const { R, M, finish } = pen(FORESTER.w, FORESTER.h), fur = '#5f4337', light = '#a67c5b', up = f === 2, step = f === 1 ? 1 : 0;
+    R(shade(fur, -0.25), 11 - step, 33, 9, 4); R(shade(fur, -0.25), 24 + step, 33, 9, 4);
+    [16, 20, 24, 26, 26, 28, 28, 28, 28, 28, 28, 28, 26, 26, 24, 22].forEach((w, k) => { R(fur, 22 - w / 2, 18 + k, w); R(shade(fur, -0.35), 22 + w / 2 - 5, 18 + k, 5); R(shade(fur, 0.18), 22 - w / 2, 18 + k, 2); });
+    R(fur, 14, 14, 16, 5); // its neck
+    [8, 12, 14, 14, 14, 12, 8].forEach((w, k) => R(light, 22 - w / 2, 23 + k, w)); // its belly
+    M(fur, 11, 1, 6, 5); M(light, 12, 2, 3, 3);
+    [16, 20, 22, 22, 22, 22, 22, 22, 22, 20, 18, 14].forEach((w, k) => { R(fur, 22 - w / 2, 4 + k, w); R(shade(fur, -0.35), 22 + w / 2 - 4, 4 + k, 4); });
+    R(shade(fur, 0.2), 14, 5, 12, 1); R(light, 17, 10, 11, 6); R(K, 20, 10, 5, 3);
+    M('#ffdf6b', 14, 8, 3, 2); M(K, 15, 8, 1, 2); M(shade(fur, -0.5), 13, 7, 5, 1);
+    if (up) { R('#7a2430', 19, 14, 7, 3); R('#ffffff', 19, 14, 1, 2); R('#ffffff', 25, 14, 1, 2); } else R('#3a2430', 20, 14, 5, 1);
+    for (const side of [0, 1]) {
+      const x = side ? 34 : 4, y = up ? 5 : 20 + (side ? step : -step), c = side ? shade(fur, -0.2) : fur;
+      R(c, x, y, 7, up ? 18 : 12); for (const k of [0, 2, 4]) R('#fff4dc', x + 1 + k, up ? y - 2 : y + 12, 1, 3); // claws
+    }
+    return finish();
+  };
+  return Object.entries({ sporeling, wolf, bat, spider, boar, bear, stumpling }).flatMap(([kind, draw]) => [0, 1, 2].flatMap(f => {
+    const c = draw(f);
+    return [[`${kind}-${f}`, c], [`${kind}-${f}-white`, white(c)]] as [string, HTMLCanvasElement][];
+  }));
+}
+
 // The boss: big arms, a fur collar, and black hair and a beard down to his chest.
 export const GIANT = { w: 76, h: 90, x: 38, y: 78 }; // x, y: the point that stands on his position
 export function bossFrames(): [string, HTMLCanvasElement][] {
@@ -171,11 +276,6 @@ export function bossFrames(): [string, HTMLCanvasElement][] {
     R('#8a3f3a', 34, 33, 8, up ? 4 : 2); if (up) R('#ffffff', 35, 33, 6, 1); // he shouts while his fists are up
     for (const [x, y, n] of [[30, 36, 9], [35, 40, 12], [41, 39, 11], [46, 35, 7]]) R(shine, x, y, 1, n);
     return finish();
-  };
-  const white = (from: HTMLCanvasElement) => {
-    const { c, x } = canvas(from.width, from.height);
-    x.drawImage(from, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
-    return c;
   };
   return [false, true].flatMap(back => ([['0', 0, false], ['1', 1, false], ['2', 0, false], ['3', -1, false], ['up', 0, true]] as const).flatMap(([name, step, up]) => {
     const c = draw(back, step, up), key = `${back ? 'back' : 'front'}-${name}`;

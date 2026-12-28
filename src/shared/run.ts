@@ -1,5 +1,5 @@
 // One player's trip through a dungeon, as the server sees it. No network code, so tests can run it directly.
-import { BEETLE, BOSS, beetle, boss, hitBeetle, stepBeetle, type Beetle } from './beetle.js';
+import { BEETLE, BOSS, FOREST, beetle, boss, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
 import { Controls } from './controls.js';
 import { brush, makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
@@ -80,7 +80,7 @@ export class Run {
       this.monsters.forEach((b, i) => {
         if (b.hp <= 0 || this.struck.has(b)) return;
         const at = this.seen(i) ?? b;
-        if (!reaches(p, at.x, at.y, (b.boss ? BOSS : BEETLE).hw)) return;
+        if (!reaches(p, at.x, at.y, kindOf(b).hw)) return;
         this.struck.add(b);
         const { crit, leech, slay } = this.perks, lucky = crit > 0 && this.random() < crit;
         const { n, big } = hitBeetle(b, p, lucky ? 2 : 1, slay > 0);
@@ -154,15 +154,21 @@ export class Run {
     this.items = [...this.owned]; // without anything found but not carried out, and wearing what they wore before
     this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
     this.p.mana = this.p.maxMana = stats(level).mana;
-    // One beetle in every room except the first, at least a tile away from the walls. Sid has the room with the stairs to himself.
+    // One monster in every room except the first, at least a tile away from the walls: a beetle in each fourth room, never the
+    // nearest, and a forest monster in the others. Sid has the room with the stairs to himself.
     const { exit } = this.dungeon, last = (r: Room) => exit.x >= r.x * T && exit.x < (r.x + r.w) * T && exit.y >= r.y * T && exit.y < (r.y + r.h) * T;
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
-    this.monsters = this.dungeon.rooms.slice(1).filter(r => !this.withBoss || !last(r)).map(r => {
+    const places = this.dungeon.rooms.slice(1).filter(r => !this.withBoss || !last(r)).map(r => {
       for (;;) {
         const x = within(r.x, r.w), y = within(r.y, r.h);
-        if (this.dungeon.map[Math.floor(y / T)][Math.floor(x / T)] === '.') return beetle(x, y, level);
+        if (this.dungeon.map[Math.floor(y / T)][Math.floor(x / T)] === '.') return { x, y };
       }
     });
+    const guarded = (i: number) => i % 4 === 2;
+    this.monsters = places.filter((_, i) => guarded(i)).map(({ x, y }) => beetle(x, y, level));
+    // Many more roam the rest of the forest, about three for each room. The kinds take turns, so every dungeon has all of them.
+    const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, 3 * places.length - this.monsters.length, last)];
+    this.monsters.push(...small.map(({ x, y }, i) => forester(kinds[i % kinds.length], x, y, level)));
     if (this.withBoss) this.monsters.push(boss(exit.x, exit.y - 32, level)); // just behind the stairs, where nothing else ever stands
     this.opened = this.dungeon.chests.map(() => false);
     const roll = this.luck = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
@@ -172,13 +178,26 @@ export class Run {
     this.perks = perksOf(this.items); this.revived = false; this.mending = 0;
     this.trail = []; this.struck.clear();
   }
+  // More places for monsters, anywhere on the open floor, also in the hallways. They keep away from the start,
+  // the stairs and each other.
+  private roam(places: { x: number; y: number }[], count: number, last: (r: Room) => boolean) {
+    const { map, start, rooms } = this.dungeon, den = rooms.find(last)!, all: { x: number; y: number }[] = [];
+    for (let tries = 0; all.length < count; tries++) {
+      const x = Math.floor(this.random() * map[0].length), y = Math.floor(this.random() * map.length);
+      if (map[y][x] !== '.' || (x >= den.x && x < den.x + den.w && y >= den.y && y < den.y + den.h)) continue;
+      const at = { x: (x + 0.5) * T, y: (y + 0.5) * T }, space = tries < 5000 ? 5 * T : 0; // so it always ends
+      if (Math.hypot(at.x - start.x, at.y - start.y) < 10 * T || [...places, ...all].some(m => Math.hypot(at.x - m.x, at.y - m.y) < space)) continue;
+      all.push(at);
+    }
+    return all;
+  }
   // extra: health the same blow gives back, so that both show as one number.
   private reward(b: Beetle, extra = 0) {
-    const kind = b.boss ? BOSS : BEETLE, n = Math.round(kind.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
+    const kind = kindOf(b), n = Math.round(kind.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
     this.p.mana = Math.min(this.p.maxMana, this.p.mana + RULES.manaKill);
-    this.heal(Math.round(this.p.max * (kind.heal + this.perks.heal)) + extra);
+    this.heal(Math.round(this.p.max * (kind.heal + this.perks.heal * Math.min(1, kind.xp / BEETLE.xp))) + extra);
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
     if (b.boss && !this.items.some(i => i.key === BOSS.drop)) this.find(BOSS.drop, { x: b.x, y: b.y - 20 }); // one is enough

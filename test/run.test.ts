@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEETLE, BOSS, beetle, boss, hitBeetle, stepBeetle, waiting, type Beetle } from '../src/shared/beetle.js';
+import { BEETLE, BOSS, FOREST, beetle, boss, forester, healthFor, hitBeetle, kindOf, stepBeetle, waiting, type Beetle, type ForestKind } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
-import { IDLE, MAP, RULES, T, solid, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
+import { IDLE, MAP, RULES, T, solid, move, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
 import { BUSH, CHEST, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
@@ -68,10 +68,10 @@ function play(seed: number, level = 1, blocks = true, shield = true) {
 test('each beetle gives its XP once, and training wins dungeons', () => {
   let won = 0;
   for (let seed = 1; seed <= 40; seed++) {
-    const { run, given } = play(seed), dead = run.monsters.filter(b => b.hp <= 0).length;
+    const { run, given } = play(seed), prizes = run.monsters.filter(b => b.hp <= 0).reduce((sum, b) => sum + kindOf(b).xp, 0);
     assert.ok(run.over, `seed ${seed} never ended`);
-    assert.equal(run.monsters.length, run.dungeon.rooms.length - 1);
-    assert.equal(given, dead * BEETLE.xp); assert.equal(run.earned, given);
+    assert.equal(run.monsters.length, 4 * (run.dungeon.rooms.length - 1) - run.monsters.filter(b => !b.kind).length);
+    assert.equal(given, prizes); assert.equal(run.earned, given);
     if (run.won) won++;
   }
   assert.ok(won >= 30, `a careful player won only ${won} of 40`);
@@ -313,7 +313,7 @@ function sid(items = STARTER) {
 test('Sid waits by the stairs of every dungeon, alone in the room and always on the floor', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const { monsters, dungeon } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId, true), all = monsters.filter(m => m.boss);
-    assert.equal(all.length, 1); assert.ok(all[0].hp > monsters[0].hp); assert.equal(monsters.length, dungeon.rooms.length - 1);
+    assert.equal(all.length, 1); assert.ok(all[0].hp > monsters[0].hp); assert.equal(monsters.length, 4 * (dungeon.rooms.length - 2) - monsters.filter(m => !m.kind && !m.boss).length + 1);
     assert.deepEqual([all[0].x, all[0].y], [dungeon.exit.x, dungeon.exit.y - 32]);
     const r = dungeon.rooms.find(r => dungeon.exit.x >= r.x * T && dungeon.exit.x < (r.x + r.w) * T && dungeon.exit.y >= r.y * T && dungeon.exit.y < (r.y + r.h) * T)!;
     assert.ok(monsters.every(m => m.boss || m.x < r.x * T || m.x >= (r.x + r.w) * T || m.y < r.y * T || m.y >= (r.y + r.h) * T));
@@ -459,4 +459,39 @@ test('bushes slow you down until they are cut', () => {
   };
   const free = walk(true), slowed = walk(false);
   assert.ok(Math.abs(slowed / free - RULES.brushWalk) < 0.01, `${slowed} of ${free}`);
+});
+test('health follows from the XP a monster gives, and only the bear has more than a beetle', () => {
+  for (const level of [1, 5, 10]) for (const kind of Object.keys(FOREST) as ForestKind[]) {
+    const m = forester(kind, 0, 0, level), b = beetle(0, 0, level);
+    assert.deepEqual([m.hp, m.max], [healthFor(FOREST[kind].xp, level), healthFor(FOREST[kind].xp, level)]);
+    assert.equal(m.hp / FOREST[kind].xp, b.hp / BEETLE.xp); assert.ok(m.atk <= b.atk && m.hp < b.hp === (kind !== 'bear'));
+  }
+  assert.deepEqual([1, 10].map(level => beetle(0, 0, level).hp), [40, 148]); // as before
+});
+test('most monsters are forest monsters, of every kind, and beetles are few', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { monsters, dungeon: { map, start } } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId, true), small = monsters.filter(m => m.kind);
+    const beetles = monsters.filter(m => !m.kind && !m.boss).length;
+    assert.ok(beetles >= 2 && beetles <= 3 && small.length >= 10 * beetles, `seed ${seed}: ${beetles} beetles, ${small.length} others`); assert.equal(new Set(small.map(m => m.kind)).size, Object.keys(FOREST).length);
+    for (const m of small) assert.ok(!solid(map, m.x, m.y) && Math.hypot(m.x - start.x, m.y - start.y) >= 8 * T, `seed ${seed}`);
+  }
+});
+test('each forest monster attacks in its own way, and a shield stops it', () => {
+  for (const kind of Object.keys(FOREST) as ForestKind[]) for (const blocking of [false, true]) {
+    const p = { ...spawn(0, { level: 1, shield: true }), x: 100, y: 92, blocking }, m = forester(kind, 126, 92, 1), modes = new Set<string>();
+    const e = until(m, p, type => { modes.add(m.mode); return type === 'block' || type === 'hurt'; })!;
+    assert.equal(e.type, blocking ? 'block' : 'hurt', kind); assert.equal(modes.has('slam'), kind === 'stumpling' || kind === 'bear');
+    assert.equal(p.hp, blocking ? p.max : p.max - m.atk);
+  }
+});
+test('Sid cannot walk through a tree, though he is wider than its trunk', () => {
+  const map = Array.from({ length: 12 }, (_, y) => (y % 11 ? `#..........${y === 5 ? 't' : '.'}..........#` : '#'.repeat(23)));
+  const tree = { x: 11.5 * T, y: 5.5 * T };
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2, b = { x: tree.x + Math.cos(a) * 60, y: tree.y + Math.sin(a) * 45 };
+    for (let t = 0; t < 400; t++) {
+      move(b, Math.sign(tree.x - b.x) * 0.7, Math.sign(tree.y - b.y) * 0.7, map, BOSS.hw, BOSS.hh);
+      assert.ok(Math.abs(b.x - tree.x) > T / 2 + BOSS.hw - 1 || Math.abs(b.y - tree.y) > T / 2 + BOSS.hh - 1, `he stands in the tree, coming from ${k}`);
+    }
+  }
 });
