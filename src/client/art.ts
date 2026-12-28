@@ -238,7 +238,7 @@ export function foresterFrames(): [string, HTMLCanvasElement][] {
   }));
 }
 
-// The boss: big arms, a fur collar, and black hair and a beard down to his chest.
+// Sid, the boss of the forest: big arms, a fur collar, and black hair and a beard down to his chest.
 export const GIANT = { w: 76, h: 90, x: 38, y: 78 }; // x, y: the point that stands on his position
 export function bossFrames(): [string, HTMLCanvasElement][] {
   const hair = '#17121f', shine = '#40395a', skin = '#d99a72', dark = shade(skin, -0.25), tunic = '#5c4636', fur = '#a08a72', pants = '#3b3550';

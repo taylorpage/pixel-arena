@@ -136,7 +136,7 @@ export class NetGame {
   get monsters(): Beetle[] {
     if (!this.buffer.length) return [];
     const { a, c, k } = this.around();
-    return a.monsters.map((m, i) => ({ ...m, x: m.x + (c.monsters[i].x - m.x) * k, y: m.y + (c.monsters[i].y - m.y) * k }));
+    return a.monsters.map((m, i) => ({ ...m, ...(m.rocks && { rocks: m.rocks.map(r => ({ ...r, t: r.t - k * (c.tick - a.tick) })) }), x: m.x + (c.monsters[i].x - m.x) * k, y: m.y + (c.monsters[i].y - m.y) * k }));
   }
 
   // The two updates on either side of the moment being drawn, and how far between them it is.

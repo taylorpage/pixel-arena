@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEETLE, BOSS, FOREST, VOLCANO, beetle, boss, forester, healthFor, hitBeetle, kindOf, stepBeetle, waiting, type Beetle, type ForestKind } from '../src/shared/beetle.js';
+import { BEETLE, BOSS, FOREST, VOLCANO, WOLF, beetle, boss, forester, healthFor, hitBeetle, kindOf, stepBeetle, waiting, type Beetle, type ForestKind } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
@@ -517,4 +517,27 @@ test('the volcano has monsters of its own, which fight like those of the forest'
   assert.deepEqual(new Set(hot.map(m => m.kind)), new Set(Object.keys(VOLCANO)));
   assert.equal(hot.length, cold.length);
   assert.deepEqual(hot.slice(0, 7).map(m => [{ ...kindOf(m), name: '' }, m.hp, m.atk]), cold.slice(0, 7).map(m => [{ ...kindOf(m), name: '' }, m.hp, m.atk]));
+});
+test('the boss of the volcano is a wolf who squats before he throws a boulder at where you stand', () => {
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId, true, 'volcano'), found = run.monsters.filter(m => m.boss);
+  assert.deepEqual(found.map(m => m.boss), ['wolf']); assert.ok(waiting(found[0]));
+  // far: how far the player walks once it is in the air
+  for (const [far, blocking, type] of [[0, false, 'hurt'], [0, true, 'block'], [WOLF.blast + 4, false, 'slam']] as const) {
+    const p = { ...spawn(0, { level: 1, shield: true }), x: 40, y: 92, face: 'right' as const }, b = boss(140, 92, 1, 'wolf');
+    Object.assign(b, { mode: 'walk', t: 0 });
+    let t = 0;
+    const until = (type: string) => { for (; t < 500; t++) { const e = stepBeetle(b, p, MAP, t, () => 0); if (e?.type === type) return e; } throw new Error(`no ${type}`); };
+    until('ready'); assert.equal(b.mode, 'lift');
+    until('charge'); assert.deepEqual(b.rocks!.map(r => [r.tx, r.ty, r.t]), [[40, 92, WOLF.flight]]);
+    p.y += far; p.blocking = blocking;
+    const e = until(type);
+    assert.deepEqual(e.at, { x: 40, y: 92 }); assert.equal(p.hp, type === 'hurt' ? p.max - b.atk : p.max); assert.equal(b.rocks!.length, 0);
+    assert.equal(b.mode, 'rest', 'blocking a boulder does not stun him');
+  }
+});
+test('the wolf throws three boulders when he is angry, one after another', () => {
+  const p = { ...spawn(0, { level: 1, shield: true }), x: 40, y: 92 }, b = boss(140, 92, 1, 'wolf'), landed: number[] = [];
+  Object.assign(b, { mode: 'lift', t: 1, hp: 10 }); p.endless = true;
+  for (let t = 0; t < 90; t++) { const e = stepBeetle(b, p, MAP, t, () => 0); if (e?.at) landed.push(t); }
+  assert.deepEqual(landed, [0, 9, 18].map(n => n + WOLF.flight));
 });

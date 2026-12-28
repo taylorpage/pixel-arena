@@ -1,6 +1,6 @@
 // The monsters of the volcano, facing right, in the same frames as those of the forest: 0 and 1 walking, 2 about to attack.
 import type { VolcanoKind } from '../shared/beetle.js';
-import { FORESTER, pen, shade, white } from './art.js';
+import { FORESTER, GIANT, canvas, pen, shade, white } from './art.js';
 
 const K = '#1d1024', ROCK = '#5b4a55', FIRE = '#d4511a', LAVA = '#f98f2a', GOLD = '#ffc94a', PALE = '#fff0a0';
 
@@ -90,3 +90,61 @@ export const volcanoFrames = () => Object.entries(DRAW).flatMap(([kind, draw]) =
   const c = draw(f);
   return [[`${kind}-${f}`, c], [`${kind}-${f}-white`, white(c)]] as [string, HTMLCanvasElement][];
 }));
+
+// Fenrir, the boss: a huge wolf with a headband and a lifting belt. up: arms overhead. low: the same, deep in a squat.
+export function wolfFrames(): [string, HTMLCanvasElement][] {
+  const fur = '#5d5463', light = '#a89aa4', dark = shade(fur, -0.42), red = '#c2372f', claw = '#f3e3c3';
+  const draw = (back: boolean, step: number, pose: 'walk' | 'up' | 'low') => {
+    const { R, M, finish } = pen(GIANT.w, GIANT.h), low = pose === 'low', o = low ? 11 : 0;
+    if (back) for (let k = 0; k < 20; k++) R(k > 15 ? LAVA : dark, 36 + Math.round(Math.sin(k / 5) * 5), 58 + o + k - (low ? 4 : 0), 7); // tail
+    for (const side of [0, 1]) { // legs: strong thighs, and paws with claws
+      const X = (x: number, w: number) => (side ? GIANT.w - x - w : x), lift = step * (side ? -1 : 1) > 0 ? 4 : 0, c = side ? shade(fur, -0.18) : fur;
+      if (low) { R(c, X(10, 24), 68, 24, 9); R(shade(c, 0.2), X(10, 24), 68, 22, 2); R(c, X(10, 11), 74, 11, 9); }
+      else { R(c, X(19, 16), 62, 16, 13 - lift); R(shade(c, 0.2), X(20, 4), 63, 4, 10 - lift); R(c, X(21, 11), 73 - lift, 11, 10); }
+      const x = X(low ? 7 : 18, 16); R(shade(c, -0.2), x, 82 - lift, 16, 6); for (const k of [1, 6, 11]) R(claw, x + k, 86 - lift, 3, 2);
+    }
+    // Body: wide shoulders, a narrow waist
+    for (let k = 0; k < 27; k++) { const w = 52 - Math.round(Math.max(0, k - 5) * 0.75) - (k < 2 ? 6 : 0), a = 38 - (w >> 1); R(fur, a, 35 + o + k, w); R(shade(fur, 0.2), a, 35 + o + k, 3); R(dark, a + w - 7, 35 + o + k, 7); }
+    if (back) { R(dark, 37, 38 + o, 2, 20); M(shade(fur, 0.14), 19, 40 + o, 14, 8); M(FIRE, 27, 50 + o, 4, 1); }
+    else {
+      [22, 28, 30, 30, 28, 24, 20, 18, 18, 18, 16, 16, 16, 14, 14].forEach((w, k) => R(light, 38 - w / 2, 40 + o + k, w)); // chest
+      M(shade(light, -0.3), 24, 47 + o, 13, 1); R(shade(light, -0.3), 37, 41 + o, 2, 14); M(shade(light, -0.3), 30, 51 + o, 6, 1); M(shade(light, 0.3), 26, 41 + o, 8, 1);
+    }
+    R('#2f1c22', 19, 56 + o, 38, 7); R('#6e4a36', 19, 56 + o, 38, 2); if (!back) { R('#f0c84e', 32, 55 + o, 12, 9); R('#2f1c22', 35, 58 + o, 6, 3); } // his belt
+    M('#8f2a2a', 19, 63 + o, 18, 6 - (low ? 2 : 0)); R('#6a1f24', 37, 63 + o, 2, 5);
+    // Arms
+    for (const side of [0, 1]) {
+      const X = (x: number, w: number) => (side ? GIANT.w - x - w : x), c = side ? shade(fur, -0.18) : fur;
+      if (pose === 'walk') {
+        const s = o + step * (side ? 2 : -2); R(c, X(4, 14), 36 + s, 14, 16); R(shade(c, 0.22), X(6, 7), 37 + s, 7, 3); R(c, X(3, 12), 50 + s, 12, 14); R(red, X(3, 12), 58 + s, 12, 3); R(shade(c, -0.2), X(1, 15), 62 + s, 15, 9); for (const k of [2, 6, 10]) R(claw, X(1, 15) + k, 71 + s, 2, 4);
+      } else { R(c, X(5, 16), 28 + o, 16, 14); R(shade(c, 0.25), X(7, 9), 29 + o, 9, 3); R(c, X(5, 11), 11 + o, 11, 20); R(shade(c, 0.2), X(6, 3), 12 + o, 3, 16); R(red, X(5, 11), 14 + o, 11, 3); R(shade(c, -0.2), X(4, 16), 3 + o, 16, 9); for (const k of [2, 7, 12]) R(claw, X(4, 16) + k, 1 + o, 2, 3); }
+    }
+    // Head, with a mane that glows at its ends
+    const h = o + 2;
+    for (const [x, y, n] of [[17, 26, 11], [20, 31, 11], [24, 35, 9]]) { M(dark, x, y + h, 7, n); M(LAVA, x + 1, y + h + n - 2, 3, 2); }
+    M(fur, 23, 2 + h, 7, 13); M(dark, 23, 2 + h, 2, 11); M(back ? dark : '#d98f7a', 26, 6 + h, 2, 7); // ears
+    [18, 22, 26, 28, 28, 30, 30, 30, 30, 30, 30, 30, 30, 28, 28, 26, 24, 22, 20].forEach((w, k) => { R(fur, 38 - w / 2, 11 + h + k, w); R(dark, 38 + w / 2 - 5, 11 + h + k, 5); });
+    R(red, 23, 15 + h, 30, 4); R(shade(red, 0.3), 24, 15 + h, 22, 1); if (back) { R(red, 40, 18 + h, 4, 9); R(shade(red, -0.3), 45, 18 + h, 3, 7); return finish(); } // his headband, tied behind
+    M(dark, 26, 20 + h, 8, 2); M(LAVA, 27, 22 + h, 6, 3); M(PALE, 29, 22 + h, 3, 2); // eyes
+    [10, 14, 16, 16, 16, 16, 14, 12].forEach((w, k) => R(light, 38 - w / 2, 24 + h + k, w)); R(shade(light, 0.35), 34, 24 + h, 5, 2); R(K, 34, 24 + h, 8, 4); R('#6d5d76', 35, 24 + h, 3, 1);
+    if (pose === 'walk') { R('#3a2030', 32, 31 + h, 12, 1); M('#ffffff', 32, 31 + h, 2, 3); }
+    else { R('#6a1f24', 32, 30 + h, 12, 4); R('#ffffff', 33, 30 + h, 10, 1); R('#ffffff', 33, 33 + h, 10, 1); M('#8fd0f0', 20, 20 + h, 2, 4); } // clenched teeth and sweat
+    return finish();
+  };
+  return [false, true].flatMap(back => ([['0', 0, 'walk'], ['1', 1, 'walk'], ['2', 0, 'walk'], ['3', -1, 'walk'], ['up', 0, 'up'], ['low', 0, 'low']] as const).flatMap(([name, step, pose]) => {
+    const c = draw(back, step, pose), key = `${back ? 'back' : 'front'}-${name}`;
+    return [[key, c], [`${key}-white`, white(c)]] as [string, HTMLCanvasElement][];
+  }));
+}
+// His boulder: black plates with lava between them, lit from the left.
+export function lavaBoulder() {
+  const S = 60, { c, x } = canvas(S, S), plates = [[15, 16], [33, 11], [47, 22], [24, 31], [41, 38], [12, 38], [28, 49], [50, 50]];
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const u = i + 0.5 - S / 2, v = j + 0.5 - S / 2, r = Math.hypot(u, v) + Math.sin(Math.atan2(v, u) * 7) * 1.1;
+    if (r > 28.5) continue;
+    const [near, next] = plates.map(([a, b]) => Math.hypot(a - i, b - j)).sort((a, b) => a - b), edge = next - near, light = (-u - v) / 60;
+    x.fillStyle = r > 26.8 ? K : edge < 2 ? PALE : edge < 3.5 ? GOLD : edge < 5.5 ? LAVA : edge < 7 ? FIRE : shade('#54434b', edge < 9 ? 0.3 + light * 0.4 : light * 0.75);
+    x.fillRect(i, j, 1, 1);
+  }
+  return c;
+}
