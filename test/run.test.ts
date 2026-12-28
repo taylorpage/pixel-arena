@@ -6,7 +6,7 @@ import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, solid, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
-import { CHEST, REVIVE, Run } from '../src/shared/run.js';
+import { BUSH, CHEST, REVIVE, Run } from '../src/shared/run.js';
 import { trainer } from './trainer.js';
 
 const STARTER: Item[] = [{ id: 'sword', key: 'training-sword', rarity: 'common', slot: 'weapon' }, { id: 'shield', key: 'wooden-shield', rarity: 'common', slot: 'shield' }];
@@ -131,6 +131,7 @@ test('gear is lost by dying, or by asking for a new dungeon', () => {
 });
 test('the gear menu stops everything, and picks up exactly where it left off', () => {
   const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), b = run.monsters[0];
+  run.dungeon.map = run.dungeon.map.map(row => row.replaceAll(/[^#]/g, '.')); // no tree in the way
   Object.assign(run.p, { x: b.x - 60, y: b.y }); run.step();
   run.input({ seq: 1, view: run.tick, ...IDLE, x: 1 });
   const frozen = () => JSON.stringify([run.p, run.monsters]), before = frozen(), x = run.p.x;
@@ -160,6 +161,7 @@ test('the crystal and the feather work in dungeons: hits still land, and walls s
   const run = new Run('a', 'Bot', [...STARTER, ...relics], 0, () => 3, () => 7, newId), { p } = run, b = run.monsters[0];
   run.pause(true); run.equip('crystal', 'accessory1'); run.equip('feather', 'accessory2'); run.pause(false);
   assert.deepEqual([p.endless, p.speed], [true, 2.5]);
+  run.dungeon.map = run.dungeon.map.map(row => row.replaceAll(/[ort]/g, '.')); // nothing in the way
   Object.assign(p, { x: b.x - 30, y: b.y, face: 'left' });
   let hurt = 0;
   for (let t = 0; t < 1200; t++) { run.step(); hurt += run.snapshot().events.filter(e => e.type === 'hurt' && e.n).length; }
@@ -177,6 +179,7 @@ function wearing(...keys: string[]) {
   const worn: Item[] = keys.map((key, i) => ({ id: key, key, rarity: newRarity(key), slot: slotsFor(ITEMS[key].type)[ITEMS[key].type === 'accessory' ? i % 2 : 0] }));
   const run = new Run('a', 'Bot', [...STARTER.filter(s => !worn.some(w => w.slot === s.slot)), ...worn], 0, () => 1, () => 1, newId), b = run.monsters[0], { p } = run;
   run.monsters = [b]; b.t = 9999;
+  run.dungeon.map = run.dungeon.map.map(row => row.replaceAll(/[ort]/g, '.')); run.dungeon.bushes = []; // nothing in the way
   Object.assign(p, { x: b.x - 15, y: b.y, face: 'right' });
   let seq = 0;
   const step = (attack = false, block = false) => { run.input({ seq: ++seq, view: run.tick, ...IDLE, attack, block }); run.step(); return run.snapshot().events; };
@@ -407,3 +410,53 @@ test('levels gained count from the next dungeon, which starts fresh', () => {
   assert.ok(run.monsters.every(m => m.level === 2 && m.hp === m.max));
 });
 export { play };
+// A player just left of a bush, facing it, with one swing.
+function mow(seed = 3, roll = 7) {
+  const run = new Run('a', 'Bot', STARTER, 0, () => seed, () => roll, newId), at = run.dungeon.bushes[0];
+  run.monsters = []; run.dungeon.bushes = [at];
+  Object.assign(run.p, { x: at.x - 15, y: at.y, face: 'right' });
+  for (let seq = 1; seq < 30; seq++) { run.input({ seq, view: run.tick, ...IDLE, attack: seq === 1 }); run.step(); }
+  return { run, at };
+}
+test('bushes fall to one swing, and leave a heart, a coin or nothing', () => {
+  const left: Record<string, number> = {};
+  for (let roll = 0; roll < 1000; roll++) {
+    const { run } = mow(3, roll), kind = run.drops[0]?.kind ?? 'nothing';
+    assert.deepEqual(run.snapshot().dungeon!.cut, [0]); assert.ok(run.drops.length <= 1);
+    left[kind] = (left[kind] ?? 0) + 1;
+  }
+  assert.ok(Math.abs(left.heart / 1000 - BUSH.heart) < 0.015 && Math.abs(left.coin / 1000 - BUSH.coin) < 0.015, JSON.stringify(left));
+});
+test('a heart from a bush waits until you are hurt, and never heals past full', () => {
+  for (const [hp, after] of [[40, 40], [10, 14], [38, 40]]) {
+    const { run, at } = mow();
+    run.drops = [{ ...at, kind: 'heart' }]; run.p.hp = hp; run.step();
+    assert.equal(run.drops.length, 1, 'too far away');
+    run.p.x = at.x; run.step();
+    assert.deepEqual([run.p.hp, run.p.max, run.drops.length], [after, 40, hp === 40 ? 1 : 0]);
+  }
+});
+test('gold is kept once by taking the stairs, and lost by dying or a new dungeon', () => {
+  for (const survives of [true, false]) {
+    const { run, at } = mow(), kept: number[] = [];
+    run.onEscape = (_items, _moved, gold) => { kept.push(gold); };
+    run.drops = [{ ...at, kind: 'coin' }]; run.p.x = at.x; run.step(); run.step();
+    assert.deepEqual([run.gold, run.drops.length, kept.length], [1, 0, 0]);
+    if (survives) Object.assign(run.p, run.dungeon.exit); else run.p.hp = 0;
+    for (let t = 0; t < 10; t++) run.step();
+    assert.deepEqual(kept, survives ? [1] : []);
+    run.again(); assert.deepEqual([run.gold, run.cut.size, run.drops.length], [0, 0, 0]);
+  }
+});
+test('bushes slow you down until they are cut', () => {
+  const walk = (cut: boolean) => {
+    const { run, at } = mow();
+    if (!cut) run.cut.clear();
+    run.dungeon.map = run.dungeon.map.map(row => row.replaceAll(/[^#]/g, '.')); run.drops = [];
+    Object.assign(run.p, { x: at.x - 3, y: at.y });
+    for (let seq = 100; seq < 104; seq++) { run.input({ seq, view: run.tick, ...IDLE, x: 1 }); run.step(); }
+    return run.p.x - at.x + 3;
+  };
+  const free = walk(true), slowed = walk(false);
+  assert.ok(Math.abs(slowed / free - RULES.brushWalk) < 0.01, `${slowed} of ${free}`);
+});

@@ -51,11 +51,12 @@ export async function grantItem(db: Pool | PoolClient, characterId: string, key:
     [id, characterId, key, rarity, equip ? slotsFor(kind.type)[0] : null]);
 }
 
-// What a player carries out of a dungeon: the gear they found and, if they changed it, what they wear.
+// What a player carries out of a dungeon: the gear and gold they found and, if they changed it, what they wear.
 // All of it, or none if something fails.
-export const saveRun = (characterId: string, items: RunItem[], moved: boolean) => transaction(async db => {
+export const saveRun = (characterId: string, items: RunItem[], moved: boolean, gold = 0) => transaction(async db => {
   await db.query('SELECT id FROM characters WHERE id = $1 FOR UPDATE', [characterId]); // take turns with setEquipped
   for (const i of items) if (i.found) await grantItem(db, characterId, i.key, false, i.id, i.rarity);
+  if (gold) await db.query('UPDATE characters SET gold = gold + $1 WHERE id = $2', [gold, characterId]);
   if (!moved) return;
   await db.query('UPDATE items SET equipped_slot = NULL WHERE character_id = $1', [characterId]);
   for (const i of items) {

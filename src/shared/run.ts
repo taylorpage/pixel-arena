@@ -1,14 +1,17 @@
 // One player's trip through a dungeon, as the server sees it. No network code, so tests can run it directly.
 import { BEETLE, BOSS, beetle, boss, hitBeetle, stepBeetle, type Beetle } from './beetle.js';
 import { Controls } from './controls.js';
-import { makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
-import type { FightEvent, Snapshot } from './fight.js';
+import { brush, makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
+import type { Drop, FightEvent, Snapshot } from './fight.js';
 import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
 
 // A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
 // gear: the share that hold gear. Every dungeon has at least one. Distances are in pixels.
 export const CHEST = { hp: 10, reach: 12, gear: 0.5 };
+// Bushes fall to one hit. Some leave a small heart, which gives back a share of full health, or one gold coin.
+// heart and coin: how often. wide: half a bush. Distances are in pixels.
+export const BUSH = { heart: 0.025, coin: 0.035, heal: 0.1, wide: 7, reach: 12 };
 export const REVIVE = { hp: 0.5, safe: 90 }; // the share of full health you get up with, and ticks without damage
 
 export class Run {
@@ -16,15 +19,20 @@ export class Run {
   dungeon!: Dungeon; p!: Player; monsters: Beetle[] = [];
   opened: boolean[] = []; // for each of the dungeon's chests
   contents: (string | null)[] = []; // the item in each chest, null for a heart. Never send this to the browser
+  cut = new Set<number>(); // which of the dungeon's bushes
+  drops: Drop[] = []; // what they left on the ground
+  gold = 0; // picked up here. Like gear, kept only by taking the stairs
   items: RunItem[] = []; // everything carried and worn. Changes here are only kept by taking the stairs
   paused = false; // while the player changes gear
   earned = 0; // XP in this dungeon
   onXp = (_amount: number) => {};
-  // Called once, when the player gets out with gear or wearing something else. moved: what they wear has changed.
-  onEscape = (_items: RunItem[], _moved: boolean) => {};
+  // Called once, when the player gets out with gear or gold, or wearing something else. moved: what they wear has changed.
+  onEscape = (_items: RunItem[], _moved: boolean, _gold: number) => {};
   private controls = new Controls();
   private events: FightEvent[] = [];
   private random!: () => number;
+  private luck!: () => number; // secret rolls, for chests and bushes
+  private thick!: (x: number, y: number) => boolean; // where bushes slow the player
   private started = 0;
   private perks: Perks = NO_PERKS; // from what is worn now
   private revived = false; // only once per dungeon
@@ -65,9 +73,9 @@ export class Run {
   step() {
     this.tick++; // even while paused, because the browser keeps its clock by it
     if (this.paused) return;
-    const { p, dungeon: { map, exit, chests } } = this;
+    const { p, dungeon: { map, exit, chests, bushes } } = this;
     for (const input of this.controls.take()) {
-      if (stepPlayer(p, input, !this.over, map)) { this.struck.clear(); this.emit('swing', 0); }
+      if (stepPlayer(p, input, !this.over, map, this.thick)) { this.struck.clear(); this.emit('swing', 0); }
       if (this.over || !swinging(p)) continue;
       this.monsters.forEach((b, i) => {
         if (b.hp <= 0 || this.struck.has(b)) return;
@@ -78,6 +86,12 @@ export class Run {
         const { n, big } = hitBeetle(b, p, lucky ? 2 : 1, slay > 0);
         this.emit(lucky || slay ? 'crit' : big ? 'crack' : 'hit', -1, n, b);
         if (b.hp <= 0) this.reward(b, leech); else this.heal(leech);
+      });
+      bushes.forEach((b, i) => { // they stand still, so there is no lag to make up for
+        if (this.cut.has(i) || !reaches(p, b.x, b.y, BUSH.wide)) return;
+        this.cut.add(i); this.emit('cut', -1, undefined, b);
+        const roll = this.luck();
+        if (roll < BUSH.heart + BUSH.coin) this.drops.push({ ...b, kind: roll < BUSH.heart ? 'heart' : 'coin' });
       });
     }
     if (this.over) return;
@@ -92,6 +106,11 @@ export class Run {
       const n = CHEST.hp + this.perks.hearts;
       p.max += n; p.hp += n;
       this.emit('chest', -1, n, c);
+    });
+    this.drops = this.drops.filter(d => {
+      if (Math.hypot(p.x - d.x, p.y - d.y) >= BUSH.reach || (d.kind === 'heart' && p.hp >= p.max)) return true; // a heart waits until it is needed
+      if (d.kind === 'heart') this.heal(Math.round(p.max * BUSH.heal)); else { this.gold++; this.emit('coin', -1, 1, d); }
+      return false;
     });
     this.mending = p.hp < p.max ? this.mending + this.perks.regen / (10 * TPS) : 0;
     if (this.mending >= 1) { this.mending--; this.heal(1); }
@@ -122,7 +141,7 @@ export class Run {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
       ids: [this.id], names: [this.name], gear: [gearOf(this.items)], rarity: [gearRarity(this.items)], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], loot: this.loot, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], cut: [...this.cut], drops: [...this.drops], loot: this.loot, gold: this.gold, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -146,8 +165,9 @@ export class Run {
     });
     if (this.withBoss) this.monsters.push(boss(exit.x, exit.y - 32, level)); // just behind the stairs, where nothing else ever stands
     this.opened = this.dungeon.chests.map(() => false);
-    const roll = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
+    const roll = this.luck = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
+    this.cut.clear(); this.thick = brush(this.dungeon, i => this.cut.has(i)); this.drops = []; this.gold = 0;
     this.over = this.won = this.paused = false; this.earned = 0; this.started = this.tick;
     this.perks = perksOf(this.items); this.revived = false; this.mending = 0;
     this.trail = []; this.struck.clear();
@@ -178,7 +198,7 @@ export class Run {
     this.emit('end', won ? 0 : -1);
     if (!won) return;
     const moved = this.items.some(i => i.slot !== (this.owned.find(o => o.id === i.id)?.slot ?? null));
-    if (moved || this.loot.length) this.onEscape(this.items, moved);
+    if (moved || this.gold || this.loot.length) this.onEscape(this.items, moved, this.gold);
     this.owned = this.items.map(({ id, key, rarity, slot }) => ({ id, key, rarity, slot }));
   }
   private loadout() { return loadoutOf({ level: this.p.level, items: this.items }); }

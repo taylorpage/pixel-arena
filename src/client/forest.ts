@@ -38,24 +38,55 @@ function leaves(R: Pen, g: string, cx: number, cy: number, rx: number, ry: numbe
 
 // Deeper in the forest, colors sink into the dark green of the ground there.
 const dusk = (color: string, far: number) => '#' + [0x12, 0x24, 0x1f].map((to, k) => Math.round(parseInt(color.slice(1 + k * 2, 3 + k * 2), 16) * (1 - far) + to * far).toString(16).padStart(2, '0')).join('');
-const GREENS = ['#4c8a4a', '#3f7d55', '#6a9445', '#377066'];
-export const TREE = { w: 52, h: 58 };
+const GREENS = ['#356a42', '#2f6249', '#47703c', '#2c5a50'];
+// Six kinds of pine, all in dark greens so that together they look like one forest: a spruce, a slim one, a wide fir with drooping
+// branches, a tall one with a bare trunk, a bluish one, and an old one with gaps, dead branches and moss.
+// high and wide: in pixels of the art. bare: the share of its height without branches. droop: how far the tips hang. gaps: the share of branches missing.
+const PINES = [
+  { green: '#2f6b47', bark: '#5e4436', high: 116, wide: 64, bare: 0.1, droop: 6, gaps: 0.04 },
+  { green: '#275c47', bark: '#523c33', high: 122, wide: 42, bare: 0.08, droop: 5, gaps: 0.03 },
+  { green: '#3b7544', bark: '#5e4436', high: 104, wide: 80, bare: 0.1, droop: 11, gaps: 0.05 },
+  { green: '#3f7446', bark: '#74503a', high: 122, wide: 60, bare: 0.42, droop: 3, gaps: 0.16 },
+  { green: '#33695c', bark: '#554239', high: 108, wide: 58, bare: 0.09, droop: 7, gaps: 0.04 },
+  { green: '#4a6b40', bark: '#665a4c', high: 116, wide: 56, bare: 0.2, droop: 8, gaps: 0.34 },
+];
+export const SIZES = [1, 0.84, 0.66];
+// Toward the dark of the forest below 0, toward sunlight above.
+const lit = (color: string, by: number) => { const to = by < 0 ? [0x0c, 0x22, 0x1e] : [0xb8, 0xcf, 0x70], k = Math.abs(by); return '#' + to.map((t, n) => Math.round(parseInt(color.slice(1 + n * 2, 3 + n * 2), 16) * (1 - k) + t * k).toString(16).padStart(2, '0')).join(''); };
+// Tufts of needles in rows, from the lowest branches to the top, so that each row hangs over the one below it.
+function pine(R: Pen, kind: number, cx: number, base: number, size: number, far = 0) {
+  const P = PINES[kind], g = dusk(P.green, far), bark = dusk(P.bark, far), high = P.high * size, half = (P.wide * size) / 2, low = base - high * P.bare - 4, top = base - high;
+  const w = Math.max(3, Math.round(11 * size)), x0 = cx - (w >> 1), trunk = P.bare > 0.3 || P.gaps > 0.3 ? top + high * 0.2 : low - 12;
+  for (let y = Math.round(trunk); y < base; y++) {
+    const thin = Math.round((1 - (y - top) / high) * w * 0.4), a = x0 + (thin >> 1), n = w - thin, notch = hash(y >> 2, kind, 21) < 0.4;
+    R(bark, a, y, n); R(lit(bark, 0.18), a, y, Math.max(1, n >> 2)); R(lit(bark, -0.45), a + n - Math.ceil(n / 3), y, Math.ceil(n / 3)); if (notch) R(lit(bark, -0.35), a + (n >> 1) - 1, y, 1);
+  }
+  for (const [a, n] of [[x0 - 2, 4], [x0 + w - 2, 4]]) { R(lit(bark, -0.2), a, base - 3, n, 2); R(lit(bark, -0.35), a - (a < cx ? 1 : -1), base - 1, n); } // roots
+  if (P.gaps > 0.3) for (const [at, side] of [[0.24, 1], [0.36, -1], [0.55, 1], [0.7, -1]]) for (let k = 0; k < half * 0.75; k++) R(lit(bark, -0.1), cx + side * k, Math.round(base - high * at - k * 0.3), 1, 2); // dead branches
+  const rows = Math.max(5, Math.round((low - top) / 6));
+  for (let l = 0; l < rows; l++) {
+    const t = l / (rows - 1), y = low - t * (low - top - 7), crown = P.bare > 0.3 ? Math.sin(Math.PI * (0.22 + t * 0.74)) : (1 - t) ** 0.85;
+    const reach = Math.max(1.5, half * crown * (0.8 + 0.3 * hash(l, kind, 22))), step = Math.max(2.5, 4 * size);
+    if (P.gaps < 0.3) R(lit(g, -0.55), Math.round(cx - reach * 0.7), Math.round(y - 3), Math.round(reach * 1.4), 6); // the dark inside
+    for (let side = reach; side > -step; side -= step) for (const d of side > 0 ? [-side, side] : [0]) { // from the tips inward
+      const n = hash(Math.round(d * 3), l, kind + 23), out = Math.abs(d) / reach;
+      if (n < P.gaps) continue;
+      const px = Math.round(cx + d + (n - 0.5) * 2), py = Math.round(y + P.droop * size * out ** 1.6 + (hash(Math.round(d), l, 24) - 0.5) * 3);
+      const light = (-d / reach) * 0.17 + (t - 0.45) * 0.16 + (Math.floor(n * 4) / 4 - 0.4) * 0.16, lean = Math.sign(Math.round(d / 3));
+      const tuft = size > 0.6 ? [2, 4, 6, 6, 4, 3, 1] : [2, 4, 4, 2, 1];
+      tuft.forEach((tw, k) => R(lit(g, k < 2 ? light + 0.2 : k < tuft.length - 3 ? light : light - 0.36), px - (tw >> 1) + Math.round(lean * k * 0.4), py - 3 + k, tw));
+    }
+  }
+  R(lit(g, 0.1), cx - 1, Math.round(top), 2, 5); R(lit(g, 0.25), cx - 1, Math.round(top), 1, 4);
+  if (P.gaps > 0.3) for (let k = 0; k < 9; k++) { const d = (hash(k, 25) - 0.5) * half * 1.5, y = Math.round(low - hash(k, 26) * high * 0.5 + 5), n = 4 + Math.floor(hash(k, 27) * 8); R(dusk('#7d9468', far), Math.round(cx + d), y, 1, n); R(dusk('#94a97c', far), Math.round(cx + d) + 1, y, 1, n >> 1); } // moss
+}
+
+export const TREE = { w: 52, h: 62 };
 // far: how deep in the forest it stands, from 0. Deeper trees are darker, so the clearings stand out.
 function tree(kind: number, far: number) {
-  const { R, finish } = pen(TREE.w, TREE.h), g = dusk(GREENS[kind % GREENS.length], far), bark = dusk('#7a5038', far);
-  R(bark, 22, 38, 8, 17); R(shade(bark, 0.2), 23, 38, 2, 15); R(shade(bark, -0.35), 28, 38, 2, 17);
-  R(bark, 19, 53, 14, 2); R(shade(bark, -0.35), 27, 54, 7, 1); // roots
-  if (kind === 3) { // a pine
-    for (const [top, w, h] of [[24, 40, 22], [13, 32, 19], [2, 22, 17]]) for (let j = 0; j < h; j++) {
-      const n = Math.max(2, Math.round((w * (j + 1)) / h / 2) * 2), x = 26 - n / 2, y = top + j, ragged = j === h - 1;
-      R(j > h - 5 ? shade(g, -0.35) : g, x, y, n); R(shade(g, 0.22), x + 1, y, Math.max(1, n >> 2)); R(shade(g, -0.25), x + n - (n >> 2), y, n >> 2);
-      if (ragged) for (let k = x + 1; k < x + n - 2; k += 5) R(shade(g, -0.35), k, y + 1, 3);
-    }
-  } else {
-    for (const [x, y, rx, ry] of [[26, 33, 17, 12], [13, 28, 11, 11], [39, 28, 11, 11], [26, 16, 16, 14], [25, 26, 14, 10]]) leaves(R, g, x, y, rx, ry, kind * 9 + x);
-    if (kind === 2) for (let k = 0; k < 9; k++) R(dusk('#e2803f', far), 9 + Math.floor(hash(k, 3) * 34), 10 + Math.floor(hash(k, 4) * 26), 2, 2); // fruit
-  }
-  return finish();
+  const { R, finish } = pen(TREE.w, TREE.h);
+  pine(R, kind, 26, 60, 56 / PINES[kind].high, far);
+  return finish(false, dusk('#14302a', far));
 }
 
 // What grows along the edges, in several sizes so that no two stretches look alike.
@@ -68,7 +99,7 @@ function bush(kind: number, size: number) {
     if (kind === 1) { R('#d8483c', x, y, 2, 2); R('#ffb0a0', x, y, 1, 1); }
     if (kind === 2) { R('#f6e9dc', x, y, 3, 1); R('#f6e9dc', x + 1, y - 1, 1, 3); R('#f8e26a', x + 1, y, 1, 1); }
   }
-  return finish();
+  return finish(false, '#14302a');
 }
 function rock() {
   const { R, finish } = pen(24, 18), g = '#8b8794';
@@ -91,7 +122,48 @@ function toadstools() {
   return finish();
 }
 
+// One pointed leaf from (x, y), in the direction a, with a light rib. bend: how much its tip hangs down.
+function leaf(R: Pen, g: string, x: number, y: number, a: number, length: number, wide: number, bend: number) {
+  for (const rib of [false, true]) for (let k = 0; k <= length; k++) {
+    const u = k / length, w = rib ? 1 : Math.max(1, Math.round(wide * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.12))));
+    const px = Math.round(x + Math.cos(a) * k), py = Math.round(y + Math.sin(a) * k + bend * u * u);
+    if (!rib) { R(shade(g, -0.3), px - (w >> 1), py - (w >> 1) + 1, w, w); R(g, px - (w >> 1), py - (w >> 1), w, Math.max(1, w - 1)); }
+    else if (u > 0.15 && u < 0.85) R(shade(g, 0.4), px, py, 1, 1);
+  }
+}
+// The leafy plants you can cut, brighter than what grows along the edges: a fern, broad leaves, and tall ones with flowers.
+// And what is left of one.
+function shrub(kind: number) {
+  const { R, finish } = pen(40, 40), g = ['#55a045', '#419352', '#74a03f'][kind], n = [9, 7, 8][kind];
+  // The outer leaves first, so the ones in the middle are in front.
+  for (const k of Array.from({ length: n }, (_, k) => k).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2))) {
+    const side = (k - (n - 1) / 2) / ((n - 1) / 2), a = -Math.PI / 2 + side * [1.45, 1.35, 1][kind], tone = shade(g, k % 2 ? -0.16 : 0.06);
+    if (kind) leaf(R, tone, 20, 31, a, kind === 1 ? 17 : 21, kind === 1 ? 7 : 4, 6 * Math.abs(side));
+    else for (let m = 3; m < 19; m++) { // a frond: small leaves on both sides of a stem
+      const x = Math.round(20 + Math.cos(a) * m), y = Math.round(31 + Math.sin(a) * m * 1.15 + 9 * Math.abs(side) * (m / 19) ** 2), w = Math.max(1, Math.round((19 - m) / 4));
+      R(shade(tone, 0.35), x, y, 1); if (m % 3) { R(tone, x - w, y - 1, w, 1); R(shade(tone, -0.25), x + 1, y, w, 1); }
+    }
+  }
+  if (kind) for (const [x, y, w] of [[13, 29, 7], [20, 28, 8], [16, 26, 7]]) leaf(R, shade(g, 0.14), x + 3, y + 4, -Math.PI / 2 + (x - 17) * 0.12, w, 4, 0);
+  if (kind === 2) for (const [x, y] of [[20, 7], [11, 12], [29, 13]]) { R('#ff9ab0', x - 1, y, 5, 1); R('#ff9ab0', x + 1, y - 2, 1, 5); R('#f8e26a', x + 1, y, 1, 1); }
+  return finish(false, '#14302a');
+}
+function stubble() {
+  const { R, finish } = pen(32, 32);
+  for (const [x, h] of [[9, 5], [13, 8], [17, 6], [21, 7]]) { R('#7a5038', x, 25 - h, 2, h); R('#d9a877', x, 25 - h, 2, 1); }
+  for (const [x, y] of [[6, 24], [11, 26], [18, 25], [24, 23]]) { R('#5f9e4e', x, y, 4, 2); R('#86c060', x, y, 2, 1); }
+  return finish();
+}
+
 export const THING = { w: 36, h: 40, y: 22 }; // y: the row that stands on the middle of its tile
+// A big pine that stands in the way, much taller than a fighter, who can walk behind it.
+export const TRUNK = { w: 96, h: 132, y: 116 }; // y: the row on the middle of its tile
+function bigTree(kind: number, size: number) {
+  const { R, finish } = pen(TRUNK.w, TRUNK.h);
+  pine(R, kind, 48, 128, size);
+  for (const [x, n] of [[36, 3], [40, 5], [54, 4], [58, 3]]) { R('#3f7a48', x, 129 - n, 1, n); R('#5a9158', x + 1, 130 - n, 1, n - 1); } // grass at its foot
+  return finish(false, '#14302a');
+}
 function stump() {
   const { R, finish } = pen(THING.w, THING.h), bark = '#7a5038', wood = '#d9a877';
   R(bark, 5, 13, 26, 20); R(bark, 2, 31, 9, 5); R(bark, 25, 31, 9, 5); R(bark, 12, 32, 12, 5);
@@ -243,14 +315,14 @@ export function forest(map: readonly string[], ruins: readonly Room[] = []) {
     }
     return far;
   };
-  const stands = (ch?: string) => ch === 'o' || ch === 'r'; // things in a room, with ground under them
+  const stands = (ch?: string) => ch === 'o' || ch === 'r' || ch === 't'; // things in the way, with ground under them
   const castle = (i: number, j: number, more = 0) => ruins.some(r => i >= r.x - more && i < r.x + r.w + more && j >= r.y - more && j < r.y + r.h + more);
   // The outer wall stands on the wall tiles above the floor, where it cannot cover any other floor.
   const faced = (i: number, j: number) => map[j]?.[i] === '#' && floor(i, j + 1) && castle(i, j + 1, 1) && !floor(i, j - 1) && !floor(i, j - 2);
   const inside = reach((i, j) => map[j][i] !== '.' && !stands(map[j][i])), outside = reach(floor);
 
   const rgb = (color: string) => [1, 3, 5].map(k => parseInt(color.slice(k, k + 2), 16));
-  const GRASS = ['#3f7350', '#467c52', '#4e8654', '#5a9158'].map(rgb), DIRT = ['#7d6a4e', '#8a7656', '#96825f'].map(rgb), DEEP = rgb('#12241f');
+  const GRASS = ['#2f5b40', '#356644', '#3d7048', '#487c4c'].map(rgb), DIRT = ['#4c4a33', '#57523a', '#655d42'].map(rgb), DEEP = rgb('#12241f');
   const SLABS = ['#6d7274', '#777c7e', '#828688', '#92969a'].map(rgb);
 
   function* piece(left: number, top: number) { // which one, counted in pieces
@@ -311,6 +383,11 @@ export function forest(map: readonly string[], ruins: readonly Room[] = []) {
 
     // Vines on the ground, most of them near walls and ruins. After all of the ground, because they are wider than a tile.
     yield* tiles(2, 10, (ch, i, j) => {
+      if (ch === 't') { // the shade under it, darkest where trees stand close
+        const cx = (i + 0.6) * TILE, cy = (j + 0.7) * TILE, soft = x.createRadialGradient(cx, cy, 6, cx, cy, 64);
+        soft.addColorStop(0, 'rgba(10, 28, 26, 0.55)'); soft.addColorStop(0.45, 'rgba(10, 28, 26, 0.26)'); soft.addColorStop(1, 'rgba(10, 28, 26, 0)');
+        x.fillStyle = soft; x.fillRect(cx - 64, cy - 64, 128, 128);
+      }
       const by = inside[j][i] < 3 || [-2, -1, 1, 2].some(a => map[j]?.[i + a] === 'r' || map[j + a]?.[i] === 'r');
       if (ch === '.' && hash(i, j, 54) < (castle(i, j) ? (by ? 0.1 : 0.02) : by ? 0.035 : 0.006)) x.drawImage(creepers[Math.floor(hash(i, j, 55) * creepers.length)], Math.round((i + 0.5) * TILE - CREEPER.w / 2), Math.round((j + 0.5) * TILE - CREEPER.h / 2));
     });
@@ -320,7 +397,7 @@ export function forest(map: readonly string[], ruins: readonly Room[] = []) {
       if (ch !== '#') return;
       const far = Math.min(3, outside[j][i] - 1), near = [-1, 0, 1].some(a => floor(i + a, j - 1));
       if (near || hash(i, j, 60) > (far ? 0.62 : 0.8)) return;
-      const kind = Math.floor(hills(i, j, 4, 61) * 2.2 + hash(i, j, 62) * 2) % 4, side = +floor(i - 1, j) - +floor(i + 1, j); // leans away from the floor
+      const kind = Math.floor(hash(i, j, 62) * PINES.length), side = +floor(i - 1, j) - +floor(i + 1, j); // leans away from the floor
       x.drawImage(trees[kind][Math.max(0, far)], Math.round((i + 0.5) * TILE - TREE.w / 2 + (side ? side * 8 : (hash(i, j, 63) - 0.5) * 14)), (j + 1) * TILE - TREE.h - (floor(i, j + 1) ? 2 : Math.floor(hash(i, j, 64) * 10)));
     });
 
@@ -356,6 +433,10 @@ export function forest(map: readonly string[], ruins: readonly Room[] = []) {
   const things = map.flatMap((row, j) => [...row].flatMap((ch, i) => {
     const y = (j + 0.5) * T;
     if (ch === 'o') return [{ x: (i + 0.5) * T, y, look: hash(i, j, 80) < 0.5 ? 'stump' : 'boulder', foot: THING.y / THING.h }];
+    if (ch === 't') { // off the grid a little, and near others of its kind
+      const kind = Math.floor((hills(i, j, 7, 82) * 1.5 + hash(i, j, 83) * 0.5) * PINES.length) % PINES.length, big = hash(i, j, 84);
+      return [{ x: (i + 0.5) * T + Math.round((hash(i, j, 85) - 0.5) * 8), y: y + Math.round((hash(i, j, 86) - 0.5) * 6), look: `tree-${kind}-${big < 0.45 ? 0 : big < 0.8 ? 1 : 2}`, foot: TRUNK.y / TRUNK.h }];
+    }
     if (ch !== 'r' || row[i - 1] === 'r') return []; // pieces side by side are one picture
     let long = 1;
     while (row[i + long] === 'r') long++;
@@ -380,12 +461,13 @@ let trees: Picture[][] = [], edging: { bushes: Picture[][]; rock: Picture; log: 
 let faces: Picture[] = [], curtains: Picture[] = [], creepers: Picture[] = [], stones: Picture;
 // Draws the parts that every forest is made of. Call it once, before forest().
 export function growForest(): Record<string, Picture> {
-  trees = [0, 1, 2, 3].map(kind => [0, 1, 2, 3].map(far => tree(kind, [0, 0.35, 0.58, 0.72][far])));
+  trees = PINES.map((_, kind) => [0, 1, 2, 3].map(far => tree(kind, [0, 0.35, 0.58, 0.72][far])));
   edging = { bushes: [0, 1, 2, 3].map(kind => [0, 1, 2].map(size => bush(kind, size))), rock: rock(), log: log(), toadstools: toadstools() };
   litters = [0, 1, 2, 3, 4].map(litter);
   faces = [0, 1, 2, 3, 4, 5].map(face); curtains = [0, 1, 2].map(curtain); creepers = [0, 1, 2, 3, 4].map(creeper); stones = rubble();
   const looks = [0, 1, 2, 3], ruined = Object.fromEntries(looks.flatMap(n => [[`column-${n}`, column(n)], ...[1, 2, 3].map(long => [`ruin${long}-${n}`, ruin(long, n)])]));
-  return { ...ruined, stump: stump(), boulder: boulder(), mist: mist() };
+  const grown = Object.fromEntries(PINES.flatMap((_, n) => SIZES.map((size, k) => [`tree-${n}-${k}`, bigTree(n, size)])));
+  return { ...ruined, ...grown, stump: stump(), boulder: boulder(), 'shrub-0': shrub(0), 'shrub-1': shrub(1), 'shrub-2': shrub(2), stubble: stubble(), mist: mist() };
 }
 
 // Fireflies near a point: each has its own corner of the forest, and wanders and blinks there.

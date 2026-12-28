@@ -25,9 +25,9 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/shared/items.ts` | Every item, its rarity and its bonuses, and how gear changes a fighter |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
 | `src/client/gear.ts` | Slots, backpack and stats, on the main page and in the dungeon's gear menu |
-| `src/shared/run.ts` | A trip through a dungeon as the server sees it: monsters, hits, XP |
+| `src/shared/run.ts` | A trip through a dungeon as the server sees it: monsters, hits, XP, bushes, gold |
 | `src/shared/beetle.ts` | The horned beetle: behaviour, stats and tuning numbers |
-| `src/shared/dungeon.ts` | Random rooms and hallways from a seed |
+| `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed |
 | `src/shared/controls.ts` | Checks and queues a player's inputs, and stops speed hacks |
 | `src/server/index.ts` | Colyseus rooms (arena and dungeon) and account API |
 | `src/server/auth.ts` | Email/password accounts, sessions and character creation |

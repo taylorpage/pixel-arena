@@ -339,11 +339,12 @@ test('items: starter gear, swapping, and only your own', async () => {
 // Its own server, because it has to be stopped.
 test('loot from a dungeon is saved whole or not at all', async () => {
   const owned = async () => (await database().query("SELECT item_key FROM items WHERE character_id = $1 AND item_key IN ('power-ring', 'iron-boots') AND equipped_slot IS NULL", [accounts[1].characterId])).rows.length;
-  const start = await owned();
+  const gold = async () => (await database().query('SELECT gold FROM characters WHERE id = $1', [accounts[1].characterId])).rows[0].gold as number;
+  const start = await owned(), rich = await gold();
   const found = (key: string, slot: RunItem['slot'] = null): RunItem => ({ id: randomUUID(), key, rarity: 'rare', slot, found: true });
   const worn = async () => Object.fromEntries((await database().query('SELECT id, equipped_slot FROM items WHERE character_id = $1 AND equipped_slot IS NOT NULL', [accounts[1].characterId])).rows.map(r => [r.equipped_slot, r.id]));
-  await assert.rejects(() => saveRun(accounts[1].characterId, [found('power-ring'), found('not-an-item')], false)); assert.equal(await owned(), start);
-  await saveRun(accounts[1].characterId, [found('power-ring'), found('iron-boots')], false); assert.equal(await owned(), start + 2);
+  await assert.rejects(() => saveRun(accounts[1].characterId, [found('power-ring'), found('not-an-item')], false, 5)); assert.equal(await owned(), start); assert.equal(await gold(), rich);
+  await saveRun(accounts[1].characterId, [found('power-ring'), found('iron-boots')], false, 5); assert.equal(await owned(), start + 2); assert.equal(await gold(), rich + 5);
   const before = await worn(), sword = found('iron-sword', 'weapon');
   assert.ok(before.weapon && before.shield);
   const stranger: RunItem = { id: randomUUID(), key: 'iron-helm', rarity: 'common', slot: 'head' }; // worn, but not theirs

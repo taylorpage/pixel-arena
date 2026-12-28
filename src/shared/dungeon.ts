@@ -5,9 +5,11 @@ import { T } from './rules.js';
 // Hallways turn only inside a gap, so they never run into another room or hallway. Sizes are in tiles.
 // Rooms are close enough to the size of their place that two neighbors can always be joined by a straight hallway.
 const GRID = 5, PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
+const BUSHY = 0.085; // the share of floor tiles where a group of bushes starts
+const WOODED = 9; // one tree, stump or boulder for about this many floor tiles, as far as there is space
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; ruins: Room[] }; // ruins: the rooms where a castle stood. // start, exit and chests are in pixels
+export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[] }; // ruins: the rooms where a castle stood. start, exit, chests and bushes are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -72,10 +74,11 @@ export function makeDungeon(seed: number): Dungeon {
   const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
   const old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always around the stairs
   soften(tiles, rooms, ruins, seed);
+  const start = middle(rooms[0]), exit = middle(last), chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every dead end
+  obstruct(tiles, [start, exit, ...chests], exit, seed);
   return {
     seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })), ruins: ruins.map(({ x, y, w, h }) => ({ x, y, w, h })),
-    start: middle(rooms[0]), exit: middle(last),
-    chests: rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle), // one at every dead end
+    start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
   };
 }
 
@@ -145,6 +148,52 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
     if (!near(1, (a, b) => at(a, b) === '.') || !near(2, (a, b) => inRoom(a, b) || at(a, b) !== '.') || !near(4, (a, b) => at(a, b) !== 'o' && at(a, b) !== 'r')) continue;
     tiles[y][x] = 'o'; left--;
   }
+}
+
+// Trees, and more stumps and boulders, all over the rooms and hallways. Between any two, and beside a wall, there is a free tile or more,
+// so there is always a way around. Near the stairs there are two, because Sid is too wide for one.
+function obstruct(tiles: string[][], clear: Point[], exit: Point, seed: number) {
+  const random = seeded(seed ^ 0x5a17c3e9), floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' ? [[x, y]] : [])));
+  const near = (x: number, y: number, n: number, bad: (ch: string) => boolean) => {
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (bad(tiles[y + j]?.[x + i] ?? '#')) return true;
+    return false;
+  };
+  // Most stand together in groves, with clearings between them.
+  const groves = Array.from({ length: Math.round(floor.length / 60) }, () => { const [x, y] = floor[Math.floor(random() * floor.length)]; return { x, y, r: 3 + random() * 3 }; });
+  for (let left = Math.round(floor.length / WOODED), tries = floor.length * 4; left > 0 && tries > 0; tries--) {
+    const [x, y] = floor[Math.floor(random() * floor.length)];
+    if (random() > 0.04 && !groves.some(g => Math.hypot(g.x - x, g.y - y) < g.r)) continue;
+    if (near(x, y, 1, ch => ch !== '.') || near(x, y, Math.hypot(exit.x / T - x, exit.y / T - y) < 15 ? 2 : 1, ch => 'ort'.includes(ch))) continue;
+    if (clear.some(c => Math.hypot(c.x - (x + 0.5) * T, c.y - (y + 0.5) * T) < 4 * T)) continue;
+    tiles[y][x] = random() < 0.92 ? 't' : 'o'; left--;
+  }
+}
+
+// Bushes to cut, in groups all over the floor. They slow you down but do not stop you, so they never close a way.
+// They keep off the walls and three tiles away from the places in clear. They have their own rolls too.
+function sprout(tiles: string[][], clear: Point[], seed: number) {
+  const random = seeded(seed ^ 0x3d8f7a65), found = new Map<string, Point>();
+  const grow = (x: number, y: number) => {
+    const at = { x: (x + 0.5) * T, y: (y + 0.5) * T };
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!'.ot'.includes(tiles[y + j]?.[x + i] ?? '#')) return;
+    if (tiles[y][x] !== '.' || tiles[y + 1][x] === 't' || tiles[y + 2]?.[x] === 't') return; // it would be hidden behind the tree
+    if (clear.every(c => Math.hypot(c.x - at.x, c.y - at.y) >= 3 * T)) found.set(`${x},${y}`, at);
+  };
+  tiles.forEach((row, y) => row.forEach((ch, x) => {
+    if (ch !== '.' || random() >= BUSHY) return;
+    let i = x, j = y;
+    for (let n = 2 + Math.floor(random() * 7); n > 0; n--) {
+      grow(i, j);
+      if (random() < 0.5) i += random() < 0.5 ? 1 : -1; else j += random() < 0.5 ? 1 : -1;
+    }
+  }));
+  return [...found.values()];
+}
+
+// For stepPlayer: is this place in a bush that still stands? The server and the browser both ask this.
+export function brush({ bushes }: Dungeon, isCut: (i: number) => boolean) {
+  const tile = (x: number, y: number) => Math.floor(y / T) * 1000 + Math.floor(x / T), at = new Map(bushes.map((b, i) => [tile(b.x, b.y), i]));
+  return (x: number, y: number) => { const i = at.get(tile(x, y)); return i !== undefined && !isCut(i); };
 }
 
 const middle = (r: Room) => ({ x: (r.x + Math.floor(r.w / 2)) * T, y: (r.y + Math.floor(r.h / 2)) * T });

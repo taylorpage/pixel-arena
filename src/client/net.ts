@@ -3,7 +3,7 @@
 // No drawing and no browser APIs, so test bots use this same class.
 import { Client, type Room } from '@colyseus/sdk';
 import type { Beetle } from '../shared/beetle.js';
-import { makeDungeon, type Dungeon } from '../shared/dungeon.js';
+import { brush, makeDungeon, type Dungeon } from '../shared/dungeon.js';
 import type { FightEvent, Snapshot } from '../shared/fight.js';
 import type { RunItem, Slot } from '../shared/items.js';
 import { RULES, TPS, stepPlayer, type Input, type Player } from '../shared/rules.js';
@@ -36,6 +36,8 @@ export class NetGame {
   snap: Snapshot | null = null;
   me: Player | null = null;      // predicted
   dungeon: Dungeon | null = null; // null in the arena
+  private cut = new Set<number>(); // bushes
+  private thick: ReturnType<typeof brush> | undefined;
   onEvent: (e: FightEvent) => void = () => {};
   onItems: (items: RunItem[]) => void = () => {}; // everything you have in a dungeon, after pause(true) and equip()
   onClose: () => void = () => {};
@@ -84,7 +86,7 @@ export class NetGame {
       const input = read(), seq = ++this.seq;
       this.pending.push({ seq, input });
       if (this.pending.length > 120) this.pending.shift();
-      if (stepPlayer(this.me, input, this.snap.phase === 'fight', this.dungeon?.map)) this.onEvent({ type: 'swing', who: this.slot, tick: this.snap.tick });
+      if (stepPlayer(this.me, input, this.snap.phase === 'fight', this.dungeon?.map, this.thick)) this.onEvent({ type: 'swing', who: this.slot, tick: this.snap.tick });
       this.send('input', { seq, view: this.viewTick(), ...input });
     }
   }
@@ -96,7 +98,8 @@ export class NetGame {
     const est = s.tick - performance.now() * perMs;
     this.offset = this.offset === null || Math.abs(est - this.offset) > 30 ? est : this.offset + (est - this.offset) * 0.05;
     const d = s.dungeon, moved = !!d && d.seed !== this.dungeon?.seed;
-    if (moved) { this.dungeon = makeDungeon(d.seed); this.buffer = []; } // the same map the server made
+    if (moved) { this.dungeon = makeDungeon(d.seed); this.buffer = []; this.thick = brush(this.dungeon, i => this.cut.has(i)); } // the same map the server made
+    this.cut = new Set(d?.cut);
     this.buffer.push({ tick: s.tick, p: s.players[1 - this.slot] ?? null, monsters: d?.monsters ?? [] });
     if (this.buffer.length > 60) this.buffer.shift();
 
@@ -105,7 +108,7 @@ export class NetGame {
       // Start from the server's truth, then replay the inputs it has not seen yet.
       this.pending = this.pending.filter(c => c.seq > s.ack[this.slot]);
       const p = { ...mine }, old = this.me, fresh = moved || this.snap?.phase !== s.phase;
-      for (const c of this.pending) stepPlayer(p, c.input, s.phase === 'fight', this.dungeon?.map);
+      for (const c of this.pending) stepPlayer(p, c.input, s.phase === 'fight', this.dungeon?.map, this.thick);
       if (old && !fresh) {
         const dx = old.x - p.x, dy = old.y - p.y, d = Math.hypot(dx, dy);
         if (d > 0.01) {

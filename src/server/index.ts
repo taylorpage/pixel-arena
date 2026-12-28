@@ -82,7 +82,7 @@ class ArenaRoom extends PlayRoom {
 }
 
 // One player training alone. XP is saved as each monster dies, so it is never lost by dying, leaving or a crash.
-// Gear, found or changed, is saved only when they take the stairs.
+// Gold, and gear found or changed, are saved only when they take the stairs.
 class DungeonRoom extends PlayRoom {
   maxClients = 1;
   run?: Run;
@@ -110,8 +110,8 @@ class DungeonRoom extends PlayRoom {
     this.run.onXp = amount => {
       this.saving = this.saving.then(() => addXp(character.id, amount)).catch(error => console.error('Could not save XP.', error));
     };
-    this.run.onEscape = (items, moved) => {
-      this.saving = this.saving.then(() => saveRun(character.id, items, moved)).catch(error => console.error('Could not save gear.', items, error));
+    this.run.onEscape = (items, moved, gold) => {
+      this.saving = this.saving.then(() => saveRun(character.id, items, moved, gold)).catch(error => console.error('Could not save gear and gold.', items, gold, error));
     };
   }
   sendItems(client: Client) { if (this.run) client.send('items', this.run.items); }

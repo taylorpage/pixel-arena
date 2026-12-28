@@ -76,8 +76,8 @@ test('every dead end has a chest, except the start and the stairs', () => {
 });
 test('there is a wide way from the start to the exit and to every chest', () => {
   // The radius in pixels of what must fit through: nearly a whole hallway, which is 160 wide, or less where something stands in a room.
-  for (let seed = 0; seed < 40; seed++) for (const [R, things] of [[76, false], [24, true]] as const) {
-    const { map: full, start, exit, chests } = makeDungeon(seed), STEP = 8, map = things ? full : full.map(row => row.replaceAll(/[or]/g, '.'));
+  for (let seed = 0; seed < 40; seed++) for (const [R, things] of [[76, false], [7, true]] as const) {
+    const { map: full, start, exit, chests } = makeDungeon(seed), STEP = 8, map = things ? full : full.map(row => row.replaceAll(/[ort]/g, '.'));
     const ring = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8) * R, Math.sin((i * Math.PI) / 8) * R]);
     const seen = new Set([`${start.x},${start.y}`]);
     for (const key of seen) {
@@ -160,4 +160,32 @@ test('a player can walk from the start to the exit', () => {
     }
     assert.ok(Math.hypot(d.exit.x - p.x, d.exit.y - p.y) < T, `seed ${seed}: stopped at ${p.x}, ${p.y}`);
   }
+});
+test('bushes grow in every dungeon, on open floor and away from the start, stairs and chests', () => {
+  let all = 0;
+  for (let seed = 0; seed < 500; seed++) {
+    const { map, bushes, start, exit, chests } = dungeon(seed);
+    all += bushes.length;
+    assert.ok(bushes.length > 20, `seed ${seed} has only ${bushes.length} bushes`);
+    assert.equal(new Set(bushes.map(b => `${b.x},${b.y}`)).size, bushes.length, `seed ${seed} has two bushes in one place`);
+    for (const b of bushes) {
+      for (const [i, j] of [[0, 0], [T, 0], [-T, 0], [0, T], [0, -T]]) assert.ok('.ot'.includes(map[(b.y + j - T / 2) / T][(b.x + i - T / 2) / T]) && !solid(map, b.x, b.y), `seed ${seed}: a bush in a wall`);
+      assert.ok([start, exit, ...chests].every(p => Math.hypot(p.x - b.x, p.y - b.y) >= 3 * T), `seed ${seed}: a bush in the way`);
+    }
+  }
+  console.log(`${Math.round(all / 500)} bushes in a dungeon`);
+});
+test('trees and other things stand in the way everywhere, with space around each, and more by the stairs', () => {
+  let trees = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const { map, exit } = dungeon(seed), found = map.flatMap((row, y) => [...row].flatMap((ch, x) => (ch === 't' ? [[x, y]] : [])));
+    trees += found.length;
+    assert.ok(found.length > 150, `seed ${seed} has only ${found.length} trees`);
+    for (const [x, y] of found) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const by = Math.max(Math.abs(i), Math.abs(j)) === 1 || Math.hypot(exit.x / T - x, exit.y / T - y) < 12; // a tree there is never within reach of the closer ones
+      if ((i || j) && by) assert.ok(!'ort'.includes(map[y + j]?.[x + i] ?? '#'), `seed ${seed}: too close at ${x}, ${y}`);
+      if ((i || j) && Math.max(Math.abs(i), Math.abs(j)) === 1) assert.equal(map[y + j][x + i], '.');
+    }
+  }
+  console.log(`${Math.round(trees / 300)} trees in a dungeon`);
 });

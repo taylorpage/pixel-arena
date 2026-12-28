@@ -8,14 +8,15 @@ export type Phase = 'wait' | 'count' | 'fight' | 'over';
 // The second row happens to monsters only. Those have a place instead of a player, so who is -1.
 export type FightEvent = {
   type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
-    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive' | 'slam';
+    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive' | 'slam' | 'cut' | 'coin';
   who: number; tick: number; n?: number; x?: number; y?: number; item?: string; rarity?: Rarity;
 };
+export type Drop = { x: number; y: number; kind: 'heart' | 'coin' }; // on the ground, until the player walks over it
 export type Snapshot = {
   tick: number; phase: Phase; t: number; winner: number; left: boolean;
   ids: (string | null)[]; names: (string | null)[]; gear: (Gear | null)[]; rarity: (GearRarity | null)[]; ready: boolean[]; ack: number[];
   players: (Player | null)[]; events: FightEvent[];
-  dungeon?: { seed: number; monsters: Beetle[]; opened: boolean[]; loot: string[]; xp: number; total: number; level: number }; // xp: earned here. See run.ts
+  dungeon?: { seed: number; monsters: Beetle[]; opened: boolean[]; cut: number[]; drops: Drop[]; loot: string[]; gold: number; xp: number; total: number; level: number }; // cut: which bushes. xp and gold: earned here. See run.ts
 };
 type Slot = {
   id: string; name: string; loadout: Loadout; gear: Gear; rarity: GearRarity; p: Player; ready: boolean; controls: Controls;

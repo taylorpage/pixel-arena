@@ -5,8 +5,8 @@ import type { Dungeon } from '../shared/dungeon.js';
 import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, GIANT, HERO, RARITY_COLORS, beetleFrames, blade, bossFrames, chest, heroFrames, itemIcon, room, shield, stairs } from './art.js';
-import { MIST, PIECE, fireflies, forest, growForest } from './forest.js';
+import { BLADE, DETAIL, GIANT, HERO, RARITY_COLORS, beetleFrames, blade, bossFrames, chest, drop, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { NetGame } from './net.js';
@@ -74,7 +74,9 @@ class Arena extends Phaser.Scene {
   heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = []; chests: Phaser.GameObjects.Image[] = [];
   swords: Phaser.GameObjects.Image[] = []; shields: Phaser.GameObjects.Image[] = [];
   shown: Dungeon | null = null;
-  things: Phaser.GameObjects.Image[] = []; // stumps and boulders, in a dungeon
+  bushes: Phaser.GameObjects.Image[] = []; drops: Phaser.GameObjects.Image[] = [];
+  trees: Phaser.GameObjects.Image[] = []; // those of things that can hide someone
+  things: Phaser.GameObjects.Image[] = []; // trees, stumps, boulders and ruins, in a dungeon
   woods: ReturnType<typeof forest> | null = null; pieces = new Map<string, Phaser.GameObjects.Image[]>(); // the parts of the forest near the player
   mist: Phaser.GameObjects.TileSprite[] = [];
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
@@ -87,6 +89,7 @@ class Arena extends Phaser.Scene {
     this.textures.addCanvas('room', room());
     this.textures.addCanvas('stairs', stairs());
     for (const opened of [false, true]) this.textures.addCanvas(`chest-${opened}`, chest(opened));
+    for (const kind of ['heart', 'coin'] as const) this.textures.addCanvas(`drop-${kind}`, drop(kind));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
     for (const [frame, c] of bossFrames()) this.textures.addCanvas(`boss-${frame}`, c);
     this.giant = this.add.image(0, 0, 'boss-front-0').setOrigin(GIANT.x / GIANT.w, GIANT.y / GIANT.h).setScale(1 / DETAIL).setVisible(false);
@@ -133,20 +136,23 @@ class Arena extends Phaser.Scene {
     this.growing.clear();
     this.woods = d && forest(d.map, d.ruins);
     for (const t of this.things) t.destroy();
-    this.things = [];
+    this.things = []; this.trees = [];
     for (const m of this.mist) m.setVisible(!!d);
     if (this.woods) {
       this.things = this.woods.things.map(t => this.add.image(t.x, t.y, t.look).setOrigin(0.5, t.foot).setScale(1 / DETAIL).setDepth(10 + t.y / 10));
+      this.trees = this.things.filter(t => t.texture.key.startsWith('tree-'));
     }
     this.exit.setVisible(!!d).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);
     for (const c of this.chests) c.destroy();
     this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setScale(1 / DETAIL).setDepth(1));
+    for (const b of this.bushes) b.destroy();
+    this.bushes = (d?.bushes ?? []).map((b, i) => this.add.image(b.x + (i * 37) % 9 - 4, b.y + (i * 23) % 7 - 3, `shrub-${(i * 7 + (i >> 2)) % 3}`).setFlipX(i % 2 > 0).setOrigin(0.5, 0.62).setScale(1 / DETAIL).setDepth(10 + b.y / 10));
     this.cameras.main.setScroll(0, 0);
   }
 
   update(time: number, delta: number) {
     this.under.clear(); this.over.clear();
-    for (const h of [...this.heroes, ...this.beetles, ...this.swords, ...this.shields, this.giant, this.title]) h.setVisible(false);
+    for (const h of [...this.heroes, ...this.beetles, ...this.drops, ...this.swords, ...this.shields, this.giant, this.title]) h.setVisible(false);
     net?.update(read);
     const s = net?.snap, d = net?.dungeon ?? null;
     if (d !== this.shown) this.place(d);
@@ -155,7 +161,13 @@ class Arena extends Phaser.Scene {
       if (p) this.fighter(i, p, s.gear[i] ?? {}, s.rarity[i]?.weapon, time, s.phase === 'over' && s.winner === (d ? -1 : 1 - i) && p.hp <= 0);
     }
     s?.dungeon?.opened.forEach((opened, i) => this.chests[i]?.setTexture(`chest-${opened}`));
-    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); }
+    for (const i of s?.dungeon?.cut ?? []) this.bushes[i]?.setTexture('stubble').setOrigin(0.5).setDepth(1);
+    s?.dungeon?.drops.forEach((at, i) => {
+      const im = this.drops[i] ??= this.add.image(0, 0, 'drop-coin').setScale(1 / DETAIL), hop = calm.matches ? 0 : Math.abs(Math.sin(time / 260 + at.x)) * 2;
+      this.under.fillStyle(0x1b0e20, 0.3).fillRect(at.x - 3, at.y + 3, 6, 2);
+      im.setTexture(`drop-${at.kind}`).setPosition(at.x, snap(at.y - hop)).setDepth(9).setVisible(true);
+    });
+    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); }
     net?.monsters.forEach((b, i) => (b.boss ? this.boss(b, time) : this.beetle(i, b, time)));
     const intro = d && this.met && time - this.met < 2200 && net?.monsters.some(b => b.boss && b.hp > 0);
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : intro ? BOSS.name : '').setFontSize(intro ? 20 : 26).setY(intro ? 140 : 62);
@@ -165,6 +177,15 @@ class Arena extends Phaser.Scene {
   follow(p: Player, map: string[]) {
     const at = (p: number, view: number, size: number) => snap(Math.max(0, Math.min(size - view, p - view / 2)));
     this.cameras.main.setScroll(at(p.x, W, map[0].length * T), at(p.y, H, map.length * T));
+  }
+
+  // Trees turn see-through while someone, or something to pick up, is behind their branches.
+  reveal(all: { x: number; y: number }[]) {
+    for (const t of this.trees) {
+      const size = SIZES[+t.texture.key.slice(-1)];
+      const hides = all.some(p => Math.abs(p.x - t.x) < 20 * size + 4 && p.y < t.y && p.y > t.y - (TRUNK.y / DETAIL) * size - 4);
+      t.setAlpha(hides ? 0.4 : 1);
+    }
   }
 
   // Draws the pieces of forest on screen at once, and those just outside it a little per frame, before they are needed.
@@ -337,6 +358,8 @@ class Arena extends Phaser.Scene {
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
     else if (type === 'loot' && item) this.found(at, item, rarity);
     else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }
+    else if (type === 'cut') { this.burst(at, 0x86c060, '', 0); beep(700, 0.07, 250, 'triangle'); }
+    else if (type === 'coin') { this.burst(at, 0xf0c84e, `+${n} GOLD`, 0); beep(990, 0.18, 1320); }
     else if (type === 'wall') { this.burst(at, 0x86c060, '', 0.004); beep(80, 0.15, 50); }
     else if (type === 'slam') { this.burst(at, 0xd9b080, 'BOOM', 0.015); beep(90, 0.4, 35, 'sawtooth'); }
     else if (type === 'ready') beep(110, 0.2, 160);
@@ -370,7 +393,7 @@ function hud() {
   if (s.dungeon) {
     if (menuOpen() && (s.phase === 'over' || s.dungeon.seed !== menuSeed)) closeMenu(); // it ended as the menu opened
     $('open-menu').hidden = s.phase === 'over';
-    const { seed, monsters, opened, loot, xp, total, level } = s.dungeon, items = loot.map(itemName).join(', ');
+    const { seed, monsters, opened, loot, gold, xp, total, level } = s.dungeon, items = [...loot.map(itemName), ...(gold ? [`${gold} gold`] : [])].join(', ');
     if (total !== shownXp) {
       shownXp = total;
       $('dungeon-level').textContent = `Level ${level}`;
@@ -378,7 +401,7 @@ function hud() {
     }
     const count = (n: number, what: string) => `${n || 'no'} ${what}${n === 1 ? '' : 's'}`;
     $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${monsters.some(b => b.boss && b.hp > 0) ? 'the boss, ' : ''}${count(monsters.filter(b => b.hp > 0 && !b.boss).length, 'beetle')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
-    $('dungeon-loot').textContent = !items ? 'No gear found yet.'
+    $('dungeon-loot').textContent = !items ? 'No gear or gold found yet.'
       : s.phase !== 'over' ? `Carrying: ${items}. Take the stairs to keep it.` : s.winner === 0 ? `Kept: ${items}.` : `Lost: ${items}.`;
     if (s.phase !== 'over') { show('', '', ''); return; }
     const gear = !items ? '' : s.winner === 0 ? ` You kept: ${items}.` : ` You lost: ${items}.`;
@@ -394,8 +417,11 @@ function hud() {
     : [result, s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
   show(title, text, button);
 }
-// Gear is lost by leaving before the stairs, so ask first.
-const giveUpLoot = () => !net?.snap?.dungeon?.loot.length || net.snap.phase === 'over' || confirm('Leave now? You will lose the gear you found in this dungeon.');
+// Gear and gold are lost by leaving before the stairs, so ask first.
+const giveUpLoot = () => {
+  const s = net?.snap, d = s?.dungeon;
+  return !d || s.phase === 'over' || (!d.loot.length && !d.gold) || confirm('Leave now? You will lose the gear and gold you found in this dungeon.');
+};
 let shownAt = 0;
 function show(title: string, text: string, button: string) {
   const o = $('over');

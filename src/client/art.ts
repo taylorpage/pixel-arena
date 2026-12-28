@@ -34,10 +34,10 @@ export function pen(w: number, h: number, top = 0) { // top: empty rows above y 
     for (let j = Math.max(0, y); j < Math.min(h, y + rh); j++) for (let i = Math.max(0, x); i < Math.min(w, x + rw); i++) grid[j][i] = c;
   };
   const M = (c: string, x: number, y: number, rw: number, rh = 1) => { R(c, x, y, rw, rh); R(c, w - x - rw, y, rw, rh); }; // and its mirror image
-  const finish = (flipped = false) => {
+  const finish = (flipped = false, outline = K) => {
     const { c, x } = canvas(w, h), at = (i: number, j: number) => grid[j]?.[i];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const color = grid[j][i] || (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1) ? K : '');
+      const color = grid[j][i] || (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1) ? outline : '');
       if (color) { x.fillStyle = color; x.fillRect(flipped ? w - 1 - i : i, j, 1, 1); }
     }
     return c;
@@ -102,6 +102,19 @@ export function chest(opened: boolean) {
 }
 
 // Three pictures: from the front, from behind (no eyes), and white for the moment it is hit.
+// What a cut bush can leave on the ground.
+export function drop(kind: 'heart' | 'coin') {
+  const { R, finish } = pen(16, 16), color = kind === 'heart' ? '#e2503f' : '#f0c84e', light = shade(color, 0.55), dark = shade(color, -0.35);
+  if (kind === 'heart') {
+    for (const [y, x, w] of [[3, 3, 4], [3, 9, 4], [4, 2, 12], [5, 2, 12], [6, 2, 12], [7, 3, 10], [8, 4, 8], [9, 5, 6], [10, 6, 4], [11, 7, 2]]) { R(color, x, y, w); R(dark, x + w - 1, y, 1); }
+    R(light, 4, 4, 2, 2); R(light, 3, 5, 1, 2);
+  } else {
+    for (const [y, x, w] of [[2, 5, 6], [3, 4, 8], [4, 3, 10], [5, 3, 10], [6, 3, 10], [7, 3, 10], [8, 3, 10], [9, 3, 10], [10, 3, 10], [11, 4, 8], [12, 5, 6]]) { R(color, x, y, w); R(dark, x + w - 2, y, 2); }
+    R(light, 5, 3, 4); R(light, 4, 4, 1, 6); R(dark, 7, 5, 2, 5); R(light, 7, 5, 1, 5);
+  }
+  return finish();
+}
+
 export function beetleFrames(): [string, HTMLCanvasElement][] {
   const draw = (back: boolean, only?: string) => {
     const { R, M, finish } = pen(34, 26), is = (c: string) => only ?? c, shell = '#6a4aa3';

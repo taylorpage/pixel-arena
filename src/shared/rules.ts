@@ -3,7 +3,7 @@
 
 export const W = 240, H = 176, T = 16, TPS = 60;
 
-// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder standing in a room, 'r', a piece of castle ruin,
+// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder, 't', the trunk of a tree, 'r', a piece of castle ruin,
 // and half tiles, cut from corner to corner: 1 is solid at its top left, 2 top right, 3 bottom left and 4 bottom right.
 // This one is the arena.
 export const MAP: readonly string[] = [
@@ -24,6 +24,7 @@ export const MAP: readonly string[] = [
 export const RULES = {
   walk: 1.3,
   swingWalk: 0.35,      // share of walk speed while swinging
+  brushWalk: 0.45,      // share of walk speed among bushes that are not cut
   blockWalk: 0.4,       // share of walk speed while blocking
   windup: 4, active: 8, recover: 9,
   reach: 19, sweep: 15,
@@ -102,7 +103,7 @@ function slide(p: { x: number; y: number }, dx: number, dy: number, map: readonl
   for (const [cx, cy] of [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]]) {
     const x = p.x + dx + cx, y = p.y + dy + cy, tile = tileAt(map, x, y);
     if (!tile || !solid(map, x, y) || tile === '#' || tile === 'r') continue;
-    if (tile === 'o') {
+    if (tile === 'o' || tile === 't') {
       const side = dx ? p.y - (Math.floor(y / T) + 0.5) * T : p.x - (Math.floor(x / T) + 0.5) * T, way = side < 0 ? -n : n;
       if (Math.abs(side) > 2 && !stuck(map, p.x + (dx ? 0 : way), p.y + (dx ? way : 0), hw, hh)) { if (dx) p.y += way; else p.x += way; return; }
       continue;
@@ -133,7 +134,8 @@ export const swinging = (p: Player) => p.swing > RULES.windup && p.swing <= RULE
 
 // One tick of one player: moving, swinging, blocking. It never touches the other player,
 // which is what lets the browser replay it safely. Returns true when a swing starts.
-export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boolean {
+// thick: whether bushes slow you down at a place. Only walking is slowed, not being knocked back.
+export function stepPlayer(p: Player, input: Input, live = true, map = MAP, thick: (x: number, y: number) => boolean = () => false): boolean {
   const R = RULES;
   if (p.safe) p.safe--;
   if (p.vx || p.vy) {
@@ -166,7 +168,7 @@ export function stepPlayer(p: Player, input: Input, live = true, map = MAP): boo
         const diagonal = Math.abs(Math.abs(x) - Math.abs(y)) < 0.15;
         if (!diagonal || dx * x + dy * y <= 0) p.face = faceOf(x, y);
       }
-      const v = R.walk * p.speed * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1);
+      const v = R.walk * p.speed * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1) * (thick(p.x, p.y) ? R.brushWalk : 1);
       move(p, x * v, y * v, map);
     }
   }
