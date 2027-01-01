@@ -6,10 +6,11 @@ import { T } from './rules.js';
 // Rooms are close enough to the size of their place that two neighbors can always be joined by a straight hallway.
 const GRID = 5, PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
 const BUSHY = 0.085; // the share of floor tiles where a group of bushes starts
+const TRAILS = 9, LEGS = 6; // side paths in a dungeon, as far as there is space, and the most straight pieces in one
 const WOODED = 9; // one tree, stump or boulder for about this many floor tiles, as far as there is space
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[] }; // ruins: the rooms where a castle stood. start, exit, chests and bushes are in pixels
+export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[]; trails: Room[][] }; // ruins: the rooms where a castle stood. trails: the pieces of each narrow side path, in order, with the clearing last if it ends in one. start, exit, chests and bushes are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -73,18 +74,66 @@ export function makeDungeon(seed: number): Dungeon {
   }
   const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
   const old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always around the stairs
-  soften(tiles, rooms, ruins, seed);
+  const trails = wander(tiles, last, seed);
+  soften(tiles, rooms, ruins, trails, seed);
   const start = middle(rooms[0]), exit = middle(last), chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every dead end
-  obstruct(tiles, [start, exit, ...chests], exit, seed);
+  obstruct(tiles, [start, exit, ...chests], exit, trails, seed);
   return {
     seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })), ruins: ruins.map(({ x, y, w, h }) => ({ x, y, w, h })),
-    start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
+    trails, start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
   };
+}
+
+// Narrow paths, 3 tiles wide, that wind through the forest between the rooms and hallways. Each leaves from any open place, also from
+// another trail, and turns after every piece. About half end in a small clearing, and the others come out somewhere else. Three tiles of forest stay
+// between a trail and everything beside it. None touches the room with the stairs, so they never lead straight to the way out.
+function wander(tiles: string[][], last: Room, seed: number) {
+  const random = seeded(seed ^ 0x1b56c4e9), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' ? [[x, y]] : []))), trails: Room[][] = [];
+  const fill = (r: Room, ch: string) => { for (let j = r.y; j < r.y + r.h; j++) tiles[j].fill(ch, r.x, r.x + r.w); };
+  for (let tries = 0; tries < 6000 && trails.length < TRAILS; tries++) {
+    let [x, y] = floor[int(0, floor.length - 1)], [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][int(0, 3)];
+    // The tiles from one distance to another ahead of x, y, and this many to each side.
+    const strip = (from: number, to: number, side: number): Room => ({
+      x: dx ? Math.min(x + dx * from, x + dx * to) : x - side, y: dy ? Math.min(y + dy * from, y + dy * to) : y - side,
+      w: dx ? to - from + 1 : 2 * side + 1, h: dy ? to - from + 1 : 2 * side + 1,
+    });
+    const all = (r: Room, ch: string) => { for (let j = r.y; j < r.y + r.h; j++) for (let i = r.x; i < r.x + r.w; i++) if (tiles[j]?.[i] !== ch) return false; return true; };
+    const byStairs = () => x >= last.x - 4 && x < last.x + last.w + 4 && y >= last.y - 4 && y < last.y + last.h + 4;
+    if (!all(strip(0, 1, 2), '.') || !all(strip(2, 2, 3), '#') || byStairs()) continue;
+
+    const dug: Room[] = [], [sx, sy] = [x, y], legs = int(3, LEGS);
+    const dig = (r: Room) => { fill(r, '.'); dug.push(r); };
+    let done = false;
+    while (!done && dug.length < legs) {
+      let free = 1; // how far ahead there is only forest
+      while (free < 14 && all(strip(free + 1, free + 1, 4), '#')) free++;
+      if (dug.length && free < 14 && free > 3 && all(strip(free + 1, free + 2, 2), '.')) { // it comes out somewhere
+        const from = [x, y]; x += dx * (free + 1); y += dy * (free + 1);
+        const ok = !byStairs() && Math.hypot(x - sx, y - sy) >= 16; // not right beside where it began
+        [x, y] = from;
+        if (ok) { dig(strip(2, free, 1)); done = true; }
+        break;
+      }
+      const long = Math.min(int(5, 10), free - 3);
+      if (long < 5) break;
+      dig(strip(2, long, 1));
+      x += dx * (long - 1); y += dy * (long - 1);
+      const turn = random() < 0.5 ? 1 : -1; [dx, dy] = [dy * turn, -dx * turn];
+    }
+    if (!done && dug.length > 1 && (trails.length % 2 || tries > 4000)) for (const turn of [1, -1]) { // a clearing beside the end of the last piece
+      if (all(strip(2, 11, 6), '#')) { dig(strip(2, 8, 3)); done = true; break; }
+      if (turn > 0) [dx, dy] = [-dx, -dy];
+    }
+    if (done) trails.push(dug); else for (const r of dug) fill(r, '#');
+    if (done) for (const r of dug) for (let j = r.y; j < r.y + r.h; j++) for (let i = r.x; i < r.x + r.w; i++) floor.push([i, j]);
+  }
+  return trails;
 }
 
 // Takes the straight lines out of a finished map: corners are cut off, walls bulge outward, and things stand in the rooms.
 // It has its own rolls, and never closes a way through or joins two places that were apart.
-function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
+function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][], seed: number) {
   const random = seeded(seed ^ 0x2f6e2b1), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const at = (x: number, y: number) => tiles[y]?.[x] ?? '#';
   const every = (n: number, ok: (i: number) => boolean) => { for (let i = 0; i < n; i++) if (!ok(i)) return false; return true; };
@@ -102,6 +151,7 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
         && every(k + 1 - i, j => at(x + i * dx, y + j * dy) === '.'));
       let k = inRoom(x, y) ? int(2, 5) : 4;
       if (ruins.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) k = 2; // squarer, and it leaves space for the walls
+      if (onTrail(trails, x, y)) k = 2; // or a turn would be too tight to walk
       while (k && !fits(k)) k--;
       for (let i = 0; i < k; i++) for (let j = 0; i + j < k; j++) tiles[y + j * dy][x + i * dx] = i + j === k - 1 ? half(dx, dy) : '#';
     }
@@ -150,10 +200,12 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
   }
 }
 
+const onTrail = (trails: Room[][], x: number, y: number) => trails.some(t => t.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h));
+
 // Trees, and more stumps and boulders, all over the rooms and hallways. Between any two, and beside a wall, there is a free tile or more,
-// so there is always a way around. Near the stairs there are two.
-function obstruct(tiles: string[][], clear: Point[], exit: Point, seed: number) {
-  const random = seeded(seed ^ 0x5a17c3e9), floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' ? [[x, y]] : [])));
+// so there is always a way around. Near the stairs there are two. Trails are too narrow for any, and stay free.
+function obstruct(tiles: string[][], clear: Point[], exit: Point, trails: Room[][], seed: number) {
+  const random = seeded(seed ^ 0x5a17c3e9), floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' && !onTrail(trails, x, y) ? [[x, y]] : [])));
   const near = (x: number, y: number, n: number, bad: (ch: string) => boolean) => {
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (bad(tiles[y + j]?.[x + i] ?? '#')) return true;
     return false;

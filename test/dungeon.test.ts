@@ -16,6 +16,13 @@ function explore(d: Dungeon) {
   return from;
 }
 
+// The map without its side trails, which may join places that no hallway joins.
+function noTrails({ map, trails }: Dungeon) {
+  const tiles = map.map(row => [...row]);
+  for (const r of trails.flat()) for (let y = r.y; y < r.y + r.h; y++) tiles[y].fill('#', r.x, r.x + r.w);
+  return tiles.map(row => row.join(''));
+}
+
 // The rooms at the ends of each hallway. Floor outside the rooms that touches only one is a bulge in its wall.
 function halls(map: string[], rooms: Room[]) {
   const open = map.map(row => [...row]), found: Set<Room>[] = [];
@@ -51,7 +58,7 @@ test('dungeons are walled in and everything can be reached', () => {
 });
 test('a dungeon has 10 to 14 separate rooms, starting in one and ending in another', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const { map, rooms, start, exit } = dungeon(seed);
+    const { rooms, start, exit } = dungeon(seed), map = noTrails(dungeon(seed));
     assert.ok(rooms.length >= 10 && rooms.length <= 14, `seed ${seed} has ${rooms.length} rooms`);
     const holding = (p: { x: number; y: number }) => rooms.findIndex(r => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T);
     assert.ok(holding(start) >= 0 && holding(exit) >= 0 && holding(start) !== holding(exit), `seed ${seed} starts or ends in the wrong place`);
@@ -63,7 +70,7 @@ test('a dungeon has 10 to 14 separate rooms, starting in one and ending in anoth
 });
 test('every dead end has a chest, except the start and the stairs', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const { map, rooms, start, exit, chests } = dungeon(seed);
+    const { rooms, start, exit, chests } = dungeon(seed), map = noTrails(dungeon(seed));
     const within = (r: (typeof rooms)[number], p: { x: number; y: number }) => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T;
     assert.ok(chests.length > 0, `seed ${seed} has no chests`);
     const joined = halls(map, rooms);
@@ -72,6 +79,37 @@ test('every dead end has a chest, except the start and the stairs', () => {
       const expected = doors === 1 && !within(r, start) && !within(r, exit) ? 1 : 0;
       assert.equal(chests.filter(c => within(r, c)).length, expected, `seed ${seed} has a chest missing or in the wrong room`);
     }
+  }
+});
+test('narrow side trails wind through the forest, free of trees, and end in a clearing or somewhere else', () => {
+  let all = 0, clearings = 0;
+  for (let seed = 0; seed < 500; seed++) {
+    const d = dungeon(seed), { map, trails, rooms, exit } = d;
+    all += trails.length;
+    assert.ok(trails.length >= 3, `seed ${seed} has only ${trails.length} trails`);
+    const den = rooms.find(r => exit.x > r.x * T && exit.x < (r.x + r.w) * T && exit.y > r.y * T && exit.y < (r.y + r.h) * T)!;
+    for (const trail of trails) {
+      assert.ok(trail.length >= 2, `seed ${seed} has a trail without a turn`);
+      if (trail[trail.length - 1].w === 7 && trail[trail.length - 1].h === 7) clearings++;
+      for (const r of trail) {
+        assert.ok(Math.min(r.w, r.h) === 3 || (r.w === 7 && r.h === 7), `seed ${seed}: a piece of ${r.w} by ${r.h}`);
+        for (let y = r.y; y < r.y + r.h; y++) assert.ok(!/[ort]/.test(map[y].slice(r.x, r.x + r.w)), `seed ${seed}: something stands on a trail`);
+        assert.ok(r.x > den.x + den.w || r.x + r.w < den.x || r.y > den.y + den.h || r.y + r.h < den.y, `seed ${seed}: a trail to the stairs`);
+      }
+    }
+  }
+  assert.ok(clearings / all > 0.3 && clearings / all < 0.9, `${clearings} of ${all} end in a clearing`);
+  console.log(`${(all / 500).toFixed(1)} trails in a dungeon`);
+});
+test('the widest monster and a player fit through every trail', () => {
+  for (let seed = 0; seed < 12; seed++) {
+    const { map, start, trails } = dungeon(seed), R = 10, STEP = 8, seen = new Set([`${start.x},${start.y}`]);
+    const ring = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8) * R, Math.sin((i * Math.PI) / 8) * R]), open = map.map(row => row.replaceAll(/[ort]/g, '.'));
+    for (const key of seen) {
+      const [x, y] = key.split(',').map(Number);
+      for (const [a, b] of [[x + STEP, y], [x - STEP, y], [x, y + STEP], [x, y - STEP]]) if (!seen.has(`${a},${b}`) && ring.every(([i, j]) => !solid(open, a + i, b + j))) seen.add(`${a},${b}`);
+    }
+    for (const r of trails.flat()) assert.ok(seen.has(`${Math.floor(r.x + r.w / 2) * T + 8},${Math.floor(r.y + r.h / 2) * T + 8}`), `seed ${seed}: too narrow before ${r.x}, ${r.y}`);
   }
 });
 test('there is a wide way from the start to the exit and to every chest', () => {

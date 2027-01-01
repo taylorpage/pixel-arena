@@ -32,6 +32,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | The volcano | Removed on 1 January 2027, with its monsters and its boss Fenrir. The developer did not like it, and said that things were being added too fast. Do not bring it back or add another biome unless asked. The old code is in git: commits 785179d and 9ca1758 |
 | Dungeon shape | No rigid square walls: corners are cut at 45 degrees, and walls bulge |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid. Paths are 10 tiles wide, because the developer found 3 too slim, and rooms are 15 to 20 by 13 to 16 |
+| Side trails | Asked for by the developer on 1 January 2027, to make dungeons more intricate: smaller paths off the main ones. That they are 3 tiles wide, up to nine in a dungeon, and hold no chests were Claude's choices, not approved yet |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
 | Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
 | Chest contents | Gear, or a heart: +10 health and +10 maximum health until the dungeon ends |
@@ -244,6 +245,7 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - `move` slides along slopes and around trees, stumps and boulders. Straight walls still just stop you, so the arena feels the same. A beetle that charges into any of these is stunned.
 - The result also lists the rooms, in tiles, for placing monsters and chests later.
 - The server picks the number and sends it; the browser makes the same map from it. So a player could work out the whole map, and loot must never be rolled from that number.
+- `wander` digs the side trails before `soften` runs: winding paths 3 tiles wide (`TRAILS`, `LEGS`), usually nine, never fewer than three in 500 test maps. They turn after every piece and may branch off each other. A bit over half end in a 7 by 7 clearing; the others come out somewhere else. They never touch the room with the stairs. No trees stand on them, but plants grow there and monsters roam there. The result lists their pieces as `trails`.
 - `obstruct` then adds trees, stumps and boulders everywhere, about 500 pines in a dungeon (`WOODED`). One free tile stays between any two things and beside a wall, two around the stairs, and four around the start, stairs and chests. Beetles that charge into a tree are stunned, and cannot see you behind one.
 - `sprout` lists the bushes to cut, about 600 in a dungeon (`BUSHY`). They are not map tiles, because you can walk through them, slowly: `brush` tells `stepPlayer` where, in the server and in the browser's prediction. Monsters are not slowed. `Run` rolls what they leave (`BUSH` in `run.ts`: 2.5% a heart worth a tenth of your health, 3.5% a coin) from its secret number. Drops lie there until you walk over them, and a heart waits while your health is full. The developer played with these numbers and approved them.
 - There are six kinds of pine in three sizes, also around the edges (`PINES`, `SIZES` and `pine` in `forest.ts`). They stand in groves with clearings between. The developer turned down flat pines in rows with clashing colors (blue, orange) on bare dirt: keep to matching dark greens, ragged branches and a shaded floor.
@@ -299,7 +301,9 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Last change: the volcano and both bosses were removed** on 1 January 2027. The developer wants small steps, and only what they ask for.
+**Last change: side trails,** narrow winding paths off the main ones, built on 1 January 2027 on the branch `feat/side-trails`. The developer has not played them yet. Ask whether there are enough, whether the width is right, and whether the clearings should hold something. They are empty now except for plants and roaming monsters.
+
+**Before that: the volcano and both bosses were removed** on 1 January 2027. The developer wants small steps, and only what they ask for.
 
 Start here:
 

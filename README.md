@@ -13,7 +13,7 @@ Last updated 27 December 2026.
 - Random dungeons in a pine forest, with seven kinds of monsters and horned beetles
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Last change:** the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
+**Last change:** narrow side trails that wind through the forest off the main paths. Before that, the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 
