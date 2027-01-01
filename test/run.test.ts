@@ -7,6 +7,7 @@ import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, solid, move, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
 import { BUSH, CHEST, REVIVE, Run } from '../src/shared/run.js';
+import { NetGame } from '../src/client/net.js';
 import { trainer } from './trainer.js';
 
 const STARTER: Item[] = [{ id: 'sword', key: 'training-sword', rarity: 'common', slot: 'weapon' }, { id: 'shield', key: 'wooden-shield', rarity: 'common', slot: 'shield' }];
@@ -56,21 +57,22 @@ test('a beetle ignores players it cannot see', () => {
 
 function play(seed: number, level = 1, blocks = true, shield = true) {
   const run = new Run('a', 'Bot', shield ? STARTER : STARTER.slice(0, 1), xpForLevel(level), () => seed, () => seed + 5000, newId), act = trainer(blocks);
-  let given = 0, seq = 0;
+  let given = 0, seq = 0; const met = new Set(run.monsters);
   run.onXp = n => { given += n; };
-  while (!run.over && run.tick < 60 * 600) {
+  while (!run.over && run.tick < 60 * 1200) {
     run.input({ seq: ++seq, view: run.tick, ...act(run.dungeon, run.p, run.monsters) });
     run.step();
+    for (const b of run.monsters) met.add(b);
     for (const b of run.monsters) assert.ok(!solid(run.dungeon.map, b.x, b.y), `seed ${seed}: a beetle left the floor`);
   }
-  return { run, given };
+  return { run, given, met: [...met] }; // met: the monsters of the forest, and of the castle if the bot got there
 }
 test('each beetle gives its XP once, and training wins dungeons', () => {
   let won = 0;
   for (let seed = 1; seed <= 40; seed++) {
-    const { run, given } = play(seed), prizes = run.monsters.filter(b => b.hp <= 0).reduce((sum, b) => sum + kindOf(b).xp, 0);
+    const { run, given, met } = play(seed), prizes = met.filter(b => b.hp <= 0).reduce((sum, b) => sum + kindOf(b).xp, 0);
     assert.ok(run.over, `seed ${seed} never ended`);
-    assert.equal(run.monsters.length, 4 * (run.dungeon.rooms.length - 1) - run.monsters.filter(b => !b.kind).length);
+    assert.equal(run.monsters.length, (run.dungeon.castle ? 3 : 4) * (run.dungeon.rooms.length - 1) - run.monsters.filter(b => !b.kind).length);
     assert.equal(given, prizes); assert.equal(run.earned, given);
     if (run.won) won++;
   }
@@ -102,15 +104,50 @@ test('walking into a chest raises health once, until the dungeon ends', () => {
   run.again();
   assert.equal(run.p.max, 40); assert.ok(run.opened.length === run.dungeon.chests.length && !run.opened.includes(true));
 });
-// Opens the first chest, which holds a sword, then takes the stairs or dies.
+// Through the gate, then to the stairs in the castle, without meeting anyone.
+function leave(run: Run) {
+  for (const castle of [false, true]) {
+    assert.deepEqual([run.dungeon.castle, run.over], [castle, false]);
+    run.monsters = []; Object.assign(run.p, run.dungeon.exit); run.step();
+  }
+}
+test('the gate leads into the castle, and everything you have comes along', () => {
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId); let kept = 0;
+  run.onEscape = () => { kept++; };
+  run.items.push({ id: 'x', key: 'iron-sword', rarity: 'common', slot: null, found: true });
+  Object.assign(run.p, { hp: 17, max: 50, mana: 3 }); run.gold = 2; run.earned = 9; run.cut.add(1); run.monsters = [];
+  Object.assign(run.p, run.dungeon.exit); run.step();
+  const s = run.snapshot().dungeon!;
+  assert.deepEqual([run.over, kept, s.castle, s.seed], [false, 0, true, 3], 'the castle is not the end');
+  assert.deepEqual([run.p.hp, run.p.max, Math.floor(run.p.mana), s.loot, s.gold, s.xp, s.cut, s.drops], [17, 50, 3, ['iron-sword'], 2, 9, [], []]);
+  assert.deepEqual([run.p.x, run.p.y], [run.dungeon.start.x, run.dungeon.start.y]);
+  assert.ok(run.monsters.length > 10 && run.monsters.every(b => !solid(run.dungeon.map, b.x, b.y) && Math.hypot(b.x - run.p.x, b.y - run.p.y) > 5 * T));
+  assert.ok(s.opened.length > 0 && !s.opened.includes(true) && run.contents.some(c => c));
+  run.p.hp = 0; run.step();
+  assert.deepEqual([run.over, run.won, kept], [true, false, 0], 'dying in the castle loses everything');
+  for (let t = 0; t < 60; t++) run.step();
+  run.again(); assert.equal(run.dungeon.castle, false);
+});
+test('the browser changes to the castle together with the server', () => {
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), n = new NetGame(), net = n as unknown as { room: unknown; receive(s: unknown): void };
+  net.room = { sessionId: 'a', connection: { isOpen: false } };
+  net.receive(run.snapshot());
+  assert.deepEqual(n.dungeon, run.dungeon);
+  run.monsters = []; Object.assign(run.p, run.dungeon.exit); run.step(); net.receive(run.snapshot());
+  assert.ok(n.dungeon!.castle); assert.deepEqual(n.dungeon, run.dungeon);
+  assert.deepEqual([n.mine!.x, n.mine!.y], [run.p.x, run.p.y], 'you must appear at the door, not slide there');
+  assert.equal(n.monsters.length, run.monsters.length);
+  const before = n.dungeon; run.step(); net.receive(run.snapshot()); assert.equal(n.dungeon, before, 'the map is made only once');
+});
+// Opens the first chest, which holds a sword, then leaves by the castle or dies.
 function loot(survives: boolean) {
-  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), kept: RunItem[][] = [], { chests: [at], exit } = run.dungeon;
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), kept: RunItem[][] = [], { chests: [at] } = run.dungeon;
   run.onEscape = items => { kept.push(items); };
   run.monsters = []; run.contents[0] = 'iron-sword';
   const sent = JSON.stringify(run.snapshot());
   Object.assign(run.p, { x: at.x, y: at.y }); run.step();
   const carrying = run.snapshot(), before = kept.length;
-  if (survives) Object.assign(run.p, { x: exit.x, y: exit.y }); else run.p.hp = 0;
+  if (survives) leave(run); else run.p.hp = 0;
   for (let t = 0; t < 10; t++) run.step();
   return { run, kept, sent, carrying, before };
 }
@@ -234,12 +271,12 @@ test('effects start and stop as gear changes', () => {
   p.hp = 0; step(); assert.equal(run.over, true);
 });
 test('a chest find has a rarity, which is kept by the stairs', () => {
-  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), { chests: [at], exit } = run.dungeon, kept: RunItem[] = [];
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), { chests: [at] } = run.dungeon, kept: RunItem[] = [];
   run.onEscape = items => { kept.push(...items.filter(i => i.found)); };
   run.monsters = []; run.contents[0] = 'dragon-armor';
   Object.assign(run.p, { x: at.x, y: at.y }); run.step();
   assert.equal(run.snapshot().events.find(e => e.type === 'loot')?.rarity, 'legendary');
-  Object.assign(run.p, { x: exit.x, y: exit.y }); run.step();
+  leave(run);
   assert.deepEqual(kept.map(i => [i.key, i.rarity]), [['dragon-armor', 'legendary']]);
   assert.ok(run.items.every(i => i.rarity), 'the next dungeon still knows it');
 });
@@ -263,14 +300,14 @@ test('every item has art, and no outfit takes a stat too low', () => {
 });
 test('what you wear is kept by the stairs, and goes back to before if you fall', () => {
   for (const survives of [true, false]) {
-    const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), { chests: [at], exit } = run.dungeon, saved: [RunItem[], boolean][] = [];
+    const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), { chests: [at] } = run.dungeon, saved: [RunItem[], boolean][] = [];
     run.onEscape = (items, moved) => { saved.push([items, moved]); };
     run.monsters = []; run.contents[0] = 'iron-sword';
     Object.assign(run.p, { x: at.x, y: at.y }); run.step();
     const found = run.items.find(i => i.found)!;
     run.pause(true); run.equip(found.id, 'weapon'); run.pause(false);
     assert.equal(run.p.atk, 7); assert.equal(saved.length, 0);
-    if (survives) Object.assign(run.p, { x: exit.x, y: exit.y }); else run.p.hp = 0;
+    if (survives) leave(run); else run.p.hp = 0;
     for (let t = 0; t < 60; t++) run.step();
     run.pause(true); assert.equal(run.paused, false, 'there is nothing to pause once it is over');
     assert.deepEqual(saved.map(([items, moved]) => [items.find(i => i.slot === 'weapon')!.id, moved]), survives ? [[found.id, true]] : []);
@@ -397,7 +434,7 @@ test('gold is kept once by taking the stairs, and lost by dying or a new dungeon
     run.onEscape = (_items, _moved, gold) => { kept.push(gold); };
     run.drops = [{ ...at, kind: 'coin' }]; run.p.x = at.x; run.step(); run.step();
     assert.deepEqual([run.gold, run.drops.length, kept.length], [1, 0, 0]);
-    if (survives) Object.assign(run.p, run.dungeon.exit); else run.p.hp = 0;
+    if (survives) leave(run); else run.p.hp = 0;
     for (let t = 0; t < 10; t++) run.step();
     assert.deepEqual(kept, survives ? [1] : []);
     run.again(); assert.deepEqual([run.gold, run.cut.size, run.drops.length], [0, 0, 0]);

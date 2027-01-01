@@ -10,10 +10,10 @@ Last updated 27 December 2026.
 
 - Accounts, one character each, levels, gear and a backpack, all saved
 - The arena: online 1v1 in real time
-- Random dungeons in a pine forest, with seven kinds of monsters and horned beetles
+- Random dungeons: a pine forest that ends at a castle, which you explore to find the way out, with seven kinds of monsters and horned beetles
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Last change:** narrow side trails that wind through the forest off the main paths. Before that, the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
+**Last change:** the forest now ends at the gate of a castle, which is the second half of each dungeon. Just before that, narrow side trails off the main paths. Before that, the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 

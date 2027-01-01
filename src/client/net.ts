@@ -3,7 +3,7 @@
 // No drawing and no browser APIs, so test bots use this same class.
 import { Client, type Room } from '@colyseus/sdk';
 import type { Beetle } from '../shared/beetle.js';
-import { brush, makeDungeon, type Dungeon } from '../shared/dungeon.js';
+import { brush, makeCastle, makeDungeon, type Dungeon } from '../shared/dungeon.js';
 import type { FightEvent, Snapshot } from '../shared/fight.js';
 import type { RunItem, Slot } from '../shared/items.js';
 import { RULES, TPS, stepPlayer, type Input, type Player } from '../shared/rules.js';
@@ -97,8 +97,8 @@ export class NetGame {
     this.slot = s.ids.indexOf(this.room.sessionId);
     const est = s.tick - performance.now() * perMs;
     this.offset = this.offset === null || Math.abs(est - this.offset) > 30 ? est : this.offset + (est - this.offset) * 0.05;
-    const d = s.dungeon, moved = !!d && d.seed !== this.dungeon?.seed;
-    if (moved) { this.dungeon = makeDungeon(d.seed); this.buffer = []; this.thick = brush(this.dungeon, i => this.cut.has(i)); } // the same map the server made
+    const d = s.dungeon, moved = !!d && (d.seed !== this.dungeon?.seed || d.castle !== this.dungeon.castle);
+    if (moved) { this.dungeon = (d.castle ? makeCastle : makeDungeon)(d.seed); this.buffer = []; this.thick = brush(this.dungeon, i => this.cut.has(i)); } // the same map the server made
     this.cut = new Set(d?.cut);
     this.buffer.push({ tick: s.tick, p: s.players[1 - this.slot] ?? null, monsters: d?.monsters ?? [] });
     if (this.buffer.length > 60) this.buffer.shift();

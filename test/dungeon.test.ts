@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeDungeon, seeded, type Dungeon, type Room } from '../src/shared/dungeon.js';
+import { makeCastle, makeDungeon, seeded, type Dungeon, type Room } from '../src/shared/dungeon.js';
 import { IDLE, T, solid, spawn, stepPlayer } from '../src/shared/rules.js';
 
 // Several tests look at the same dungeons, so each is made once.
@@ -124,7 +124,8 @@ test('there is a wide way from the start to the exit and to every chest', () => 
         if (!seen.has(`${a},${b}`) && ring.every(([i, j]) => !solid(map, a + i, b + j))) seen.add(`${a},${b}`);
       }
     }
-    for (const p of [exit, ...chests]) assert.ok(seen.has(`${p.x},${p.y}`), `seed ${seed} is narrow somewhere before ${p.x}, ${p.y}`);
+    // The gate is in a wall, so something as wide as a hallway only gets near it.
+    for (const p of [things ? exit : { x: exit.x, y: exit.y + 5 * T }, ...chests]) assert.ok(seen.has(`${p.x},${p.y}`), `seed ${seed} is narrow somewhere before ${p.x}, ${p.y}`);
   }
 });
 test('dungeons have slopes, bulges and things to walk around, and every slope is backed by wall', () => {
@@ -156,6 +157,25 @@ test('castle ruins stand around the stairs and in some other rooms, clear of the
     }));
   }
   assert.ok(ruined / rooms > 0.3 && ruined / rooms < 0.5, `${ruined} of ${rooms} rooms`);
+});
+test('the gate is in the north wall of a dead end, with room for the castle behind it', () => {
+  for (let seed = 0; seed < 500; seed++) {
+    const { map, rooms, exit } = dungeon(seed), x = exit.x / T, y = Math.floor(exit.y / T);
+    assert.ok(rooms.some(r => y === r.y && x === r.x + Math.floor(r.w / 2)), `seed ${seed}: not at the top of a room`);
+    for (let j = 1; j <= 6; j++) assert.equal(map[y - j].slice(x - 5, x + 5), '##########', `seed ${seed}: something is behind the gate`);
+    assert.equal(map[y].slice(x - 5, x + 5), '..........', `seed ${seed}: something is in front of the gate`);
+  }
+});
+test('castles are walled in, everything in them can be reached, and they have chests', () => {
+  for (let seed = 0; seed < 1000; seed++) {
+    const d = makeCastle(seed), { map, rooms, start, exit, chests, trails } = d, reached = explore(d);
+    assert.equal(reached.size, map.join('').split('.').length - 1, `seed ${seed} has floor nobody can reach`);
+    assert.ok(rooms.length >= 6 && rooms.length <= 8 && chests.length > 0 && trails.length > 0, `seed ${seed}`);
+    for (const p of [start, exit, ...chests]) assert.ok(reached.has(tileOf(d, p)) && !solid(map, p.x - 5, p.y - 5) && !solid(map, p.x + 4, p.y + 4), `seed ${seed}: ${p.x}, ${p.y} is blocked`);
+    assert.ok(Math.hypot(start.x - exit.x, start.y - exit.y) > 20 * T, `seed ${seed} is too short`);
+    assert.ok(map.every(r => r[0] === '#' && r.endsWith('#')) && !/[^#]/.test(map[0] + map[map.length - 1]), `seed ${seed} is open at the edge`);
+  }
+  assert.deepEqual(makeCastle(42), makeCastle(42));
 });
 test('slopes let you slide along them at about walking speed, and never let you in', () => {
   const map = ['########', '#1....2#', '#......#', '#......#', '#......#', '#3....4#', '########'];

@@ -32,18 +32,19 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | The volcano | Removed on 1 January 2027, with its monsters and its boss Fenrir. The developer did not like it, and said that things were being added too fast. Do not bring it back or add another biome unless asked. The old code is in git: commits 785179d and 9ca1758 |
 | Dungeon shape | No rigid square walls: corners are cut at 45 degrees, and walls bulge |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid. Paths are 10 tiles wide, because the developer found 3 too slim, and rooms are 15 to 20 by 13 to 16 |
-| Side trails | Asked for by the developer on 1 January 2027, to make dungeons more intricate: smaller paths off the main ones. That they are 3 tiles wide, up to nine in a dungeon, and hold no chests were Claude's choices, not approved yet |
+| Side trails | Asked for on 1 January 2027, to make dungeons more intricate: smaller paths off the main ones, 3 tiles wide, up to nine in a forest. The developer called them very good |
 | Healing in dungeons | Each beetle you beat gives back 25% of your full health |
 | Chests | One at every dead end, never in the start or stairs room. Walking into one opens it |
 | Chest contents | Gear, or a heart: +10 health and +10 maximum health until the dungeon ends |
 | Things in the way | Lots, asked for by the developer, who wants it hard to walk through: trees, all of them pines, stumps and boulders in rooms and hallways, always with a way around |
 | Bushes | Leafy plants all over the dungeon, not round bushes. They slow you to 45% of walking speed until one hit cuts them. Some leave a small heart or a single gold coin |
-| Keeping loot | Gear and gold are yours when you take the stairs. Dying, leaving or starting a new dungeon loses them. That gold follows the same rule as gear was Claude's choice |
+| Keeping loot | Gear and gold are yours when you take the stairs in the castle. Dying, leaving or starting a new dungeon loses them. That gold follows the same rule as gear was Claude's choice |
 | Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. It is red, because it can still be lost. Dying, leaving or starting a new dungeon puts you back in what you wore before |
 | Beetle XP | 4 times the beetle's level |
 | Forest monsters | Most of the monsters. Beetles are few: one in each fourth room. About 35 forest monsters and two or three beetles in a dungeon: the developer asked for twice the monsters, did not want to keep meeting beetles, then doubled the forest monsters again, and then the number of kinds: eight with the beetle. Health follows from the XP a monster gives: 10 for each XP at level 1, and 3 more with each level. They must not be too hard at level 1 |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
+| The castle | Asked for by the developer on 1 January 2027: the end of the forest is the gate of a castle, and exploring the castle is the end of the level. Claude's choices, not approved yet: its size, the same monsters as in the forest, health that is not refilled at the gate, no way back, and stairs in the farthest room as the way out |
 | No boss | Sid, who waited by the stairs, was removed on 1 January 2027, because the developer did not want him. Do not bring back a boss unless asked. The old code is in git: commit b9d9051 |
 | Item luck | Every item has luck points. The more its bonuses are worth, the lower its luck and the harder it is to find in chests. Worked out, never typed in. See [ITEMS.md](./ITEMS.md#luck) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
@@ -102,7 +103,7 @@ Left out of the first version: guilds, chat, team battles and large shared world
 - **Gear on screen:** the names of a fighter's special gear sit in a top corner of the game picture, with the total bonuses of everything worn below them. Common gear (starter, leather and iron) is not named; the rest is in the color of its rarity. In the arena both players have a list, without effects, because those do nothing there. The developer tried small icons first and did not want them. Rarity also colors slots, item details and chest finds, and makes weapons glow.
 - **Testing items:** the Crystal of life (hits land but take no health) and the Swift feather (2.5 times the walking speed). Meant for the end of the game; for now they make testing dungeons easier, and the developer's character wears both. Chests never hold them. They do nothing in the arena, because nobody could beat a player with endless health. Hand them out with `npm run give`.
 - **Arena:** gear bonuses count in fights, and fighters wear their armor, weapon, shield and accessories. The collar, belt, helmet crest and shield emblem keep the side's red or blue. Leaving mid-fight asks first, because it is a loss.
-- **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, dense groves of pines, stumps and boulders to walk around, leafy plants that slow you until you cut them, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a monster in every room except the first and about three times as many roaming anywhere, most of them one of seven kinds of forest monster and two or three horned beetles, and stairs that end the dungeon at any time. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. Some cut plants leave a small heart or one gold coin, picked up by walking over it. The page asks before you leave while carrying gear or gold. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
+- **Dungeons:** opened from the main page and run by the server. They look like a forest with castle ruins and vines: clearings and paths between trees, with slopes instead of square corners, dense groves of pines, stumps and boulders to walk around, leafy plants that slow you until you cut them, drifting mist, cloud shadows and fireflies. 10 to 14 random rooms, a monster in every room except the first and about three times as many roaming anywhere, most of them one of seven kinds of forest monster and two or three horned beetles, and the gate of the castle, which has more rooms, monsters and chests, and the stairs that end the dungeon. You can go through without beating anything. Beetles are the player's level and give 4 XP times that level, saved as each one dies, and 25% of your health back. Chests at the dead ends hold gear or a heart. Some cut plants leave a small heart or one gold coin, picked up by walking over it. The page asks before you leave while carrying gear or gold. The gear menu (I) pauses the dungeon and changes gear with the same slots, backpack and comparison as the main page. Health refills fully and new levels count from the next dungeon. A character cannot be in a dungeon and an arena at once.
 - **Main menu button:** above the game, and on the screen shown when a dungeon or fight ends. Leaving a dungeon with gear or gold, or a fight, asks first.
 - **Mini map:** a circle in the top right corner of a dungeon. It shows only what has been on screen and fills in as you explore. M or the Map button shows the whole dungeon, without pausing. It marks you, chests (dull once open), and the stairs, but no monsters. What has been seen is kept in the browser only, and is gone after a reload.
 - **Fight results:** every finished fight is one row in the `fights` table, and win, loss and draw totals are counted from it. Quitting or disconnecting, even during the countdown, is a loss. A fight cut off by the server stopping is not saved.
@@ -165,6 +166,7 @@ If something does not start:
 | `src/client/minimap.ts` | The dungeon's map in the corner, and the large one |
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed. The same seed always gives the same map |
+| `src/client/castle.ts` | How the castle looks: its gate at the end of the forest, and its stone walls, columns, torches and rugs inside |
 | `src/client/forest.ts` | How dungeons look: pines, plants to cut, ground, edges, castle ruins, vines, mist and fireflies. Draws from the map and its ruined rooms |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
@@ -255,6 +257,15 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The server rolls loot from its own secret number and tells the browser what a chest held only once it is open. `saveRun` in `characters.ts` saves a dungeon's gear and gold, and what the player wears, all together.
 - To see a map again, call `makeDungeon` with the number shown above the game. The page cannot open a chosen number yet.
 
+**The castle**
+
+- A dungeon has two maps from the same number: `makeDungeon(seed)` is the forest and `makeCastle(seed)` the castle. Both use `layout` for rooms and hallways. `castle` on a `Dungeon`, and in each snapshot, says which one it is.
+- The forest's `exit` is the gate, in the north wall of a dead end at most one hallway nearer than the farthest room. Nothing is dug for 7 tiles behind it, because the picture of the castle stands there.
+- Touching the gate runs `enterCastle` in `run.ts`: a new map, monsters and chests. Health, mana, gear, gold, XP and the second life carry on. Only the castle's stairs call `finish`.
+- The castle has 6 to 8 rooms on a 3 x 3 grid, straight walls, 10-tile hallways with columns, and up to five hidden passages, made by `wander` like the forest's trails. `furnish` puts columns or pieces of wall in the rooms. No bushes, so no gold there yet.
+- About three monsters for each room after the first, against four in the forest.
+- A bot that always blocks, at level 1 in starter gear, won 20 of 20. It needed about 6 minutes for the forest and 2 for the castle, beating everything, and earned about 145 XP, up from about 93 for the forest alone.
+
 **How dungeons run**
 
 - Each player gets a private `dungeon` room, which steps a `Run`. It sends the same snapshots as a fight plus a `dungeon` part, so `NetGame` handles both.
@@ -301,7 +312,13 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Last change: side trails,** narrow winding paths off the main ones, built on 1 January 2027 on the branch `feat/side-trails`. The developer has not played them yet. Ask whether there are enough, whether the width is right, and whether the clearings should hold something. They are empty now except for plants and roaming monsters.
+**Last change: the castle,** the second half of each dungeon, built on 1 January 2027 on the branch `feat/side-trails`, together with the side trails. The developer has not played it yet. Ask:
+
+- whether the castle has the right length and look, and whether it should have its own monsters
+- whether health should be refilled at the gate
+- whether levels now come too fast, because a full dungeon gives about half as much XP again
+
+**Before that: side trails,** played and called very good. Still open: whether the clearings should hold something.
 
 **Before that: the volcano and both bosses were removed** on 1 January 2027. The developer wants small steps, and only what they ask for.
 

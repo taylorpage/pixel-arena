@@ -164,7 +164,7 @@ export class GearView {
     }
     const parts: HTMLElement[] = [tint(el('h3', '', kind.name), item.rarity), el('p', 'note', `${item.rarity[0].toUpperCase()}${item.rarity.slice(1)} ${TYPE_NAMES[kind.type].toLowerCase()}. ${bonus(kind)}.`)];
     if (kind.chest !== false) parts.push(el('p', 'note', `Luck ${luckOf(item)} of 100. The higher it is, the easier this is to find in chests.`));
-    if (item.found) parts.push(el('p', 'at-risk', 'You can wear this now, but you lose it if you die or leave before taking the stairs.'));
+    if (item.found) parts.push(el('p', 'at-risk', 'You can wear this now, but you lose it if you die or leave before taking the stairs in the castle.'));
     const option = (text: string, to: Slot | null) => {
       const b = el('button', '', text) as HTMLButtonElement;
       b.type = 'button'; b.disabled = this.busy; b.onclick = () => { if (!this.busy) this.change(item, to); };

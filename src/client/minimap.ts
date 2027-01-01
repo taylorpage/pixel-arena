@@ -5,7 +5,8 @@ import { DIRS, H, T, W, type Player } from '../shared/rules.js';
 
 const SMALL = { w: 46, h: 46 }, DOT = 4; // the part of the map in the corner, in tiles, and the size of a tile
 const GROUND: Record<string, string> = { '.': '#6f9a58', t: '#3d6b43', o: '#8d8a78', r: '#b9b3bd' }; // half tiles count as edge
-const EDGE = '#2f6b4a', DARK = '#1d1024';
+const INSIDE: Record<string, string> = { '.': '#8a8498', r: '#d6d2de' }; // in the castle
+const EDGE = '#2f6b4a', WALL = '#4a4160', DARK = '#1d1024';
 
 export class MiniMap {
   large = false;
@@ -18,7 +19,7 @@ export class MiniMap {
   draw(d: Dungeon, view: { x: number; y: number }, me: Player, opened: boolean[]) {
     const w = d.map[0].length, h = d.map.length;
     if (d !== this.dungeon) { this.dungeon = d; this.seen.clear(); this.land.width = w; this.land.height = h; this.large = false; }
-    this.explore(d.map, view.x + W / 2, view.y + H / 2);
+    this.explore(d, view.x + W / 2, view.y + H / 2);
 
     const c = this.canvas, size = this.large ? { w, h } : SMALL;
     if (c.width !== size.w * DOT || c.height !== size.h * DOT) { c.width = size.w * DOT; c.height = size.h * DOT; }
@@ -36,7 +37,11 @@ export class MiniMap {
       box(p, -6, -5, 12, 10, DARK); box(p, -5, -4, 10, 8, opened[i] ? '#6b5a4a' : '#f0c84e');
       if (!opened[i]) box(p, -1, -1, 2, 3, DARK);
     });
-    if (found(d.exit)) { // steps going down
+    if (found(d.exit) && !d.castle) { // the castle: two towers and a gate
+      box(d.exit, -10, -14, 20, 16, DARK);
+      for (const k of [-9, 4]) box(d.exit, k, -13, 5, 14, '#d6d2de');
+      box(d.exit, -4, -8, 8, 9, '#b9b3bd'); box(d.exit, -2, -4, 4, 5, DARK);
+    } else if (found(d.exit)) { // steps going down
       box(d.exit, -8, -7, 16, 14, DARK);
       for (let k = 0; k < 3; k++) box(d.exit, -6 + k * 4, -5 + k * 3, 12 - k * 4, 3, ['#f6e9dc', '#cdb3c4', '#96809a'][k]);
     }
@@ -53,13 +58,13 @@ export class MiniMap {
   }
 
   // Adds what is on screen now. The corners are a little round, so the end of what you know is not a hard rectangle.
-  private explore(map: string[], cx: number, cy: number) {
+  private explore({ map, castle }: Dungeon, cx: number, cy: number) {
     const x = this.land.getContext('2d')!, w = map[0].length, tx = cx / T - 0.5, ty = cy / T - 0.5, rx = W / T / 2 + 1, ry = H / T / 2 + 1;
     for (let j = Math.max(0, Math.ceil(ty - ry)); j <= Math.min(map.length - 1, ty + ry); j++) for (let i = Math.max(0, Math.ceil(tx - rx)); i <= Math.min(w - 1, tx + rx); i++) {
       if (this.seen.has(j * w + i) || ((i - tx) / rx) ** 4 + ((j - ty) / ry) ** 4 > 1) continue;
       this.seen.add(j * w + i);
       const beside = [-1, 0, 1].some(b => [-1, 0, 1].some(a => (map[j + b]?.[i + a] ?? '#') !== '#'));
-      const color = GROUND[map[j][i]] ?? (beside ? EDGE : '');
+      const color = (castle ? INSIDE : GROUND)[map[j][i]] ?? (beside ? (castle ? WALL : EDGE) : '');
       if (color) { x.fillStyle = color; x.fillRect(i, j, 1, 1); } // deep forest stays empty
     }
   }

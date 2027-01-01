@@ -7,13 +7,13 @@ const TILE = T * DETAIL;
 type Picture = HTMLCanvasElement;
 type Pen = ReturnType<typeof pen>['R'];
 
-const hash = (x: number, y: number, n = 0) => { // from 0 up to 1, always the same for the same place
+export const hash = (x: number, y: number, n = 0) => { // from 0 up to 1, always the same for the same place
   let h = Math.imul(x + 71, 374761393) ^ Math.imul(y + 13, 668265263) ^ Math.imul(n + 5, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 // Smooth random hills from 0 to 1, each about size pixels wide. wrap: how many of them until it repeats.
-function hills(x: number, y: number, size: number, n: number, wrap = 1e6) {
+export function hills(x: number, y: number, size: number, n: number, wrap = 1e6) {
   const i = Math.floor(x / size), j = Math.floor(y / size), u = x / size - i, v = y / size - j;
   const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p: number, q: number) => hash((i + p) % wrap, (j + q) % wrap, n);
   return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
@@ -184,7 +184,7 @@ function boulder() {
 }
 
 // A vine that hangs down from a point, with leaves on both sides and now and then a flower.
-function vine(R: Pen, x: number, y: number, length: number, n: number) {
+export function vine(R: Pen, x: number, y: number, length: number, n: number) {
   for (let k = 0; k < length; k++) R('#2f6b3c', x + Math.round(Math.sin(k / 5 + n) * 1.6), y + k, k < length * 0.6 ? 2 : 1);
   for (let k = 1; k < length; k += 3) {
     const at = x + Math.round(Math.sin(k / 5 + n) * 1.6), left = (k + n) % 2 === 0, g = hash(k, n, 1) < 0.5 ? '#4f9a48' : '#3f8248';
@@ -195,7 +195,7 @@ function vine(R: Pen, x: number, y: number, length: number, n: number) {
 
 // Old castle stone, from the row base upward. height: how high it still stands in each column. top: how much of its upper side shows.
 const STONE = '#8d8a98';
-function masonry(R: Pen, x0: number, w: number, base: number, height: (x: number) => number, n: number, top = 6) {
+export function masonry(R: Pen, x0: number, w: number, base: number, height: (x: number) => number, n: number, top = 6) {
   for (let x = x0; x < x0 + w; x++) for (let up = 0, h = height(x); up < h; up++) {
     const row = Math.floor(up / 9), along = x + (row % 2) * 8, tone = hash(Math.floor(along / 16), row, n), seam = up % 9 === 8 || along % 16 === 15;
     R(up >= h - top ? shade(STONE, up === h - 1 ? 0.55 : 0.32) : seam ? shade(STONE, -0.5) : tone < 0.07 ? shade(STONE, -0.6)
@@ -203,7 +203,7 @@ function masonry(R: Pen, x0: number, w: number, base: number, height: (x: number
   }
 }
 // Moss along the top edge of a wall.
-function moss(R: Pen, x0: number, w: number, base: number, height: (x: number) => number, n: number) {
+export function moss(R: Pen, x0: number, w: number, base: number, height: (x: number) => number, n: number) {
   for (let x = x0; x < x0 + w; x++) if (hash(x >> 3, n, 5) < 0.55) { const y = base - height(x) + 1, d = 2 + Math.floor(hash(x >> 1, n, 6) * 4); R('#5c9a4c', x, y, 1, d); R('#86c060', x, y, 1, 1); }
 }
 

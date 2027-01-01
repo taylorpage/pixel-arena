@@ -1,16 +1,16 @@
 // Random dungeons. The same seed always gives the same dungeon, so the server and browser can agree on one.
 import { T } from './rules.js';
 
-// The map is a 5 x 5 grid of places, each with space for one room, and a gap between places.
+// The forest is a 5 x 5 grid of places, and the castle 3 x 3, each with space for one room, and a gap between places.
 // Hallways turn only inside a gap, so they never run into another room or hallway. Sizes are in tiles.
 // Rooms are close enough to the size of their place that two neighbors can always be joined by a straight hallway.
-const GRID = 5, PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
+const PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
 const BUSHY = 0.085; // the share of floor tiles where a group of bushes starts
-const TRAILS = 9, LEGS = 6; // side paths in a dungeon, as far as there is space, and the most straight pieces in one
+const TRAILS = 9, PASSAGES = 5, LEGS = 6; // side paths in a forest and in a castle, as far as there is space, and the most straight pieces in one
 const WOODED = 9; // one tree, stump or boulder for about this many floor tiles, as far as there is space
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[]; trails: Room[][] }; // ruins: the rooms where a castle stood. trails: the pieces of each narrow side path, in order, with the clearing last if it ends in one. start, exit, chests and bushes are in pixels
+export type Dungeon = { seed: number; castle: boolean; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[]; trails: Room[][] }; // ruins: the rooms where a castle stood. trails: the pieces of each narrow side path, in order, with the clearing last if it ends in one. start, exit, chests and bushes are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -23,18 +23,19 @@ export function seeded(seed: number) {
   };
 }
 
-// 10 to 14 rooms joined by hallways. You start in one, and the stairs are in the one the most hallways away.
-export function makeDungeon(seed: number): Dungeon {
-  const random = seeded(seed), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
-  const tiles = Array.from({ length: 2 * EDGE + GRID * PLACE.h + (GRID - 1) * GAP }, () =>
-    Array<string>(2 * EDGE + GRID * PLACE.w + (GRID - 1) * GAP).fill('#'));
+type Placed = Room & { at: Point; steps: number; halls: number }; // at: its place in the grid. steps: how many hallways it is from the start. halls: how many lead off it
+// Rooms joined by hallways, without a loop.
+function layout(random: () => number, grid: number, fewest: number, most: number) {
+  const int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const tiles = Array.from({ length: 2 * EDGE + grid * PLACE.h + (grid - 1) * GAP }, () =>
+    Array<string>(2 * EDGE + grid * PLACE.w + (grid - 1) * GAP).fill('#'));
   const dig = (x: number, y: number, w: number, h: number) => { for (let j = y; j < y + h; j++) tiles[j].fill('.', x, x + w); };
 
-  function room(at: Point, steps: number) {
+  function room(at: Point, steps: number): Placed {
     const w = int(ROOM.w, PLACE.w), h = int(ROOM.h, PLACE.h);
     const x = EDGE + at.x * (PLACE.w + GAP) + int(0, PLACE.w - w), y = EDGE + at.y * (PLACE.h + GAP) + int(0, PLACE.h - h);
     dig(x, y, w, h);
-    return { x, y, w, h, at, steps, halls: 0 }; // steps: how many hallways it is from the start. halls: how many lead off it
+    return { x, y, w, h, at, steps, halls: 0 };
   }
 
   // Where a hallway leaves one room and enters the next. A sideways shift of 1 or 2 tiles would only leave a snag in the wall.
@@ -45,53 +46,115 @@ export function makeDungeon(seed: number): Dungeon {
     }
   }
 
+  const halls: Room[] = [], hall = (x: number, y: number, w: number, h: number) => { dig(x, y, w, h); halls.push({ x, y, w, h }); };
   // Straight to the middle of the gap, along it, then straight on.
   function join(a: Room & { at: Point }, b: Room & { at: Point }) {
     if (a.at.x > b.at.x || a.at.y > b.at.y) [a, b] = [b, a];
     if (a.at.y === b.at.y) {
       const [from, to] = doors(a.y, a.h, b.y, b.h), turn = EDGE + b.at.x * (PLACE.w + GAP) - (GAP + WIDE) / 2;
-      dig(a.x + a.w, from, turn - a.x - a.w, WIDE);
-      dig(turn, Math.min(from, to), WIDE, Math.abs(from - to) + WIDE);
-      dig(turn + WIDE, to, b.x - turn - WIDE, WIDE);
+      hall(a.x + a.w, from, turn - a.x - a.w, WIDE);
+      hall(turn, Math.min(from, to), WIDE, Math.abs(from - to) + WIDE);
+      hall(turn + WIDE, to, b.x - turn - WIDE, WIDE);
     } else {
       const [from, to] = doors(a.x, a.w, b.x, b.w), turn = EDGE + b.at.y * (PLACE.h + GAP) - (GAP + WIDE) / 2;
-      dig(from, a.y + a.h, WIDE, turn - a.y - a.h);
-      dig(Math.min(from, to), turn, Math.abs(from - to) + WIDE, WIDE);
-      dig(to, turn + WIDE, WIDE, b.y - turn - WIDE);
+      hall(from, a.y + a.h, WIDE, turn - a.y - a.h);
+      hall(Math.min(from, to), turn, Math.abs(from - to) + WIDE, WIDE);
+      hall(to, turn + WIDE, WIDE, b.y - turn - WIDE);
     }
   }
 
-  const count = int(10, 14), rooms = [room({ x: int(0, GRID - 1), y: int(0, GRID - 1) }, 0)];
+  const count = int(fewest, most), rooms = [room({ x: int(0, grid - 1), y: int(0, grid - 1) }, 0)];
   while (rooms.length < count) {
-    // The second room always leads off the first, and the third off the second, so the stairs are always at least two hallways away.
+    // The second room always leads off the first, and the third off the second, so the end is always at least two hallways away.
     const from = rooms.length < 3 ? rooms[rooms.length - 1] : rooms[int(0, rooms.length - 1)];
     const way = [[1, 0], [-1, 0], [0, 1], [0, -1]][int(0, 3)], at = { x: from.at.x + way[0], y: from.at.y + way[1] };
-    if (at.x < 0 || at.y < 0 || at.x >= GRID || at.y >= GRID || rooms.some(r => r.at.x === at.x && r.at.y === at.y)) continue;
+    if (at.x < 0 || at.y < 0 || at.x >= grid || at.y >= grid || rooms.some(r => r.at.x === at.x && r.at.y === at.y)) continue;
     const next = room(at, from.steps + 1);
     join(from, next);
     from.halls++; next.halls++;
     rooms.push(next);
   }
-  const last = rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
-  const old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always around the stairs
-  const trails = wander(tiles, last, seed);
-  soften(tiles, rooms, ruins, trails, seed);
-  const start = middle(rooms[0]), exit = middle(last), chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every dead end
-  obstruct(tiles, [start, exit, ...chests], exit, trails, seed);
-  return {
-    seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })), ruins: ruins.map(({ x, y, w, h }) => ({ x, y, w, h })),
-    trails, start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
+  return { tiles, rooms, halls };
+}
+const size = ({ x, y, w, h }: Room) => ({ x, y, w, h });
+const farthest = (rooms: Placed[]) => rooms.reduce((far, r) => (r.steps > far.steps ? r : far));
+const placeAt = (rooms: Placed[], x: number, y: number) => rooms.some(r => r.at.x === x && r.at.y === y);
+
+// The forest: 10 to 14 rooms. You start in one. In another, far away, is the gate of the castle, which is where the forest ends.
+export function makeDungeon(seed: number): Dungeon {
+  const random = seeded(seed);
+  for (;;) {
+    const { tiles, rooms } = layout(random, 5, 10, 14);
+    // The castle stands behind the north wall of a dead end, so nothing else may be there.
+    const ends = rooms.filter(r => r.steps > 1 && r.halls === 1 && r.at.y > 0 && !placeAt(rooms, r.at.x, r.at.y - 1));
+    if (!ends.length || farthest(ends).steps < farthest(rooms).steps - 1) continue;
+    const last = farthest(ends), old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always in front of the castle
+    const behind = (ch: string) => { for (let y = last.y - 7; y < last.y; y++) tiles[y].fill(ch, last.x, last.x + last.w); };
+    behind('x'); // so no trail is dug where the castle stands
+    const trails = wander(tiles, [last], TRAILS, seed);
+    behind('#');
+    soften(tiles, rooms, ruins, trails, last, seed);
+    const start = middle(rooms[0]), exit = { x: middle(last).x, y: (last.y + 0.5) * T };
+    const chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every other dead end
+    obstruct(tiles, [start, exit, ...chests], exit, trails, seed);
+    return {
+      seed, castle: false, map: tiles.map(row => row.join('')), rooms: rooms.map(size), ruins: ruins.map(size),
+      trails, start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
+    };
+  }
+}
+
+// The castle behind the gate: 6 to 8 rooms with straight walls, and hidden passages between them. You come in at the south side
+// of the first room. The stairs are in the farthest one, and end the dungeon.
+export function makeCastle(seed: number): Dungeon {
+  const random = seeded(seed ^ 0x4ca57e1d);
+  for (;;) {
+    const { tiles, rooms, halls } = layout(random, 3, 6, 8), first = rooms[0], last = farthest(rooms);
+    const chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle);
+    if (!chests.length || placeAt(rooms, first.at.x, first.at.y + 1)) continue; // the way in is there
+    const trails = wander(tiles, [last, first], PASSAGES, seed);
+    if (!trails.length) continue;
+    furnish(tiles, rooms, halls, random);
+    return {
+      seed, castle: true, map: tiles.map(row => row.join('')), rooms: rooms.map(size), ruins: [], trails,
+      start: { x: middle(first).x, y: (first.y + first.h - 1.5) * T }, exit: middle(last), chests, bushes: [],
+    };
+  }
+}
+
+// Columns along the hallways, and columns or pieces of wall in the rooms. The middle of a room stays free, and so do two tiles along its walls.
+function furnish(tiles: string[][], rooms: Room[], halls: Room[], random: () => number) {
+  const put = (x: number, y: number, ch: string) => { if (tiles[y][x] === '.') tiles[y][x] = ch; };
+  const column = (x: number, y: number) => { // with open floor all around
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (tiles[y + j]?.[x + i] !== '.') return;
+    tiles[y][x] = 'r';
   };
+  for (const r of rooms) {
+    const mx = r.x + Math.floor(r.w / 2), my = r.y + Math.floor(r.h / 2), plan = Math.floor(random() * 3); // the middle is where four tiles meet
+    if (plan === 0) for (let x = mx - 2; x > r.x + 1; x -= 3) for (const y of [my - 4, my + 3]) { column(x, y); column(2 * mx - 1 - x, y); } // two rows of columns
+    if (plan === 1) for (const dx of [-1, 1]) for (const dy of [-1, 1]) { // a corner of wall on each side of the middle
+      const x = dx < 0 ? mx - 5 : mx + 4, y = dy < 0 ? my - 4 : my + 3;
+      for (let i = 0; i < 3; i++) { put(x - i * dx, y, '#'); if (i < 2) put(x, y - i * dy, '#'); }
+    }
+    if (plan === 2) for (let x = r.x + 3; x < r.x + r.w - 3; x++) { // two long walls with a way through in different places
+      if (x < r.x + r.w - 6) put(x, my - 4, '#');
+      if (x > r.x + 5) put(x, my + 3, '#');
+    }
+  }
+  for (const h of halls) {
+    const along = h.h === WIDE, long = along ? h.w : h.h;
+    for (let k = 1; k < long; k += 4) for (const side of [2, WIDE - 3]) column(h.x + (along ? k : side), h.y + (along ? side : k));
+  }
 }
 
 // Narrow paths, 3 tiles wide, that wind through the forest between the rooms and hallways. Each leaves from any open place, also from
 // another trail, and turns after every piece. About half end in a small clearing, and the others come out somewhere else. Three tiles of forest stay
-// between a trail and everything beside it. None touches the room with the stairs, so they never lead straight to the way out.
-function wander(tiles: string[][], last: Room, seed: number) {
+// between a trail and everything beside it. None touches the barred rooms, such as the last one, so they never lead straight to the way out. In the castle they are hidden passages.
+function wander(tiles: string[][], barred: Room[], most: number, seed: number) {
   const random = seeded(seed ^ 0x1b56c4e9), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' ? [[x, y]] : []))), trails: Room[][] = [];
   const fill = (r: Room, ch: string) => { for (let j = r.y; j < r.y + r.h; j++) tiles[j].fill(ch, r.x, r.x + r.w); };
-  for (let tries = 0; tries < 6000 && trails.length < TRAILS; tries++) {
+  for (let tries = 0; tries < 6000 && trails.length < most; tries++) {
     let [x, y] = floor[int(0, floor.length - 1)], [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][int(0, 3)];
     // The tiles from one distance to another ahead of x, y, and this many to each side.
     const strip = (from: number, to: number, side: number): Room => ({
@@ -99,8 +162,8 @@ function wander(tiles: string[][], last: Room, seed: number) {
       w: dx ? to - from + 1 : 2 * side + 1, h: dy ? to - from + 1 : 2 * side + 1,
     });
     const all = (r: Room, ch: string) => { for (let j = r.y; j < r.y + r.h; j++) for (let i = r.x; i < r.x + r.w; i++) if (tiles[j]?.[i] !== ch) return false; return true; };
-    const byStairs = () => x >= last.x - 4 && x < last.x + last.w + 4 && y >= last.y - 4 && y < last.y + last.h + 4;
-    if (!all(strip(0, 1, 2), '.') || !all(strip(2, 2, 3), '#') || byStairs()) continue;
+    const isBarred = () => barred.some(r => x >= r.x - 4 && x < r.x + r.w + 4 && y >= r.y - 4 && y < r.y + r.h + 4);
+    if (!all(strip(0, 1, 2), '.') || !all(strip(2, 2, 3), '#') || isBarred()) continue;
 
     const dug: Room[] = [], [sx, sy] = [x, y], legs = int(3, LEGS);
     const dig = (r: Room) => { fill(r, '.'); dug.push(r); };
@@ -110,7 +173,7 @@ function wander(tiles: string[][], last: Room, seed: number) {
       while (free < 14 && all(strip(free + 1, free + 1, 4), '#')) free++;
       if (dug.length && free < 14 && free > 3 && all(strip(free + 1, free + 2, 2), '.')) { // it comes out somewhere
         const from = [x, y]; x += dx * (free + 1); y += dy * (free + 1);
-        const ok = !byStairs() && Math.hypot(x - sx, y - sy) >= 16; // not right beside where it began
+        const ok = !isBarred() && Math.hypot(x - sx, y - sy) >= 16; // not right beside where it began
         [x, y] = from;
         if (ok) { dig(strip(2, free, 1)); done = true; }
         break;
@@ -133,7 +196,7 @@ function wander(tiles: string[][], last: Room, seed: number) {
 
 // Takes the straight lines out of a finished map: corners are cut off, walls bulge outward, and things stand in the rooms.
 // It has its own rolls, and never closes a way through or joins two places that were apart.
-function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][], seed: number) {
+function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][], last: Room, seed: number) {
   const random = seeded(seed ^ 0x2f6e2b1), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const at = (x: number, y: number) => tiles[y]?.[x] ?? '#';
   const every = (n: number, ok: (i: number) => boolean) => { for (let i = 0; i < n; i++) if (!ok(i)) return false; return true; };
@@ -163,6 +226,7 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][
     all((x, y) => {
       if (at(x, y) !== '#' || at(x - ox, y - oy) !== '.' || random() < 0.45) return;
       const n = int(5, 10);
+      if (oy < 0 && y === last.y - 1 && x + n > last.x && x < last.x + last.w) return; // the castle stands there
       if (!every(n, i => at(x + i * ax - ox, y + i * ay - oy) === '.')) return;
       if (!every(n + 4, i => at(x + (i - 2) * ax, y + (i - 2) * ay) === '#' && at(x + (i - 2) * ax + ox, y + (i - 2) * ay + oy) === '#')) return;
       if (x + ox < 1 || y + oy < 1 || x + ox >= tiles[0].length - 1 || y + oy >= tiles.length - 1) return;
@@ -193,7 +257,7 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][
   // Up to five stumps or boulders in each room after the first, two among ruins, away from its middle, its doors and each other.
   for (const r of rooms.slice(1)) for (let tries = 0, left = ruins.includes(r) ? 2 : 5; tries < 10 && left; tries++) {
     const x = r.x + int(1, r.w - 2), y = r.y + int(1, r.h - 2), mx = r.x + Math.floor(r.w / 2) - 0.5, my = r.y + Math.floor(r.h / 2) - 0.5; // see middle()
-    if (Math.max(Math.abs(x - mx), Math.abs(y - my)) < 3) continue;
+    if (Math.max(Math.abs(x - mx), Math.abs(y - my)) < 3 || (r === last && Math.hypot(x - mx, y - r.y) < 5)) continue;
     const near = (n: number, ok: (a: number, b: number) => boolean) => every(2 * n + 1, i => every(2 * n + 1, j => ok(x + i - n, y + j - n)));
     if (!near(1, (a, b) => at(a, b) === '.') || !near(2, (a, b) => inRoom(a, b) || at(a, b) !== '.') || !near(4, (a, b) => at(a, b) !== 'o' && at(a, b) !== 'r')) continue;
     tiles[y][x] = 'o'; left--;
