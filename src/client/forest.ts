@@ -1,33 +1,19 @@
-// The forest: how dungeons look. Drawn from the map and its ruined rooms alone, so the same dungeon always looks the same.
+// The forest: how dungeons look. Drawn from the dungeon alone, so the same one always looks the same. Its kinds of forest are in biomes.ts.
 import type { Room } from '../shared/dungeon.js';
 import { T, solid } from '../shared/rules.js';
-import { DETAIL, canvas, pen, shade } from './art.js';
+import { DETAIL, blob, canvas, pen, shade } from './art.js';
+import { BIOMES, type Sections } from './biomes.js';
+import { hash, hills } from './noise.js';
+import { THING, lying, standing } from './scenery.js';
+export { hash, hills };
 
 const TILE = T * DETAIL;
 type Picture = HTMLCanvasElement;
 type Pen = ReturnType<typeof pen>['R'];
 
-export const hash = (x: number, y: number, n = 0) => { // from 0 up to 1, always the same for the same place
-  let h = Math.imul(x + 71, 374761393) ^ Math.imul(y + 13, 668265263) ^ Math.imul(n + 5, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-// Smooth random hills from 0 to 1, each about size pixels wide. wrap: how many of them until it repeats.
-export function hills(x: number, y: number, size: number, n: number, wrap = 1e6) {
-  const i = Math.floor(x / size), j = Math.floor(y / size), u = x / size - i, v = y / size - j;
-  const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p: number, q: number) => hash((i + p) % wrap, (j + q) % wrap, n);
-  return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
-}
-
 const rgb = (color: string) => [1, 3, 5].map(k => parseInt(color.slice(k, k + 2), 16));
-export const GRASS = ['#2f5b40', '#356644', '#3d7048', '#487c4c'].map(rgb), DIRT = ['#4c4a33', '#57523a', '#655d42'].map(rgb), DEEP = rgb('#12241f');
+export const GRASS = BIOMES[0].grass, DIRT = BIOMES[0].dirt, DEEP = rgb('#12241f');
 
-function blob(R: Pen, color: string, cx: number, cy: number, rx: number, ry: number) {
-  for (let y = Math.ceil(cy - ry); y < cy + ry; y++) {
-    const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - ((y + 0.5 - cy) / ry) ** 2)));
-    if (w) R(color, Math.round(cx) - w, y, 2 * w);
-  }
-}
 // A leafy ball: dark below, light at the top left, with loose leaves over it.
 export function leaves(R: Pen, g: string, cx: number, cy: number, rx: number, ry: number, n: number) {
   blob(R, shade(g, -0.35), cx, cy, rx, ry);
@@ -41,9 +27,9 @@ export function leaves(R: Pen, g: string, cx: number, cy: number, rx: number, ry
 
 // Deeper in the forest, colors sink into the dark green of the ground there.
 const dusk = (color: string, far: number) => '#' + [0x12, 0x24, 0x1f].map((to, k) => Math.round(parseInt(color.slice(1 + k * 2, 3 + k * 2), 16) * (1 - far) + to * far).toString(16).padStart(2, '0')).join('');
-const GREENS = ['#356a42', '#2f6249', '#47703c', '#2c5a50'];
-// Six kinds of pine, all in dark greens so that together they look like one forest: a spruce, a slim one, a wide fir with drooping
+// The pine forest has six kinds, all in dark greens so that together they look like one forest: a spruce, a slim one, a wide fir with drooping
 // branches, a tall one with a bare trunk, a bluish one, and an old one with gaps, dead branches and moss.
+// The other biomes have four kinds each, also in colors that go together. BIOMES says which grow where.
 // high and wide: in pixels of the art. bare: the share of its height without branches. droop: how far the tips hang. gaps: the share of branches missing.
 const PINES = [
   { green: '#2f6b47', bark: '#5e4436', high: 116, wide: 64, bare: 0.1, droop: 6, gaps: 0.04 },
@@ -52,6 +38,21 @@ const PINES = [
   { green: '#3f7446', bark: '#74503a', high: 122, wide: 60, bare: 0.42, droop: 3, gaps: 0.16 },
   { green: '#33695c', bark: '#554239', high: 108, wide: 58, bare: 0.09, droop: 7, gaps: 0.04 },
   { green: '#4a6b40', bark: '#665a4c', high: 116, wide: 56, bare: 0.2, droop: 8, gaps: 0.34 },
+  // The mossy hollow: mostly old ones, with moss.
+  { green: '#55783a', bark: '#5f5a44', high: 116, wide: 60, bare: 0.2, droop: 9, gaps: 0.33 },
+  { green: '#466c3a', bark: '#57503e', high: 106, wide: 82, bare: 0.1, droop: 13, gaps: 0.05 },
+  { green: '#62803c', bark: '#665a4c', high: 108, wide: 54, bare: 0.24, droop: 8, gaps: 0.36 },
+  { green: '#3f6840', bark: '#5a4f40', high: 118, wide: 62, bare: 0.1, droop: 8, gaps: 0.05 },
+  // The cold wood: slim, dense and blue.
+  { green: '#2f6470', bark: '#4c4549', high: 122, wide: 44, bare: 0.08, droop: 6, gaps: 0.03 },
+  { green: '#3b7078', bark: '#554b4e', high: 112, wide: 60, bare: 0.1, droop: 9, gaps: 0.04 },
+  { green: '#2c5868', bark: '#4c4549', high: 120, wide: 52, bare: 0.08, droop: 7, gaps: 0.04 },
+  { green: '#4a7c7c', bark: '#5d5356', high: 104, wide: 48, bare: 0.09, droop: 5, gaps: 0.05 },
+  // Larches: airy, with tall bare trunks.
+  { green: '#8f7f35', bark: '#74503a', high: 122, wide: 60, bare: 0.36, droop: 3, gaps: 0.14 },
+  { green: '#a07a34', bark: '#6b4836', high: 114, wide: 58, bare: 0.14, droop: 6, gaps: 0.1 },
+  { green: '#6f7438', bark: '#74503a', high: 118, wide: 54, bare: 0.12, droop: 5, gaps: 0.08 },
+  { green: '#7e7a38', bark: '#665040', high: 106, wide: 68, bare: 0.12, droop: 8, gaps: 0.1 },
 ];
 export const SIZES = [1, 0.84, 0.66];
 // Toward the dark of the forest below 0, toward sunlight above.
@@ -93,8 +94,8 @@ function tree(kind: number, far: number) {
 }
 
 // What grows along the edges, in several sizes so that no two stretches look alike.
-function bush(kind: number, size: number) {
-  const w = 14 + size * 8, h = 13 + size * 5, { R, finish } = pen(w, h), g = shade(GREENS[kind], -0.08), cx = w / 2, cy = h / 2;
+function bush(kind: number, size: number, green: string) {
+  const w = 14 + size * 8, h = 13 + size * 5, { R, finish } = pen(w, h), g = shade(green, -0.08), cx = w / 2, cy = h / 2;
   if (size) { leaves(R, g, cx - w * 0.23, cy + h * 0.1, w * 0.25, h * 0.36, kind); leaves(R, g, cx + w * 0.23, cy + h * 0.12, w * 0.25, h * 0.34, kind + 5); }
   leaves(R, g, cx, cy, size ? w * 0.33 : w * 0.45, h * 0.44, kind + 9);
   for (let k = 0; k < size * 3; k++) {
@@ -136,8 +137,8 @@ function leaf(R: Pen, g: string, x: number, y: number, a: number, length: number
 }
 // The leafy plants you can cut, brighter than what grows along the edges: a fern, broad leaves, and tall ones with flowers.
 // And what is left of one.
-function shrub(kind: number) {
-  const { R, finish } = pen(40, 40), g = ['#55a045', '#419352', '#74a03f'][kind], n = [9, 7, 8][kind];
+function shrub(kind: number, g: string) {
+  const { R, finish } = pen(40, 40), n = [9, 7, 8][kind];
   // The outer leaves first, so the ones in the middle are in front.
   for (const k of Array.from({ length: n }, (_, k) => k).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2))) {
     const side = (k - (n - 1) / 2) / ((n - 1) / 2), a = -Math.PI / 2 + side * [1.45, 1.35, 1][kind], tone = shade(g, k % 2 ? -0.16 : 0.06);
@@ -158,13 +159,13 @@ function stubble() {
   return finish();
 }
 
-export const THING = { w: 36, h: 40, y: 22 }; // y: the row that stands on the middle of its tile
 // A big pine that stands in the way, much taller than a fighter, who can walk behind it.
 export const TRUNK = { w: 96, h: 132, y: 116 }; // y: the row on the middle of its tile
 function bigTree(kind: number, size: number) {
+  const [light, dark] = BIOMES.find(b => b.pines.includes(kind))!.tuft;
   const { R, finish } = pen(TRUNK.w, TRUNK.h);
   pine(R, kind, 48, 128, size);
-  for (const [x, n] of [[36, 3], [40, 5], [54, 4], [58, 3]]) { R('#3f7a48', x, 129 - n, 1, n); R('#5a9158', x + 1, 130 - n, 1, n - 1); } // grass at its foot
+  for (const [x, n] of [[36, 3], [40, 5], [54, 4], [58, 3]]) { R(shade(dark, 0.1), x, 129 - n, 1, n); R(shade(light, -0.25), x + 1, 130 - n, 1, n - 1); } // grass at its foot
   return finish(false, '#14302a');
 }
 function stump() {
@@ -305,9 +306,9 @@ function litter(kind: number) {
 export const PIECE = 16; // tiles along each side of one piece
 // piece() draws one square piece of the forest: the ground, and the leaves in front, which cover whoever walks behind them.
 // Whole maps are too big to draw at once, and even a piece takes longer than one frame, so it stops now and then to be continued. things: what stands in the rooms, each with its middle in the game world.
-// ruins: the rooms where a castle stood.
+// ruins: the rooms where a castle stood. The sections say which biome is where.
 // paint: draws more on the ground, after everything else, in pixels of the whole map.
-export function forest(map: readonly string[], ruins: readonly Room[] = [], paint?: (x: CanvasRenderingContext2D) => void) {
+export function forest(map: readonly string[], ruins: readonly Room[], { weights, at: biomeAt, inCourt }: Sections, paint?: (x: CanvasRenderingContext2D) => void) {
   const wide = map[0].length, high = map.length;
   const floor = (i: number, j: number) => { const t = map[j]?.[i]; return !!t && t !== '#'; };
 
@@ -323,7 +324,15 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
   const castle = (i: number, j: number, more = 0) => ruins.some(r => i >= r.x - more && i < r.x + r.w + more && j >= r.y - more && j < r.y + r.h + more);
   // The outer wall stands on the wall tiles above the floor, where it cannot cover any other floor.
   const faced = (i: number, j: number) => map[j]?.[i] === '#' && floor(i, j + 1) && castle(i, j + 1, 1) && !floor(i, j - 1) && !floor(i, j - 2);
+  // Which thing stands on a tile, if one does. Some stand where the map has a tree, which blocks the same tile.
+  const standsAt = (i: number, j: number) => { const ch = map[j]?.[i], { stands: all, fewer } = BIOMES[biomeAt(i, j)]; if (ch !== 'o' && !(ch === 't' && hash(i, j, 319) < fewer)) return ''; return all[Math.floor(hash(i, j, 80) * all.length)]; };
   const inside = reach((i, j) => map[j][i] !== '.' && !stands(map[j][i])), outside = reach(floor);
+
+  // How far under water a place in a swamp is: below 0 is dry. Pools keep off the edges, and shrink where the swamp ends.
+  const pool = (px: number, py: number, wet: number, d: number) => hills(px, py, 74, 310) * 0.72 + hills(px, py, 19, 311) * 0.28 - 0.53 - (1 - wet) * 0.5 - Math.max(0, 2 - d) * 0.25;
+  const wetAt = (i: number, j: number) => weights(i, j).reduce((sum, w, k) => sum + (BIOMES[k].swamp ? w : 0), 0);
+  const ponded = (i: number, j: number) => map[j]?.[i] === '.' && !castle(i, j) && pool((i + 0.5) * TILE, (j + 0.5) * TILE, wetAt(i, j), inside[j][i]) > 0.02;
+  const WATER = ['#2f4a3c', '#36564a', '#3f6355'].map(rgb), BANK = rgb('#2b3326'), GLINT = rgb('#7fa08a');
 
   const SLABS = ['#6d7274', '#777c7e', '#828688', '#92969a'].map(rgb);
 
@@ -347,6 +356,16 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
         return (at(0, 0) * (a + 1 - u) + at(1, 0) * (u - a)) * (b + 1 - v) + (at(0, 1) * (a + 1 - u) + at(1, 1) * (u - a)) * (v - b);
       };
       const wall = (px: number, py: number) => solid(map, (px + 0.5) / DETAIL, (py + 0.5) / DETAIL) && !stands(map[Math.floor(py / TILE)]?.[Math.floor(px / TILE)]);
+      // The colors of the ground here: of one biome, or a mix of them.
+      const kind = BIOMES[biomeAt(i, j)], [nw, ne, sw, se] = [weights(i, j), weights(i + 1, j), weights(i, j + 1), weights(i + 1, j + 1)];
+      const only = BIOMES.find((_, k) => nw[k] === 1 && ne[k] === 1 && sw[k] === 1 && se[k] === 1);
+      const tint = (from: 'grass' | 'dirt', n: number, p: number, q: number) => {
+        if (only) return only[from][n];
+        const u = (p + 0.5) / TILE, v = (q + 0.5) / TILE, mix = [0, 0, 0];
+        BIOMES.forEach((b, k) => { const w = (nw[k] * (1 - u) + ne[k] * u) * (1 - v) + (sw[k] * (1 - u) + se[k] * u) * v; if (w) b[from][n].forEach((c, m) => { mix[m] += c * w; }); });
+        return mix;
+      };
+      const damp = [wetAt(i, j), wetAt(i + 1, j), wetAt(i, j + 1), wetAt(i + 1, j + 1)], swampy = damp.some(w => w > 0) && !castle(i, j);
       const paved = castle(i, j), stone = (px: number, py: number) => map[Math.floor(py / TILE)]?.[Math.floor(px / TILE)] === 'r';
       for (let q = 0; q < TILE; q++) for (let p = 0; p < TILE; p++) {
         const px = X + p, py = Y + q, speck = hash(px >> 1, py, 2);
@@ -355,11 +374,15 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
         if (wall(px + bent, py + bent)) color = DEEP;
         else {
           const d = deep(px, py) + hills(px, py, 26, 3) * 0.9 + (hash(px, py, 9) - 0.5) * 0.12, bare = hills(px, py, 80, 4) * 0.7 + hills(px, py, 20, 10) * 0.3 - Math.max(0, d - 4.2) * 0.05;
-          if (d > 3.1 && bare > 0.27) color = DIRT[speck > 0.93 ? 2 : speck < 0.06 || d < 3.16 ? 0 : 1];
-          else color = GRASS[Math.max(0, Math.min(3, Math.floor(hills(px, py, 34, 5) * 2.4 + hills(px, py, 9, 6) * 0.9 + (speck > 0.92 ? 1 : 0))))];
+          if (d > 3.1 && bare > 0.27) color = tint('dirt', speck > 0.93 ? 2 : speck < 0.06 || d < 3.16 ? 0 : 1, p, q);
+          else color = tint('grass', Math.max(0, Math.min(3, Math.floor(hills(px, py, 34, 5) * 2.4 + hills(px, py, 9, 6) * 0.9 + (speck > 0.92 ? 1 : 0)))), p, q);
           if (paved && d > 1.3 && hills(px, py, 46, 14) * 0.75 + hills(px, py, 11, 15) * 0.25 > 0.43) { // the castle's floor, where grass has not covered it
             const row = Math.floor(py / 14), along = px + (row % 2) * 11, slab = hash(Math.floor(along / 22), row, 16), seam = py % 14 === 0 || along % 22 === 0;
-            if (slab > 0.12) color = seam ? GRASS[0] : SLABS[(slab > 0.7 ? 2 : slab > 0.4 ? 1 : 0) + (py % 14 === 1 ? 1 : 0)].map(c => c + (speck > 0.94 ? 10 : speck < 0.05 ? -12 : 0));
+            if (slab > 0.12) color = seam ? tint('grass', 0, p, q) : SLABS[(slab > 0.7 ? 2 : slab > 0.4 ? 1 : 0) + (py % 14 === 1 ? 1 : 0)].map(c => c + (speck > 0.94 ? 10 : speck < 0.05 ? -12 : 0));
+          }
+          if (swampy) {
+            const u = p / TILE, v = q / TILE, n = pool(px, py, (damp[0] * (1 - u) + damp[1] * u) * (1 - v) + (damp[2] * (1 - u) + damp[3] * u) * v, d);
+            if (n > 0) color = n < 0.012 ? BANK : n < 0.022 || (py % 9 === 0 && hills(px, py, 11, 312) > 0.72) ? GLINT : WATER[n > 0.1 ? 0 : n > 0.05 ? 1 : 2];
           }
           light = stone(px - 7, py) || stone(px, py - 5) ? 0.68 : wall(px, py - 7) || wall(px - 4, py) ? 0.62 : wall(px, py - 13) || wall(px - 8, py) ? 0.8 : 1; // shade under the trees
         }
@@ -368,24 +391,25 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
       }
       x.putImageData(picture, X - ox, Y - oy); // this ignores translate
       if (ch !== '.') return;
+      if (ponded(i, j)) { if (hash(i, j, 313) < 0.3) x.drawImage(remains[`lily-${hash(i, j, 314) < 0.4 ? 0 : 1}`], X + 2, Y + 6); return; } // nothing else grows in the water
       // Grass in tufts, flowers in groups, and now and then something bigger.
       for (let k = 0; k < 4; k++) {
-        const a = X + Math.floor(hash(i, j, k + 20) * 28), b = Y + 4 + Math.floor(hash(i, j, k + 30) * 24), kind = hash(i, j, k + 40);
+        const a = X + Math.floor(hash(i, j, k + 20) * 28), b = Y + 4 + Math.floor(hash(i, j, k + 30) * 24), roll = hash(i, j, k + 40);
         const dirt = deep(a, b) > 2.7;
-        if (kind < (dirt ? 0.12 : 0.6)) for (const [dx, h] of [[0, 3], [2, 5], [4, 3]]) { x.fillStyle = dx === 2 ? '#86c060' : '#356848'; x.fillRect(a + dx, b - h, 1, h); }
-        else if (!dirt && hills(X, Y, 120, 8) > 0.55 && kind < 0.85) { // flowers
-          x.fillStyle = '#356848'; x.fillRect(a + 1, b, 1, 3);
-          x.fillStyle = ['#f6e9dc', '#f8e26a', '#c9a8f2', '#ff9ab0'][Math.floor(hills(X, Y, 200, 12) * 4)]; x.fillRect(a, b - 1, 3, 1); x.fillRect(a + 1, b - 2, 1, 3);
+        if (roll < (dirt ? 0.12 : 0.6)) for (const [dx, h] of [[0, 3], [2, 5], [4, 3]]) { x.fillStyle = kind.tuft[dx === 2 ? 0 : 1]; x.fillRect(a + dx, b - h, 1, h); }
+        else if (!dirt && hills(X, Y, 120, 8) > 0.55 && roll < 0.85) { // flowers
+          x.fillStyle = kind.tuft[1]; x.fillRect(a + 1, b, 1, 3);
+          x.fillStyle = kind.flowers[Math.floor(hills(X, Y, 200, 12) * 4)]; x.fillRect(a, b - 1, 3, 1); x.fillRect(a + 1, b - 2, 1, 3);
           x.fillStyle = '#c79a35'; x.fillRect(a + 1, b - 1, 1, 1);
         }
       }
-      if (hash(i, j, 50) < (inside[j][i] < 2 ? 0.3 : 0.07)) x.drawImage(litters[Math.floor(hash(i, j, 51) * litters.length)], X + Math.floor(hash(i, j, 52) * 14), Y + Math.floor(hash(i, j, 53) * 16));
+      if (hash(i, j, 50) < (inside[j][i] < 2 ? 0.3 : 0.07)) x.drawImage(litters[kind.litter[Math.floor(hash(i, j, 51) * kind.litter.length)]], X + Math.floor(hash(i, j, 52) * 14), Y + Math.floor(hash(i, j, 53) * 16));
       if (paved && hash(i, j, 57) < 0.035) x.drawImage(stones, X + 2, Y + 8);
     });
 
     // Vines on the ground, most of them near walls and ruins. After all of the ground, because they are wider than a tile.
     yield* tiles(2, 10, (ch, i, j) => {
-      if (ch === 't') { // the shade under it, darkest where trees stand close
+      if (ch === 't' && !standsAt(i, j)) { // the shade under it, darkest where trees stand close
         const cx = (i + 0.6) * TILE, cy = (j + 0.7) * TILE, soft = x.createRadialGradient(cx, cy, 6, cx, cy, 64);
         soft.addColorStop(0, 'rgba(10, 28, 26, 0.55)'); soft.addColorStop(0.45, 'rgba(10, 28, 26, 0.26)'); soft.addColorStop(1, 'rgba(10, 28, 26, 0)');
         x.fillStyle = soft; x.fillRect(cx - 64, cy - 64, 128, 128);
@@ -394,12 +418,21 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
       if (ch === '.' && hash(i, j, 54) < (castle(i, j) ? (by ? 0.1 : 0.02) : by ? 0.035 : 0.006)) x.drawImage(creepers[Math.floor(hash(i, j, 55) * creepers.length)], Math.round((i + 0.5) * TILE - CREEPER.w / 2), Math.round((j + 0.5) * TILE - CREEPER.h / 2));
     });
 
+    // What was left behind here. A grave has its mound in front of it.
+    const lay = (name: string, i: number, j: number) => { const c = remains[name]; x.drawImage(c, Math.round((i + 0.5) * TILE - c.width / 2), Math.round((j + 0.5) * TILE - c.height / 2)); };
+    yield* tiles(2, 10, (ch, i, j) => {
+      if (GRAVES.includes(standsAt(i, j)) && map[j + 1]?.[i] === '.') lay('mound', i, j + 0.9);
+      const { lies } = BIOMES[biomeAt(i, j)];
+      if (ch !== '.' || inside[j][i] < 2 || hash(i, j, 315) > 0.016 || ponded(i, j) || [-1, 1].some(a => map[j][i + a] !== '.') || GRAVES.includes(standsAt(i, j - 1)) || inCourt(i, j)) return;
+      lay(lies[Math.floor(hash(i, j, 316) * lies.length)], i, j);
+    });
+
     // Trees, from the back to the front. None may cover the floor above it, so the first tiles below a clearing have bushes only.
     yield* tiles(2, 10, (ch, i, j) => {
       if (ch !== '#') return;
       const far = Math.min(3, outside[j][i] - 1), near = [-1, 0, 1].some(a => floor(i + a, j - 1));
       if (near || hash(i, j, 60) > (far ? 0.62 : 0.8)) return;
-      const kind = Math.floor(hash(i, j, 62) * PINES.length), side = +floor(i - 1, j) - +floor(i + 1, j); // leans away from the floor
+      const { pines } = BIOMES[biomeAt(i, j)], kind = pines[Math.floor(hash(i, j, 62) * pines.length)], side = +floor(i - 1, j) - +floor(i + 1, j); // leans away from the floor
       x.drawImage(trees[kind][Math.max(0, far)], Math.round((i + 0.5) * TILE - TREE.w / 2 + (side ? side * 8 : (hash(i, j, 63) - 0.5) * 14)), (j + 1) * TILE - TREE.h - (floor(i, j + 1) ? 2 : Math.floor(hash(i, j, 64) * 10)));
     });
 
@@ -411,7 +444,7 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
     // Bushes along every edge. Those below the floor go in front of whoever stands there.
     const plant = (to: CanvasRenderingContext2D, px: number, py: number, n: number) => {
       const a = Math.round(px), b = Math.round(py), pick = hash(a, b, n), kind = Math.floor(hills(a, b, 70, 75) * 2 + hash(a, b, n + 3) * 2.4) % 4;
-      const p = pick < 0.025 ? edging.rock : pick < 0.04 ? edging.log : pick < 0.06 ? edging.toadstools : edging.bushes[kind][pick < 0.4 ? 0 : pick < 0.8 ? 1 : 2];
+      const p = pick < 0.025 ? edging.rock : pick < 0.04 ? edging.log : pick < 0.06 ? edging.toadstools : edgings[biomeAt(Math.floor(px / TILE), Math.floor(py / TILE))][kind][pick < 0.4 ? 0 : pick < 0.8 ? 1 : 2];
       to.drawImage(p, Math.round(px - p.width / 2 + (hash(a, b, n + 1) - 0.5) * 9), Math.round(py - p.height / 2 + (hash(a, b, n + 2) - 0.5) * 6));
     };
     yield* tiles(2, 10, (ch, i, j) => {
@@ -435,9 +468,10 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
   // foot: how far down its picture the middle of its tile is.
   const things = map.flatMap((row, j) => [...row].flatMap((ch, i) => {
     const y = (j + 0.5) * T;
-    if (ch === 'o') return [{ x: (i + 0.5) * T, y, look: hash(i, j, 80) < 0.5 ? 'stump' : 'boulder', foot: THING.y / THING.h }];
+    if (standsAt(i, j)) return [{ x: (i + 0.5) * T, y, look: standsAt(i, j), foot: 1 - (THING.h - THING.y) / (stood[standsAt(i, j)]?.height ?? THING.h) }];
+    if (ch === '.' && ponded(i, j) && hash(i, j, 317) < 0.2) return [{ x: (i + 0.5) * T, y: y + 3, look: `reeds-${hash(i, j, 318) < 0.5 ? 0 : 1}`, foot: 0.92 }];
     if (ch === 't') { // off the grid a little, and near others of its kind
-      const kind = Math.floor((hills(i, j, 7, 82) * 1.5 + hash(i, j, 83) * 0.5) * PINES.length) % PINES.length, big = hash(i, j, 84);
+      const { pines } = BIOMES[biomeAt(i, j)], kind = pines[Math.floor((hills(i, j, 7, 82) * 1.5 + hash(i, j, 83) * 0.5) * pines.length) % pines.length], big = hash(i, j, 84);
       return [{ x: (i + 0.5) * T + Math.round((hash(i, j, 85) - 0.5) * 8), y: y + Math.round((hash(i, j, 86) - 0.5) * 6), look: `tree-${kind}-${big < 0.45 ? 0 : big < 0.8 ? 1 : 2}`, foot: TRUNK.y / TRUNK.h }];
     }
     if (ch !== 'r' || row[i - 1] === 'r') return []; // pieces side by side are one picture
@@ -461,18 +495,24 @@ export function mist() {
 }
 
 let trees: Picture[][] = [], edging: { bushes: Picture[][]; rock: Picture; log: Picture; toadstools: Picture }, litters: Picture[] = [];
+let remains: Record<string, Picture> = {}, stood: Record<string, Picture> = {}; // see scenery.ts
+const GRAVES = ['headstone', 'cross', 'broken-headstone'];
+let edgings: Picture[][][] = []; // the bushes along the edges, for each biome
 let faces: Picture[] = [], curtains: Picture[] = [], creepers: Picture[] = [], stones: Picture;
-// For the castle, where the forest has come in.
-export const growth = () => ({ trees, edging, litters, creepers, stones });
+// For the castle, where the pine forest has come in, and nothing of the other biomes.
+export const growth = () => ({ trees: trees.slice(0, BIOMES[0].pines.length), edging, litters, creepers, stones });
 // Draws the parts that every forest is made of. Call it once, before forest().
 export function growForest(): Record<string, Picture> {
   trees = PINES.map((_, kind) => [0, 1, 2, 3].map(far => tree(kind, [0, 0.35, 0.58, 0.72][far])));
-  edging = { bushes: [0, 1, 2, 3].map(kind => [0, 1, 2].map(size => bush(kind, size))), rock: rock(), log: log(), toadstools: toadstools() };
+  edgings = BIOMES.map(b => b.bushes.map((green, kind) => [0, 1, 2].map(size => bush(kind, size, green))));
+  edging = { bushes: edgings[0], rock: rock(), log: log(), toadstools: toadstools() };
+  remains = lying(); stood = standing();
   litters = [0, 1, 2, 3, 4].map(litter);
   faces = [0, 1, 2, 3, 4, 5].map(face); curtains = [0, 1, 2].map(curtain); creepers = [0, 1, 2, 3, 4].map(creeper); stones = rubble();
   const looks = [0, 1, 2, 3], ruined = Object.fromEntries(looks.flatMap(n => [[`column-${n}`, column(n)], ...[1, 2, 3].map(long => [`ruin${long}-${n}`, ruin(long, n)])]));
   const grown = Object.fromEntries(PINES.flatMap((_, n) => SIZES.map((size, k) => [`tree-${n}-${k}`, bigTree(n, size)])));
-  return { ...ruined, ...grown, stump: stump(), boulder: boulder(), 'shrub-0': shrub(0), 'shrub-1': shrub(1), 'shrub-2': shrub(2), stubble: stubble(), mist: mist() };
+  const shrubs = Object.fromEntries(BIOMES.flatMap((b, n) => b.shrubs.map((green, kind) => [`shrub-${n}-${kind}`, shrub(kind, green)])));
+  return { ...stood, ...ruined, ...grown, ...shrubs, stump: stump(), boulder: boulder(), stubble: stubble(), mist: mist() };
 }
 
 // Fireflies near a point: each has its own corner of the forest, and wanders and blinks there.

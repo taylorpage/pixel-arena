@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (1 January 2027):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, and monsters, which give XP. Each dungeon is a forest, then a courtyard where a big knight guards the locked castle gate, then the castle with the stairs out. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore. One usable item, such as a healing potion, can be attached and used with a button, also in the arena.
 
-**Current focus:** the knight and the front of the castle. The developer wants to adjust both next, and asked for the courtyard crystal to get there fast. Ask what should change before changing anything. This is part of the shape and look of the dungeon, which the developer is changing step by step: side trails, the castle, the courtyard, the knight at its gate, and how old the castle looks. The stats come after that. The pine forest, the plants to cut and the side trails are approved. Forest monsters and the mini map are built; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** the enemies. On 1 January 2027 the developer said that the ones in the game now will be replaced soon. Do not tune, polish or add to the current monsters, and ask what the new ones should be before building any. After that, or when the developer asks: adjusting the knight and the front of the castle, then points at level-up. The pine forest, the plants to cut, the side trails and the four forest biomes are approved. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -28,7 +28,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Actions | Move, attack, block if a shield is equipped, and a spin attack that costs mana |
 | Controls | Move with arrows or WASD. Attack with left click, J or Space. Block with right click, K or Shift. Spin attack with L or E, in dungeons only. Use your item with Q or middle click. The mouse does not aim: you face the way you last moved |
 | Art style | Pixel art with two art pixels for each world pixel, so gear is easy to see on the character. The world, speeds and hitboxes did not change |
-| Biomes | The full game will have several. Only the forest exists now. The arena keeps its stone room |
+| Biomes | The full game will have several. Only the forest exists now, in four looks. The arena keeps its stone room |
+| Looks of the forest | Asked for by the developer on 1 January 2027: slightly different forest biomes in different sections of the map. Approved ("I am loving this completely"): a mossy swamp, a cold blue wood and golden larches beside the pine forest, all four in every dungeon, and only the look differs. The developer called them good, then asked for more in each: moss and rocks, a swamp, graves, skeletons. |
 | The volcano | Removed on 1 January 2027, with its monsters and its boss Fenrir. The developer did not like it, and said that things were being added too fast. Do not bring it back or add another biome unless asked. The old code is in git: commits 785179d and 9ca1758 |
 | Dungeon shape | In the forest no rigid square walls: corners are cut at 45 degrees, and walls bulge |
 | Dungeon size | 10 to 14 rooms on a 5 x 5 grid. Paths are 10 tiles wide, because the developer found 3 too slim, and rooms are 15 to 20 by 13 to 16 |
@@ -41,7 +42,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Keeping loot | Gear and gold are yours when you take the stairs in the castle. Dying, leaving or starting a new dungeon loses them. That gold follows the same rule as gear was Claude's choice |
 | Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. It is red, because it can still be lost. Dying, leaving or starting a new dungeon puts you back in what you wore before |
 | Beetle XP | 4 times the beetle's level |
-| Forest monsters | Most of the monsters. Beetles are few: one in each fourth room. About 35 forest monsters and two or three beetles in a dungeon: the developer asked for twice the monsters, did not want to keep meeting beetles, then doubled the forest monsters again, and then the number of kinds: eight with the beetle. Health follows from the XP a monster gives: 10 for each XP at level 1, and 3 more with each level. They must not be too hard at level 1 |
+| Enemies | To be replaced soon, said by the developer on 1 January 2027. Not said yet: what comes instead, and whether that includes the horned beetle and the knight |
+| Forest monsters | Until they are replaced: most of the monsters. Beetles are few: one in each fourth room. About 35 forest monsters and two or three beetles in a dungeon: the developer asked for twice the monsters, did not want to keep meeting beetles, then doubled the forest monsters again, and then the number of kinds: eight with the beetle. Health follows from the XP a monster gives: 10 for each XP at level 1, and 3 more with each level. They must not be too hard at level 1 |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots, two accessories and a usable item |
 | Usable item | Asked for on 1 January 2027: a slot for one item that does something, which can be swapped for others. Used with Q, the middle mouse button or its picture, which is always on screen at the top of the game, in dungeons and in the arena. Items recharge and are not used up. The first is a healing potion. Claude's choices, not approved yet: 30% of full health and 30 seconds. The developer wants it always available, not only in dungeons, so every new character starts with one and chests do not hold it |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
@@ -172,6 +174,9 @@ If something does not start:
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed. The same seed always gives the same map |
 | `src/client/castle.ts` | How the castle looks: its gate at the end of the forest, and its stone walls, columns, torches and rugs inside |
+| `src/client/biomes.ts` | The four looks of the forest, their colors and trees, and which part of a dungeon has which |
+| `src/client/scenery.ts` | Graves, cairns, toadstools, reeds, skeletons and other things that set the biomes apart |
+| `src/client/noise.ts` | Random-looking numbers that are always the same for the same place |
 | `src/client/forest.ts` | How dungeons look: pines, plants to cut, ground, edges, castle ruins, vines, mist and fireflies. Draws from the map and its ruined rooms |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
@@ -183,7 +188,7 @@ If something does not start:
 | `src/client/net.ts` | Prediction, correction and smoothing. No browser APIs, so test bots use it too |
 | `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the page around the game |
 | `src/client/art.ts` | All the art. The hero is drawn in layers, one for each piece of gear. Icons are written as text |
-| `test/` | `rules.test.ts`, `dungeon.test.ts`, `run.test.ts` and `online.test.ts`. `trainer.ts` is a bot that plays dungeons |
+| `test/` | `rules.test.ts`, `dungeon.test.ts`, `biomes.test.ts`, `run.test.ts` and `online.test.ts`. `trainer.ts` is a bot that plays dungeons |
 
 ### Rules for the code
 
@@ -256,6 +261,8 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - `obstruct` then adds trees, stumps and boulders everywhere, about 500 pines in a dungeon (`WOODED`). One free tile stays between any two things and beside a wall, two near the gate, and four around the start, gate and chests. None stand in the courtyard or on trails. Beetles that charge into a tree are stunned, and cannot see you behind one.
 - `sprout` lists the bushes to cut, about 600 in a dungeon (`BUSHY`). They are not map tiles, because you can walk through them, slowly: `brush` tells `stepPlayer` where, in the server and in the browser's prediction. Monsters are not slowed. `Run` rolls what they leave (`BUSH` in `run.ts`: 2.5% a heart worth a tenth of your health, 3.5% a coin) from its secret number. Drops lie there until you walk over them, and a heart waits while your health is full. The developer played with these numbers and approved them.
 - There are six kinds of pine in three sizes, also around the edges (`PINES`, `SIZES` and `pine` in `forest.ts`). They stand in groves with clearings between. The developer turned down flat pines in rows with clashing colors (blue, orange) on bare dirt: keep to matching dark greens, ragged branches and a shaded floor.
+- The forest has four looks (`BIOMES` in `biomes.ts`): the pine forest with mossy rocks and old campfires, a swamp with pools, reeds and giant toadstools, a cold wood with graves, and larches on an old battlefield. `sections` gives each room one and blends them where they meet. Every dungeon has all four. The rooms before the castle and the courtyard are always the pine forest, so they match the gate and the castle's inside. Only the browser knows about them: layout, monsters and loot are the same everywhere. The mini map does not show them.
+- `stands` in `BIOMES` says what is drawn on an `o` tile, and on some `t` tiles (`fewer`), so graves and cairns block exactly what a stump or tree did. `lies` are remains on the ground, never in the courtyard. Pools slow nobody. The art is in `scenery.ts`.
 - Trees turn see-through while you, a monster or something to pick up is behind them (`reveal` in `main.ts`).
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
 - Luck points say how often chests hold each item. `luckOf` in `items.ts` works them out from the item's bonuses, so the strongest gear is the hardest to find: leather most often, the cursed greatsword least. The numbers are first guesses and do not depend on level. See [ITEMS.md](./ITEMS.md#luck).
@@ -332,9 +339,17 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Everything below is merged into `main`.
 
-**Start with the knight and the front of the castle.** The developer said they want to help adjust them, and has not said how yet. The courtyard crystal (Q) goes from the forest straight to the courtyard, just out of the knight's sight. Other monsters can stand where you land; keeping them out of the courtyard was offered, without an answer yet. The master sword beats the knight in one hit, so judge the fight with another weapon.
+**Start with the enemies.** The developer wants to replace the ones in the game now. Ask, before building:
 
-**Last change: a slot for a usable item,** with a healing potion, which every new character starts with, and the courtyard crystal for testing. The item is shown at the top middle of the game, because the bottom corner was off screen in a laptop window. See [Usable items](./ITEMS.md#usable-items). Ask:
+- what the new enemies should be, and whether each biome gets its own: the swamp, the graveyard and the battlefield invite it, but that is only an idea
+- whether the horned beetle and the knight go too. The feel of fighting the beetle was approved, and the knight was asked for the same day
+- whether to do them one at a time, so each can be played first
+
+The questions about the current monsters further down no longer matter.
+
+**Last change: four looks of the forest** in different sections of each dungeon, with their own scenery. Played and approved on 1 January 2027. Still open: whether the swamp's pools should slow you, as plants do. They only look wet now.
+
+**Before that: a slot for a usable item,** with a healing potion, which every new character starts with, and the courtyard crystal for testing. The item is shown at the top middle of the game, because the bottom corner was off screen in a laptop window. See [Usable items](./ITEMS.md#usable-items). Ask:
 
 - whether 30% of full health every 30 seconds is right, above all in the arena
 - which item comes next. Bombs, a boomerang and dash boots were offered, and the developer wants more items to swap between

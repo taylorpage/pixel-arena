@@ -45,6 +45,14 @@ export function pen(w: number, h: number, top = 0) { // top: empty rows above y 
   return { R, M, finish };
 }
 
+// An oval. cx, cy: its middle.
+export function blob(R: ReturnType<typeof pen>['R'], color: string, cx: number, cy: number, rx: number, ry: number) {
+  for (let y = Math.ceil(cy - ry); y < cy + ry; y++) {
+    const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - ((y + 0.5 - cy) / ry) ** 2)));
+    if (w) R(color, Math.round(cx) - w, y, 2 * w);
+  }
+}
+
 export function room(map = MAP) {
   const { c, x } = canvas(map[0].length * TILE, map.length * TILE);
   const near = [-1, 0, 1], floor = (i: number, j: number) => map[j]?.[i] === '.';

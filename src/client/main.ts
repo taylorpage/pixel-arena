@@ -6,6 +6,7 @@ import { itemKind, loadoutOf, wornItems, type Gear, type Rarity, type RunItem } 
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, FORESTER, HERO, KNIGHT_ART, RARITY_COLORS, beetleFrames, blade, chest, drop, foresterFrames, heroFrames, itemIcon, knightFrames, room, shield, stairs } from './art.js';
+import { sections } from './biomes.js';
 import { BOWL, GATE_FLAMES, brazier, castle, courtLook, courtyard, gate, pillar, statue } from './castle.js';
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
@@ -143,7 +144,8 @@ class Arena extends Phaser.Scene {
     this.backdrop.setVisible(!d);
     for (const key of [...this.pieces.keys()]) this.fell(key);
     this.growing.clear();
-    this.woods = d && (d.castle ? castle(d) : forest(d.map, d.court ? [...d.ruins, d.court] : d.ruins, courtyard(d)));
+    const parts = d && !d.castle ? sections(d) : null;
+    this.woods = d && (parts ? forest(d.map, d.court ? [...d.ruins, d.court] : d.ruins, parts, courtyard(d)) : castle(d));
     // The castle's gate stands on the edge of the floor, just above the place that takes you in.
     const foot = d ? { x: d.exit.x, y: Math.floor(d.exit.y / T) * T } : { x: 0, y: 0 };
     this.torches = !d ? [] : d.castle ? (this.woods as ReturnType<typeof castle>).torches : GATE_FLAMES.map(f => ({ x: foot.x + f.x, y: foot.y + f.y }));
@@ -162,7 +164,7 @@ class Arena extends Phaser.Scene {
     for (const c of this.chests) c.destroy();
     this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setScale(1 / DETAIL).setDepth(1));
     for (const b of this.bushes) b.destroy();
-    this.bushes = (d?.bushes ?? []).map((b, i) => this.add.image(b.x + (i * 37) % 9 - 4, b.y + (i * 23) % 7 - 3, `shrub-${(i * 7 + (i >> 2)) % 3}`).setFlipX(i % 2 > 0).setOrigin(0.5, 0.62).setScale(1 / DETAIL).setDepth(10 + b.y / 10));
+    this.bushes = (d?.bushes ?? []).map((b, i) => this.add.image(b.x + (i * 37) % 9 - 4, b.y + (i * 23) % 7 - 3, `shrub-${parts?.at(Math.floor(b.x / T), Math.floor(b.y / T)) ?? 0}-${(i * 7 + (i >> 2)) % 3}`).setFlipX(i % 2 > 0).setOrigin(0.5, 0.62).setScale(1 / DETAIL).setDepth(10 + b.y / 10));
     this.cameras.main.setScroll(0, 0);
   }
 
