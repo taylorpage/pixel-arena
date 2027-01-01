@@ -303,7 +303,8 @@ export const PIECE = 16; // tiles along each side of one piece
 // piece() draws one square piece of the forest: the ground, and the leaves in front, which cover whoever walks behind them.
 // Whole maps are too big to draw at once, and even a piece takes longer than one frame, so it stops now and then to be continued. things: what stands in the rooms, each with its middle in the game world.
 // ruins: the rooms where a castle stood.
-export function forest(map: readonly string[], ruins: readonly Room[] = []) {
+// paint: draws more on the ground, after everything else, in pixels of the whole map.
+export function forest(map: readonly string[], ruins: readonly Room[] = [], paint?: (x: CanvasRenderingContext2D) => void) {
   const wide = map[0].length, high = map.length;
   const floor = (i: number, j: number) => { const t = map[j]?.[i]; return !!t && t !== '#'; };
 
@@ -426,6 +427,7 @@ export function forest(map: readonly string[], ruins: readonly Room[] = []) {
         plant(to, X + px, Y + py, 74);
       }
     });
+    paint?.(x);
     return { ground, front };
   }
 

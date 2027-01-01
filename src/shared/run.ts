@@ -1,7 +1,7 @@
 // One player's trip through a dungeon, first the forest and then the castle, as the server sees it. No network code, so tests can run it directly.
 import { BEETLE, FOREST, beetle, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
 import { Controls } from './controls.js';
-import { brush, makeCastle, makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
+import { brush, makeCastle, makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
 import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
@@ -171,7 +171,6 @@ export class Run {
     this.random = seeded(this.dungeon.seed ^ (this.dungeon.castle ? 0x3c6ef372 : 0x5bd1e995)); // its own rolls, apart from the ones that made the map
     // One monster in every room except the first, at least a tile away from the walls: a beetle in each fourth room, never the
     // nearest, and a forest monster in the others.
-    const { exit } = this.dungeon, last = (r: Room) => exit.x >= r.x * T && exit.x < (r.x + r.w) * T && exit.y >= r.y * T && exit.y < (r.y + r.h) * T;
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
     const places = this.dungeon.rooms.slice(1).map(r => {
       for (;;) {
@@ -182,7 +181,7 @@ export class Run {
     const guarded = (i: number) => i % 4 === 2;
     this.monsters = places.filter((_, i) => guarded(i)).map(({ x, y }) => beetle(x, y, level));
     // Many more roam the rest of the map. The kinds take turns, so every dungeon has all of them.
-    const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, (each - 1) * places.length - this.monsters.length, last)];
+    const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, (each - 1) * places.length - this.monsters.length)];
     this.monsters.push(...small.map(({ x, y }, i) => forester(kinds[i % kinds.length], x, y, level)));
     this.opened = this.dungeon.chests.map(() => false);
     const roll = this.luck, sure = Math.floor(roll() * this.opened.length);
@@ -191,9 +190,9 @@ export class Run {
     this.trail = []; this.struck.clear();
   }
   // More places for monsters, anywhere on the open floor, also in the hallways. They keep away from the start,
-  // the stairs and each other.
-  private roam(places: { x: number; y: number }[], count: number, last: (r: Room) => boolean) {
-    const { map, start, rooms } = this.dungeon, den = rooms.find(last)!, all: { x: number; y: number }[] = [];
+  // the last room and each other.
+  private roam(places: { x: number; y: number }[], count: number) {
+    const { map, start, last: den } = this.dungeon, all: { x: number; y: number }[] = [];
     for (let tries = 0; all.length < count; tries++) {
       const x = Math.floor(this.random() * map[0].length), y = Math.floor(this.random() * map.length);
       if (map[y][x] !== '.' || (x >= den.x && x < den.x + den.w && y >= den.y && y < den.y + den.h)) continue;

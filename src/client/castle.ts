@@ -67,6 +67,71 @@ export function pillar() {
   return finish();
 }
 
+// A fire in an iron bowl on a stone foot. The flame is drawn behind the bowl, like those of torches.
+export const BOWL = -14; // where it burns, in world pixels from the middle of the tile
+export function brazier() {
+  const { R, finish } = pen(TILE, PILLAR.h), base = PILLAR.h - 3;
+  R(shade(STONE, -0.2), 4, base - 7, 24, 8); R(shade(STONE, 0.3), 4, base - 8, 24, 2);
+  for (let x = 10; x < 22; x++) R(shade(STONE, 0.25 - (x - 10) * 0.05), x, base - 24, 1, 17);
+  R(shade(STONE, 0.35), 8, base - 26, 16, 2);
+  for (const [y, x, w] of [[0, 3, 26], [1, 3, 26], [2, 4, 24], [3, 4, 24], [4, 5, 22], [5, 6, 20], [6, 8, 16], [7, 10, 12]]) { R('#3f3a4c', x, base - 34 + y, w); R('#6b6878', x, base - 34 + y, 4); }
+  R('#a7a4b4', 3, base - 34, 26, 1); R('#ff9a3c', 6, base - 35, 20, 1);
+  return finish();
+}
+// A knight of stone, who leans on his sword.
+export function statue() {
+  const { R, M, finish } = pen(TILE, PILLAR.h), base = PILLAR.h - 3, c = (by: number) => shade(STONE, by);
+  R(c(-0.2), 2, base - 12, 28, 13); R(c(0.3), 2, base - 14, 28, 3); R(c(-0.4), 2, base - 1, 28, 2); // his plinth
+  R(c(0.05), 11, base - 24, 4, 11); R(c(-0.12), 17, base - 24, 4, 11); // legs
+  R(c(0.1), 9, base - 41, 14, 18); R(c(0.3), 9, base - 41, 3, 16); R(c(-0.2), 20, base - 41, 3, 18); R(c(-0.3), 9, base - 27, 14, 2); // body and belt
+  M(c(0.25), 5, base - 42, 5, 6); R(c(0.1), 6, base - 36, 3, 8); R(c(-0.2), 23, base - 36, 3, 8); // shoulders and arms
+  R(c(0.15), 11, base - 53, 10, 11); R(c(0.4), 11, base - 53, 3, 9); R(c(-0.15), 19, base - 52, 2, 10); R('#2b2740', 12, base - 48, 8, 2); R(c(0.35), 15, base - 57, 2, 5); // helmet
+  R(c(0.45), 15, base - 32, 2, 19); R(c(0.2), 11, base - 33, 10, 2); R(c(0.3), 15, base - 37, 2, 4); // sword
+  R('#5c9a4c', 4, base - 14, 7, 2); R('#86c060', 5, base - 14, 3, 1); R('#5c9a4c', 7, base - 42, 4, 2);
+  return finish();
+}
+
+// What stands beside the road through the courtyard: a statue and a fire by turns, with fires nearest the gate.
+export function courtLook({ court: c }: Dungeon, x: number, y: number) {
+  const i = Math.floor(x / T), j = Math.floor(y / T);
+  if (!c || i < c.x || i >= c.x + c.w || j < c.y || j >= c.y + c.h) return null;
+  return Math.round((j - c.y - 3) / 5) % 2 ? 'statue' : 'brazier';
+}
+// The courtyard: a road to the gate, a wall on each side, and the light of the fires.
+export function courtyard(d: Dungeon) {
+  const { court: c, map, last } = d;
+  if (!c) return undefined;
+  const mid = (c.x + c.w / 2) * TILE, top = c.y * TILE, end = (last.y + 5) * TILE;
+  const fires = map.slice(c.y, c.y + c.h).flatMap((row, k) => [...row].flatMap((ch, i) => (ch === 'r' && courtLook(d, (i + 0.5) * T, (c.y + k + 0.5) * T) === 'brazier' ? [[(i + 0.5) * TILE, (c.y + k + 0.5) * TILE]] : [])));
+  return (x: CanvasRenderingContext2D) => {
+    const R = (color: string, a: number, b: number, w: number, h: number) => { x.fillStyle = color; x.fillRect(a, b, w, h); };
+    for (let y = top; y < end; y += 24) { // the road, which breaks up where the forest begins
+      const row = (y - top) / 24, gone = Math.max(0, (y - last.y * TILE) / (end - last.y * TILE)) * 0.9 + 0.02;
+      for (let k = -3; k <= 3; k++) {
+        const w = 27, a = mid + k * 28 - 14 + (row % 2 ? 7 : -7), tone = hash(k, row, 130);
+        if (hash(k, row, 131) < gone) continue;
+        const color = shade('#a39fac', (tone - 0.55) * 0.3);
+        R('#4a4558', a - 1, y, w + 2, 24); R(color, a, y + 1, w, 22); R(shade(color, 0.25), a, y + 1, w, 2); R(shade(color, -0.2), a, y + 21, w, 2);
+        if (tone < 0.16) { R('#5c9a4c', a + 3, y + 17, 9, 4); R('#86c060', a + 4, y + 17, 4, 1); }
+      }
+      if (y < last.y * TILE) for (const side of [mid - 116, mid + 106]) { R('#4a4558', side, y, 10, 24); R('#c6c2cf', side + 2, y + 1, 6, 21); } // its curb
+    }
+    for (let j = c.y - 1; j < c.y + c.h; j++) for (const i of [c.x - 1, c.x + c.w]) { // the walls, seen from above, with battlements
+      if (map[j]?.[i] !== '#') continue;
+      const X = i * TILE, Y = j * TILE, left = i < c.x;
+      R('#56506a', X, Y, TILE, TILE); R('#77728a', X + 7, Y, 18, TILE); R('#6a657c', X + 7, Y + 15, 18, 1); R('#6a657c', X + 7, Y + 31, 18, 1);
+      for (const b of [0, 16]) for (const a of [0, 24]) { R('#3b3348', X + a, Y + b, 8, 11); R('#a29fb0', X + a, Y + b, 8, 8); R('#c6c2cf', X + a, Y + b, 8, 2); }
+      if (floorAt(map, left ? i + 1 : i - 1, j)) for (const [w, n] of [[12, 0.3], [6, 0.3]]) R(`rgba(18, 8, 32, ${n})`, left ? X + TILE : X - w, Y, w, TILE);
+    }
+    for (const [a, b] of fires) {
+      const glow = x.createRadialGradient(a, b, 6, a, b, 130);
+      glow.addColorStop(0, 'rgba(255, 176, 84, 0.5)'); glow.addColorStop(0.4, 'rgba(255, 150, 70, 0.2)'); glow.addColorStop(1, 'rgba(255, 140, 60, 0)');
+      x.fillStyle = glow; x.fillRect(a - 130, b - 130, 260, 260);
+    }
+  };
+}
+const floorAt = (map: readonly string[], i: number, j: number) => { const t = map[j]?.[i]; return !!t && t !== '#'; };
+
 // The inside. piece and things work as in forest(). torches: where flames burn, in world pixels.
 export function castle({ map, rooms, start, exit }: Dungeon) {
   const wide = map[0].length, floor = (i: number, j: number) => { const t = map[j]?.[i]; return !!t && t !== '#'; };

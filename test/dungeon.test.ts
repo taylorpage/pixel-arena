@@ -58,10 +58,11 @@ test('dungeons are walled in and everything can be reached', () => {
 });
 test('a dungeon has 10 to 14 separate rooms, starting in one and ending in another', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const { rooms, start, exit } = dungeon(seed), map = noTrails(dungeon(seed));
+    const { rooms, start, last } = dungeon(seed), map = noTrails(dungeon(seed));
     assert.ok(rooms.length >= 10 && rooms.length <= 14, `seed ${seed} has ${rooms.length} rooms`);
     const holding = (p: { x: number; y: number }) => rooms.findIndex(r => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T);
-    assert.ok(holding(start) >= 0 && holding(exit) >= 0 && holding(start) !== holding(exit), `seed ${seed} starts or ends in the wrong place`);
+    const end = rooms.findIndex(r => r.x === last.x && r.y === last.y);
+    assert.ok(holding(start) >= 0 && end >= 0 && holding(start) !== end, `seed ${seed} starts or ends in the wrong place`);
     // One hallway fewer than rooms, so no hallway touches another or runs into a room it was not meant for.
     const joined = halls(map, rooms);
     assert.equal(joined.length, rooms.length - 1, `seed ${seed} has ${joined.length} hallways`);
@@ -70,13 +71,13 @@ test('a dungeon has 10 to 14 separate rooms, starting in one and ending in anoth
 });
 test('every dead end has a chest, except the start and the stairs', () => {
   for (let seed = 0; seed < 2000; seed++) {
-    const { rooms, start, exit, chests } = dungeon(seed), map = noTrails(dungeon(seed));
+    const { rooms, start, last, chests } = dungeon(seed), map = noTrails(dungeon(seed));
     const within = (r: (typeof rooms)[number], p: { x: number; y: number }) => p.x > r.x * T && p.x < (r.x + r.w) * T && p.y > r.y * T && p.y < (r.y + r.h) * T;
     assert.ok(chests.length > 0, `seed ${seed} has no chests`);
     const joined = halls(map, rooms);
     for (const r of rooms) {
       const doors = joined.filter(h => h.has(r)).length;
-      const expected = doors === 1 && !within(r, start) && !within(r, exit) ? 1 : 0;
+      const expected = doors === 1 && !within(r, start) && !(r.x === last.x && r.y === last.y) ? 1 : 0;
       assert.equal(chests.filter(c => within(r, c)).length, expected, `seed ${seed} has a chest missing or in the wrong room`);
     }
   }
@@ -84,17 +85,17 @@ test('every dead end has a chest, except the start and the stairs', () => {
 test('narrow side trails wind through the forest, free of trees, and end in a clearing or somewhere else', () => {
   let all = 0, clearings = 0;
   for (let seed = 0; seed < 500; seed++) {
-    const d = dungeon(seed), { map, trails, rooms, exit } = d;
+    const d = dungeon(seed), { map, trails, last: den, court } = d;
     all += trails.length;
     assert.ok(trails.length >= 3, `seed ${seed} has only ${trails.length} trails`);
-    const den = rooms.find(r => exit.x > r.x * T && exit.x < (r.x + r.w) * T && exit.y > r.y * T && exit.y < (r.y + r.h) * T)!;
     for (const trail of trails) {
       assert.ok(trail.length >= 2, `seed ${seed} has a trail without a turn`);
       if (trail[trail.length - 1].w === 7 && trail[trail.length - 1].h === 7) clearings++;
       for (const r of trail) {
         assert.ok(Math.min(r.w, r.h) === 3 || (r.w === 7 && r.h === 7), `seed ${seed}: a piece of ${r.w} by ${r.h}`);
         for (let y = r.y; y < r.y + r.h; y++) assert.ok(!/[ort]/.test(map[y].slice(r.x, r.x + r.w)), `seed ${seed}: something stands on a trail`);
-        assert.ok(r.x > den.x + den.w || r.x + r.w < den.x || r.y > den.y + den.h || r.y + r.h < den.y, `seed ${seed}: a trail to the stairs`);
+        assert.ok(r.x > den.x + den.w || r.x + r.w < den.x || r.y > den.y + den.h || r.y + r.h < den.y, `seed ${seed}: a trail to the last room`);
+        assert.ok(r.x > court!.x + court!.w || r.x + r.w < court!.x || r.y > court!.y + court!.h || r.y + r.h < court!.y, `seed ${seed}: a trail into the courtyard`);
       }
     }
   }
@@ -146,7 +147,7 @@ test('castle ruins stand around the stairs and in some other rooms, clear of the
   for (let seed = 0; seed < 500; seed++) {
     const d = dungeon(seed), has = (r: Room, p: { x: number; y: number }) => p.x >= r.x * T && p.x < (r.x + r.w) * T && p.y >= r.y * T && p.y < (r.y + r.h) * T;
     rooms += d.rooms.length; ruined += d.ruins.length;
-    assert.ok(d.ruins.some(r => has(r, d.exit)) && !d.ruins.some(r => has(r, d.start)), `seed ${seed}`);
+    assert.ok(d.ruins.some(r => r.x === d.last.x && r.y === d.last.y) && !d.ruins.some(r => has(r, d.start)), `seed ${seed}`);
     for (const r of d.ruins) {
       const pieces = d.map.slice(r.y, r.y + r.h).join('').split('r').length - 1, mx = r.x + Math.floor(r.w / 2), my = r.y + Math.floor(r.h / 2);
       assert.ok(pieces > 0, `seed ${seed} has a castle without walls`);
@@ -158,10 +159,16 @@ test('castle ruins stand around the stairs and in some other rooms, clear of the
   }
   assert.ok(ruined / rooms > 0.3 && ruined / rooms < 0.5, `${ruined} of ${rooms} rooms`);
 });
-test('the gate is in the north wall of a dead end, with room for the castle behind it', () => {
+test('a long open courtyard leads from a dead end to the gate, with room for the castle behind it', () => {
   for (let seed = 0; seed < 500; seed++) {
-    const { map, rooms, exit } = dungeon(seed), x = exit.x / T, y = Math.floor(exit.y / T);
-    assert.ok(rooms.some(r => y === r.y && x === r.x + Math.floor(r.w / 2)), `seed ${seed}: not at the top of a room`);
+    const { map, rooms, last, exit, court: c, bushes } = dungeon(seed), x = exit.x / T, y = Math.floor(exit.y / T);
+    assert.ok(c && y === c.y && x === c.x + c.w / 2 && c.y + c.h === last.y && c.h >= 30, `seed ${seed}: the gate is not at the end of a long courtyard`);
+    assert.ok(rooms.some(r => r.x === last.x && r.y === last.y) && c.x >= last.x - 1 && c.x + c.w <= last.x + last.w, `seed ${seed}: the courtyard is not behind the last room`);
+    for (let j = c.y; j < last.y; j++) { // walled in, and nothing on the road
+      assert.ok(map[j].slice(x - 4, x + 4) === '........' && /^[.r]+$/.test(map[j].slice(c.x, c.x + c.w)), `seed ${seed}: something is in the way at ${j}`);
+      if (j < last.y - 1) assert.ok(map[j][c.x - 1] === '#' && map[j][c.x + c.w] === '#', `seed ${seed}: a hole in the wall at ${j}`);
+    }
+    assert.ok(!bushes.some(b => b.y < last.y * T && b.y > c.y * T && b.x > c.x * T && b.x < (c.x + c.w) * T), `seed ${seed}: plants in the courtyard`);
     for (let j = 1; j <= 6; j++) assert.equal(map[y - j].slice(x - 5, x + 5), '##########', `seed ${seed}: something is behind the gate`);
     assert.equal(map[y].slice(x - 5, x + 5), '..........', `seed ${seed}: something is in front of the gate`);
   }

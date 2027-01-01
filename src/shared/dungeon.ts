@@ -7,10 +7,11 @@ import { T } from './rules.js';
 const PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
 const BUSHY = 0.085; // the share of floor tiles where a group of bushes starts
 const TRAILS = 9, PASSAGES = 5, LEGS = 6; // side paths in a forest and in a castle, as far as there is space, and the most straight pieces in one
+const COURT = { w: 14, h: 34, every: 5 }; // the courtyard, and how far apart the things along its road are
 const WOODED = 9; // one tree, stump or boulder for about this many floor tiles, as far as there is space
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-export type Dungeon = { seed: number; castle: boolean; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[]; trails: Room[][] }; // ruins: the rooms where a castle stood. trails: the pieces of each narrow side path, in order, with the clearing last if it ends in one. start, exit, chests and bushes are in pixels
+export type Dungeon = { seed: number; castle: boolean; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[]; trails: Room[][]; last: Room; court: Room | null }; // ruins: the rooms where a castle stood. trails: the pieces of each narrow side path, in order, with the clearing last if it ends in one. last: the room at the end. court: the courtyard between that room and the castle's gate. start, exit, chests and bushes are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -85,21 +86,26 @@ export function makeDungeon(seed: number): Dungeon {
   const random = seeded(seed);
   for (;;) {
     const { tiles, rooms } = layout(random, 5, 10, 14);
-    // The castle stands behind the north wall of a dead end, so nothing else may be there.
-    const ends = rooms.filter(r => r.steps > 1 && r.halls === 1 && r.at.y > 0 && !placeAt(rooms, r.at.x, r.at.y - 1));
+    // The courtyard leads north from a dead end, and the castle stands behind it, so nothing else may be there.
+    const ends = rooms.filter(r => r.steps > 1 && r.halls === 1 && r.at.y > 1 && !placeAt(rooms, r.at.x, r.at.y - 1));
     if (!ends.length || farthest(ends).steps < farthest(rooms).steps - 1) continue;
     const last = farthest(ends), old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always in front of the castle
-    const behind = (ch: string) => { for (let y = last.y - 7; y < last.y; y++) tiles[y].fill(ch, last.x, last.x + last.w); };
-    behind('x'); // so no trail is dug where the castle stands
+    const mx = last.x + Math.floor(last.w / 2), court = { x: mx - COURT.w / 2, y: last.y - COURT.h, w: COURT.w, h: COURT.h };
+    const keep = (from: string, to: string) => { // so no trail is dug in the courtyard, beside it, or where the castle stands
+      for (let y = court.y - 7; y < last.y; y++) for (let x = court.x - 3; x < court.x + court.w + 3; x++) if (tiles[y][x] === from) tiles[y][x] = to;
+    };
+    keep('#', 'x');
     const trails = wander(tiles, [last], TRAILS, seed);
-    behind('#');
-    soften(tiles, rooms, ruins, trails, last, seed);
-    const start = middle(rooms[0]), exit = { x: middle(last).x, y: (last.y + 0.5) * T };
+    keep('x', '#');
+    for (let y = court.y; y < last.y; y++) tiles[y].fill('.', court.x, court.x + court.w);
+    soften(tiles, rooms, ruins, trails, last, court, seed);
+    for (let y = court.y + 3; y < last.y - 1; y += COURT.every) tiles[y][mx - 5] = tiles[y][mx + 4] = 'r'; // on both sides of the road
+    const start = middle(rooms[0]), exit = { x: middle(last).x, y: (court.y + 0.5) * T };
     const chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every other dead end
-    obstruct(tiles, [start, exit, ...chests], exit, trails, seed);
+    obstruct(tiles, [start, exit, ...chests], exit, [...trails, [court]], seed); // the courtyard stays open
     return {
       seed, castle: false, map: tiles.map(row => row.join('')), rooms: rooms.map(size), ruins: ruins.map(size),
-      trails, start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
+      trails, last: size(last), court, start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed).filter(b => !inside(court, b.x / T, b.y / T)),
     };
   }
 }
@@ -116,7 +122,7 @@ export function makeCastle(seed: number): Dungeon {
     if (!trails.length) continue;
     furnish(tiles, rooms, halls, random);
     return {
-      seed, castle: true, map: tiles.map(row => row.join('')), rooms: rooms.map(size), ruins: [], trails,
+      seed, castle: true, map: tiles.map(row => row.join('')), rooms: rooms.map(size), ruins: [], trails, last: size(last), court: null,
       start: { x: middle(first).x, y: (first.y + first.h - 1.5) * T }, exit: middle(last), chests, bushes: [],
     };
   }
@@ -196,7 +202,7 @@ function wander(tiles: string[][], barred: Room[], most: number, seed: number) {
 
 // Takes the straight lines out of a finished map: corners are cut off, walls bulge outward, and things stand in the rooms.
 // It has its own rolls, and never closes a way through or joins two places that were apart.
-function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][], last: Room, seed: number) {
+function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][], last: Room, court: Room, seed: number) {
   const random = seeded(seed ^ 0x2f6e2b1), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const at = (x: number, y: number) => tiles[y]?.[x] ?? '#';
   const every = (n: number, ok: (i: number) => boolean) => { for (let i = 0; i < n; i++) if (!ok(i)) return false; return true; };
@@ -215,6 +221,7 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][
       let k = inRoom(x, y) ? int(2, 5) : 4;
       if (ruins.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) k = 2; // squarer, and it leaves space for the walls
       if (onTrail(trails, x, y)) k = 2; // or a turn would be too tight to walk
+      if (inside(court, x, y)) k = 0; // built, not grown
       while (k && !fits(k)) k--;
       for (let i = 0; i < k; i++) for (let j = 0; i + j < k; j++) tiles[y + j * dy][x + i * dx] = i + j === k - 1 ? half(dx, dy) : '#';
     }
@@ -226,7 +233,8 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][
     all((x, y) => {
       if (at(x, y) !== '#' || at(x - ox, y - oy) !== '.' || random() < 0.45) return;
       const n = int(5, 10);
-      if (oy < 0 && y === last.y - 1 && x + n > last.x && x < last.x + last.w) return; // the castle stands there
+      if (oy < 0 && y === last.y - 1 && x + n > last.x && x < last.x + last.w) return; // the courtyard's walls start there
+      if (inside(court, x - ox, y - oy) || inside(court, x + (n - 1) * ax - ox, y + (n - 1) * ay - oy)) return;
       if (!every(n, i => at(x + i * ax - ox, y + i * ay - oy) === '.')) return;
       if (!every(n + 4, i => at(x + (i - 2) * ax, y + (i - 2) * ay) === '#' && at(x + (i - 2) * ax + ox, y + (i - 2) * ay + oy) === '#')) return;
       if (x + ox < 1 || y + oy < 1 || x + ox >= tiles[0].length - 1 || y + oy >= tiles.length - 1) return;
@@ -264,7 +272,8 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], trails: Room[][
   }
 }
 
-const onTrail = (trails: Room[][], x: number, y: number) => trails.some(t => t.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h));
+const inside = (r: Room, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; // all in tiles
+const onTrail = (trails: Room[][], x: number, y: number) => trails.some(t => t.some(r => inside(r, x, y)));
 
 // Trees, and more stumps and boulders, all over the rooms and hallways. Between any two, and beside a wall, there is a free tile or more,
 // so there is always a way around. Near the stairs there are two. Trails are too narrow for any, and stay free.

@@ -45,6 +45,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | The castle | Asked for by the developer on 1 January 2027: the end of the forest is the gate of a castle, and exploring the castle is the end of the level. Claude's choices, not approved yet: its size, the same monsters as in the forest, health that is not refilled at the gate, no way back, and stairs in the farthest room as the way out |
+| The courtyard | Asked for by the developer on 1 January 2027: a long way up to the gate, not a maze, so that it feels like coming up to something big. Its length, 34 tiles or about 7 seconds of walking, was Claude's choice |
 | No boss | Sid, who waited by the stairs, was removed on 1 January 2027, because the developer did not want him. Do not bring back a boss unless asked. The old code is in git: commit b9d9051 |
 | Item luck | Every item has luck points. The more its bonuses are worth, the lower its luck and the harder it is to find in chests. Worked out, never typed in. See [ITEMS.md](./ITEMS.md#luck) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
@@ -260,7 +261,8 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 **The castle**
 
 - A dungeon has two maps from the same number: `makeDungeon(seed)` is the forest and `makeCastle(seed)` the castle. Both use `layout` for rooms and hallways. `castle` on a `Dungeon`, and in each snapshot, says which one it is.
-- The forest's `exit` is the gate, in the north wall of a dead end at most one hallway nearer than the farthest room. Nothing is dug for 7 tiles behind it, because the picture of the castle stands there.
+- The forest ends in a dead end (`last`) at most one hallway nearer than the farthest room. From there a walled courtyard (`court`, sizes in `COURT`) leads 34 tiles north to the gate, which is the forest's `exit`. A straight road runs through it between fires and statues, with no trees or plants. Nothing is dug for 7 tiles behind the gate, because the picture of the castle stands there. Roaming monsters can be in the courtyard, usually two to four.
+- `courtyard` in `castle.ts` paints the road and walls over the forest's ground, and `courtLook` picks a fire or a statue for each `r` tile there.
 - Touching the gate runs `enterCastle` in `run.ts`: a new map, monsters and chests. Health, mana, gear, gold, XP and the second life carry on. Only the castle's stairs call `finish`.
 - The castle has 6 to 8 rooms on a 3 x 3 grid, straight walls, 10-tile hallways with columns, and up to five hidden passages, made by `wander` like the forest's trails. `furnish` puts columns or pieces of wall in the rooms. No bushes, so no gold there yet.
 - About three monsters for each room after the first, against four in the forest.
@@ -312,7 +314,9 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Last change: the castle,** the second half of each dungeon, built on 1 January 2027 on the branch `feat/side-trails`, together with the side trails. The developer has not played it yet. Ask:
+**Last change: the courtyard** in front of the castle's gate, built on 1 January 2027 on the branch `feat/castle-courtyard`. Ask whether it is long enough, and whether the monsters in it fit.
+
+**Before that: the castle,** the second half of each dungeon. Ask:
 
 - whether the castle has the right length and look, and whether it should have its own monsters
 - whether health should be refilled at the gate

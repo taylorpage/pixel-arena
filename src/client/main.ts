@@ -6,7 +6,7 @@ import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../s
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, FORESTER, HERO, RARITY_COLORS, beetleFrames, blade, chest, drop, foresterFrames, heroFrames, itemIcon, room, shield, stairs } from './art.js';
-import { GATE_FLAMES, castle, gate, pillar } from './castle.js';
+import { BOWL, GATE_FLAMES, brazier, castle, courtLook, courtyard, gate, pillar, statue } from './castle.js';
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
@@ -92,7 +92,7 @@ class Arena extends Phaser.Scene {
   create() {
     this.cameras.main.setOrigin(0).setZoom(DETAIL); // everything below is placed in world pixels
     this.textures.addCanvas('room', room());
-    this.textures.addCanvas('stairs', stairs()); this.textures.addCanvas('gate', gate()); this.textures.addCanvas('pillar', pillar());
+    this.textures.addCanvas('stairs', stairs()); this.textures.addCanvas('gate', gate()); this.textures.addCanvas('pillar', pillar()); this.textures.addCanvas('brazier', brazier()); this.textures.addCanvas('statue', statue());
     for (const opened of [false, true]) this.textures.addCanvas(`chest-${opened}`, chest(opened));
     for (const kind of ['heart', 'coin'] as const) this.textures.addCanvas(`drop-${kind}`, drop(kind));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
@@ -138,7 +138,7 @@ class Arena extends Phaser.Scene {
     this.backdrop.setVisible(!d);
     for (const key of [...this.pieces.keys()]) this.fell(key);
     this.growing.clear();
-    this.woods = d && (d.castle ? castle(d) : forest(d.map, d.ruins));
+    this.woods = d && (d.castle ? castle(d) : forest(d.map, d.court ? [...d.ruins, d.court] : d.ruins, courtyard(d)));
     // The castle's gate stands on the edge of the floor, just above the place that takes you in.
     const foot = d ? { x: d.exit.x, y: Math.floor(d.exit.y / T) * T } : { x: 0, y: 0 };
     this.torches = !d ? [] : d.castle ? (this.woods as ReturnType<typeof castle>).torches : GATE_FLAMES.map(f => ({ x: foot.x + f.x, y: foot.y + f.y }));
@@ -146,7 +146,9 @@ class Arena extends Phaser.Scene {
     this.things = []; this.trees = [];
     for (const m of this.mist) m.setVisible(!!d && !d.castle);
     if (this.woods) {
-      this.things = this.woods.things.map(t => this.add.image(t.x, t.y, t.look).setOrigin(0.5, t.foot).setScale(1 / DETAIL).setDepth(10 + t.y / 10));
+      const things = this.woods.things.map(t => ({ ...t, look: courtLook(d!, t.x, t.y) ?? t.look }));
+      this.torches.push(...things.filter(t => t.look === 'brazier').map(t => ({ x: t.x, y: t.y + BOWL })));
+      this.things = things.map(t => this.add.image(t.x, t.y, t.look).setOrigin(0.5, t.foot).setScale(1 / DETAIL).setDepth(10 + t.y / 10));
       this.trees = this.things.filter(t => t.texture.key.startsWith('tree-'));
     }
     if (!d || d.castle) this.exit.setTexture('stairs').setOrigin(0.5).setPosition(d?.exit.x ?? 0, d?.exit.y ?? 0);

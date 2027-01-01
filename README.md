@@ -13,7 +13,7 @@ Last updated 27 December 2026.
 - Random dungeons: a pine forest that ends at a castle, which you explore to find the way out, with seven kinds of monsters and horned beetles
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Last change:** the forest now ends at the gate of a castle, which is the second half of each dungeon. Just before that, narrow side trails off the main paths. Before that, the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
+**Last change:** a long courtyard leads up to the castle's gate. Before that, the forest got that castle at its end, as the second half of each dungeon. Just before that, narrow side trails off the main paths. Before that, the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 
