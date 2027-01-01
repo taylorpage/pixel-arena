@@ -2,8 +2,9 @@
 import type { Room } from '../shared/dungeon.js';
 import { T, solid } from '../shared/rules.js';
 import { DETAIL, blob, canvas, pen, shade } from './art.js';
-import { BIOMES, type Sections } from './biomes.js';
-import { hash, hills } from './noise.js';
+import { mounded, thingOn, type Sections } from '../shared/biomes.js';
+import { hash, hills } from '../shared/noise.js';
+import { BIOMES } from './biomes.js';
 import { THING, lying, standing } from './scenery.js';
 export { hash, hills };
 
@@ -308,7 +309,7 @@ export const PIECE = 16; // tiles along each side of one piece
 // Whole maps are too big to draw at once, and even a piece takes longer than one frame, so it stops now and then to be continued. things: what stands in the rooms, each with its middle in the game world.
 // ruins: the rooms where a castle stood. The sections say which biome is where.
 // paint: draws more on the ground, after everything else, in pixels of the whole map.
-export function forest(map: readonly string[], ruins: readonly Room[], { weights, at: biomeAt, inCourt }: Sections, paint?: (x: CanvasRenderingContext2D) => void) {
+export function forest(map: readonly string[], ruins: readonly Room[], parts: Sections, paint?: (x: CanvasRenderingContext2D) => void) {
   const wide = map[0].length, high = map.length;
   const floor = (i: number, j: number) => { const t = map[j]?.[i]; return !!t && t !== '#'; };
 
@@ -324,8 +325,8 @@ export function forest(map: readonly string[], ruins: readonly Room[], { weights
   const castle = (i: number, j: number, more = 0) => ruins.some(r => i >= r.x - more && i < r.x + r.w + more && j >= r.y - more && j < r.y + r.h + more);
   // The outer wall stands on the wall tiles above the floor, where it cannot cover any other floor.
   const faced = (i: number, j: number) => map[j]?.[i] === '#' && floor(i, j + 1) && castle(i, j + 1, 1) && !floor(i, j - 1) && !floor(i, j - 2);
-  // Which thing stands on a tile, if one does. Some stand where the map has a tree, which blocks the same tile.
-  const standsAt = (i: number, j: number) => { const ch = map[j]?.[i], { stands: all, fewer } = BIOMES[biomeAt(i, j)]; if (ch !== 'o' && !(ch === 't' && hash(i, j, 319) < fewer)) return ''; return all[Math.floor(hash(i, j, 80) * all.length)]; };
+  const { weights, at: biomeAt, inCourt } = parts;
+  const standsAt = (i: number, j: number) => thingOn(map, parts, i, j);
   const inside = reach((i, j) => map[j][i] !== '.' && !stands(map[j][i])), outside = reach(floor);
 
   // How far under water a place in a swamp is: below 0 is dry. Pools keep off the edges, and shrink where the swamp ends.
@@ -421,9 +422,9 @@ export function forest(map: readonly string[], ruins: readonly Room[], { weights
     // What was left behind here. A grave has its mound in front of it.
     const lay = (name: string, i: number, j: number) => { const c = remains[name]; x.drawImage(c, Math.round((i + 0.5) * TILE - c.width / 2), Math.round((j + 0.5) * TILE - c.height / 2)); };
     yield* tiles(2, 10, (ch, i, j) => {
-      if (GRAVES.includes(standsAt(i, j)) && map[j + 1]?.[i] === '.') lay('mound', i, j + 0.9);
+      if (mounded(map, parts, i, j)) lay('mound', i, j - 0.1);
       const { lies } = BIOMES[biomeAt(i, j)];
-      if (ch !== '.' || inside[j][i] < 2 || hash(i, j, 315) > 0.016 || ponded(i, j) || [-1, 1].some(a => map[j][i + a] !== '.') || GRAVES.includes(standsAt(i, j - 1)) || inCourt(i, j)) return;
+      if (ch !== '.' || inside[j][i] < 2 || hash(i, j, 315) > 0.016 || ponded(i, j) || [-1, 1].some(a => map[j][i + a] !== '.') || mounded(map, parts, i, j) || inCourt(i, j)) return;
       lay(lies[Math.floor(hash(i, j, 316) * lies.length)], i, j);
     });
 
@@ -496,7 +497,6 @@ export function mist() {
 
 let trees: Picture[][] = [], edging: { bushes: Picture[][]; rock: Picture; log: Picture; toadstools: Picture }, litters: Picture[] = [];
 let remains: Record<string, Picture> = {}, stood: Record<string, Picture> = {}; // see scenery.ts
-const GRAVES = ['headstone', 'cross', 'broken-headstone'];
 let edgings: Picture[][][] = []; // the bushes along the edges, for each biome
 let faces: Picture[] = [], curtains: Picture[] = [], creepers: Picture[] = [], stones: Picture;
 // For the castle, where the pine forest has come in, and nothing of the other biomes.

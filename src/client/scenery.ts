@@ -1,6 +1,6 @@
 // What makes each biome its own place: things that stand in the way, and remains that lie on the ground. biomes.ts says which are where.
 import { blob, pen, shade } from './art.js';
-import { hash } from './noise.js';
+import { hash } from '../shared/noise.js';
 
 export const THING = { w: 36, h: 40, y: 22 }; // y: the row that stands on the middle of its tile
 type Pen = ReturnType<typeof pen>['R'];
@@ -135,6 +135,14 @@ function mound() { // earth in front of a headstone
   for (let y = 2; y < 35; y++) { const w = 22 - (y < 5 || y > 31 ? 6 : y < 8 || y > 28 ? 2 : 0), x = 17 - w / 2 + Math.round(hash(y >> 2, 7, 306) * 2 - 1); R(g, x, y, w); R(shade(g, 0.14), x + 1, y, 6); R(shade(g, -0.25), x + w - 4, y, 4); }
   for (let k = 0; k < 22; k++) R(shade(g, k % 2 ? 0.28 : -0.3), 8 + Math.floor(hash(k, 5, 306) * 16), 4 + Math.floor(hash(k, 6, 306) * 28), 2, 1);
   for (const [x, y] of [[7, 30], [24, 12], [21, 33], [9, 14]]) { R('#55786e', x, y - 3, 1, 4); R('#86bdb4', x + 1, y - 4, 1, 5); }
+  return finish(false, '#3d4144');
+}
+// A mound that something has climbed out of. Drawn over the mound, and a little larger.
+export function openGrave() {
+  const { R, finish } = pen(42, 42), g = '#6a655f';
+  for (const [x, y, rx, ry] of [[6, 14, 5, 6], [36, 20, 5, 8], [8, 31, 6, 6], [31, 35, 7, 5]]) { blob(R, shade(g, -0.3), x, y, rx, ry); blob(R, g, x - 1, y - 1, rx * 0.75, ry * 0.7); }
+  blob(R, shade(g, -0.35), 21, 21, 14, 17); blob(R, '#2b2327', 21, 21, 11.5, 14.5); blob(R, '#140d14', 21, 23, 9, 11);
+  for (let k = 0; k < 18; k++) { const a = k * 0.35; R(shade(g, k % 2 ? 0.2 : -0.2), Math.round(21 + Math.cos(a) * 14), Math.round(21 + Math.sin(a) * 17), 3, 2); }
   return finish(false, '#3d4144');
 }
 function lily(n: number) {

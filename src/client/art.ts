@@ -253,6 +253,40 @@ export function foresterFrames(): [string, HTMLCanvasElement][] {
   }));
 }
 
+// A skeleton with a rusty sword, facing right. 0 and 1: walking. up: about to swing. cut: after it. x, y: the point between its feet and its middle.
+export const SKELETON_ART = { w: 84, h: 72, x: 42, y: 56 };
+export function skeletonFrames(): [string, HTMLCanvasElement][] {
+  const bone = '#d8cfb2', dim = shade(bone, -0.28), lit = shade(bone, 0.45), rust = '#9a6a4c', steel = '#8f8a92', cloth = '#46505c';
+  const shifted = () => { const { R, finish } = pen(SKELETON_ART.w, SKELETON_ART.h); return { R: (c: string, x: number, y: number, w: number, h = 1) => R(c, x + 12, y + 12, w, h), finish }; }; // with space for the sword
+  const draw = (pose: string) => {
+    const { R, finish } = shifted(), step = pose === '1' ? 2 : 0, lean = pose === 'cut' ? 3 : pose === 'up' ? -2 : 0, bob = pose === '1' ? 1 : 0;
+    const limb = (c: string, x0: number, y0: number, x1: number, y1: number, w = 3) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let k = 0; k <= n; k++) R(c, Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n), w, w); };
+    const sword = (x: number, y: number, a: number) => { // from its hand, in the direction a
+      const dx = Math.cos(a), dy = Math.sin(a);
+      for (let k = 2; k < 23; k++) { const px = Math.round(x + dx * k), py = Math.round(y + dy * k); R(k % 7 < 3 ? rust : steel, px, py, k > 19 ? 2 : 3, k > 19 ? 2 : 3); if (k % 7 > 4) R(shade(steel, 0.35), px, py, 1, 1); }
+      for (let k = -4; k <= 4; k++) R('#5b4030', Math.round(x + dx * 3 - dy * k), Math.round(y + dy * 3 + dx * k), 2, 2);
+    };
+    const hip = 36 + bob, top = 20 + bob, cx = 29 + lean;
+    limb(dim, 27, hip, 24 + step * 2, 44, 3); limb(dim, 24 + step * 2, 44, 24 + step * 2, 51, 3); R(dim, 23 + step * 2, 51, 7, 3); // the far leg
+    limb(bone, 32, hip, 35 - step * 2, 44, 3); limb(bone, 35 - step * 2, 44, 34 - step * 2, 51, 3); R(bone, 33 - step * 2, 51, 8, 3); R(lit, 33 - step * 2, 51, 6, 1);
+    limb(dim, cx - 5, top + 4, 19 + lean, top + 11, 3); limb(dim, 19 + lean, top + 11, 23 + lean, top + 17, 3); // the far arm
+    R(dim, cx, top, 3, hip - top); // its spine
+    for (const [k, w] of [13, 15, 14, 11].entries()) { const y = top + 2 + k * 3; R(bone, cx + 1 - (w >> 1), y, w, 2); R(lit, cx + 1 - (w >> 1), y, 4, 1); R('#2a2026', cx - 3, y + 2, 9, 1); } // ribs
+    R(bone, 25, hip - 2, 12, 4); R(dim, 25, hip + 1, 12, 2); // hips, with a rag
+    for (const [x, h] of [[25, 8], [28, 11], [31, 7], [34, 10]]) R(x % 2 ? cloth : shade(cloth, -0.2), x, hip + 1, 3, h);
+    const hx = cx - 7, hy = 3 + bob; // its head
+    [10, 14, 16, 17, 17, 17, 17, 16, 15, 12].forEach((w, k) => { R(bone, hx + 8 - (w >> 1), hy + k, w); R(dim, hx + 8 - (w >> 1), hy + k, 3); });
+    R(lit, hx + 5, hy, 8, 2); R('#1b1018', hx + 5, hy + 4, 4, 4); R('#1b1018', hx + 11, hy + 4, 4, 4); R('#7fe0e8', hx + 6, hy + 5, 2, 2); R('#7fe0e8', hx + 12, hy + 5, 2, 2); // cold light in its eyes
+    R('#1b1018', hx + 10, hy + 9, 1, 2); R(bone, hx + 5, hy + 10, 10, 5); R(dim, hx + 5, hy + 14, 10, 1); R('#1b1018', hx + 6, hy + 11, 9, pose === 'up' ? 3 : 1); for (const k of [7, 9, 11, 13]) R(lit, hx + k, hy + 11, 1, 2); // teeth
+    R('#1b1018', hx + 3, hy + 1, 1, 3); R('#1b1018', hx + 4, hy + 3, 1, 1); // a crack
+    const [ex, ey, wx, wy, a] = pose === 'up' ? [cx + 14, top + 1, cx + 13, top - 8, -1.75] : pose === 'cut' ? [cx + 12, top + 7, cx + 18, top + 11, 0.35] : [cx + 9, top + 9, cx + 13, top + 13, -0.95];
+    sword(wx + 1, wy + 1, a);
+    limb(bone, cx + 7, top + 3, ex, ey, 3); limb(bone, ex, ey, wx, wy, 3); R(lit, wx, wy, 3, 2);
+    return finish();
+  };
+  return ['0', '1', 'up', 'cut'].flatMap(pose => { const c = draw(pose); return [[`skeleton-${pose}`, c], [`skeleton-${pose}-white`, white(c)]] as [string, HTMLCanvasElement][]; });
+}
+
 // x, y: the point that stands on his position.
 export const KNIGHT_ART = { w: 104, h: 176, x: 52, y: 158 };
 // The knight of the castle: black and steel armor, a red cape and plume like the castle's banners, and a sword as tall as he is.

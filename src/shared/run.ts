@@ -1,5 +1,6 @@
 // One player's trip through a dungeon, first the forest and then the castle, as the server sees it. No network code, so tests can run it directly.
-import { BEETLE, FOREST, beetle, forester, hitBeetle, kindOf, knight, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
+import { BEETLE, FOREST, beetle, forester, hitBeetle, kindOf, knight, skeleton, stepBeetle, under, type Beetle, type ForestKind } from './beetle.js';
+import { mounds } from './biomes.js';
 import { Controls } from './controls.js';
 import { brush, makeCastle, makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
@@ -17,6 +18,7 @@ export const BUSH = { heart: 0.025, coin: 0.035, heal: 0.1, wide: 7, reach: 12 }
 // arrive: how far from the door a courtyard crystal puts you, which is just out of the knight's sight.
 // quiet: no other monster starts closer to the door, so that he fights alone. In pixels.
 export const GATE = { reach: 10, post: 5 * T, quiet: 16 * T, arrive: 18 * T };
+export const GRAVES = { full: 0.4, most: 14, clear: 10 * T }; // the share of graves that hold a skeleton, the most in one dungeon, and how far from the start they begin
 export const REVIVE = { hp: 0.5, safe: 90 }; // the share of full health you get up with, and ticks without damage
 
 export class Run {
@@ -88,7 +90,7 @@ export class Run {
       if (used !== null) this.emit('use', 0, used);
       if (this.over || !swinging(p)) continue;
       this.monsters.forEach((b, i) => {
-        if (b.hp <= 0 || this.struck.has(b)) return;
+        if (b.hp <= 0 || under(b) || this.struck.has(b)) return;
         const at = this.seen(i) ?? b;
         if (!reaches(p, at.x, at.y, kindOf(b).hw)) return;
         this.struck.add(b);
@@ -128,7 +130,7 @@ export class Run {
     for (const b of this.monsters) {
       const e = stepBeetle(b, p, map, this.tick, this.random);
       if (!e) continue;
-      if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall' || e.type === 'slam') this.emit(e.type, -1, undefined, b);
+      if (e.type === 'rise' || e.type === 'ready' || e.type === 'charge' || e.type === 'wall' || e.type === 'slam') this.emit(e.type, -1, undefined, b);
       else this.emit(e.type, 0, e.n);
       const { thorns } = this.perks;
       if (!thorns || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
@@ -200,12 +202,24 @@ export class Run {
     const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, (each - 1) * places.length - this.monsters.length)];
     this.monsters.push(...small.map(({ x, y }, i) => forester(kinds[i % kinds.length], x, y, level)));
     const { castle, exit } = this.dungeon;
+    if (!castle) this.haunt(level);
     if (!castle) this.monsters.push(knight(exit.x, exit.y + GATE.post, level));
     this.opened = this.dungeon.chests.map(() => false);
     const roll = this.luck, sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
     this.cut.clear(); this.thick = brush(this.dungeon, i => this.cut.has(i)); this.drops = [];
     this.trail = []; this.struck.clear();
+  }
+  // Puts skeletons in some of the graves, with their own rolls. Each takes the place of the old forest monster nearest to it, so there
+  // are as many monsters as before, and the cold wood belongs to the skeletons. One of every kind stays.
+  private haunt(level: number) {
+    const { dungeon: d } = this, random = seeded(d.seed ^ 0x6b43a9b5);
+    const graves = mounds(d).map(g => ({ x: (g.x + 0.5) * T, y: (g.y + 0.5) * T, roll: random() })).filter(g => Math.hypot(g.x - d.start.x, g.y - d.start.y) >= GRAVES.clear);
+    for (const at of graves.sort((a, b) => a.roll - b.roll).slice(0, Math.min(GRAVES.most, Math.ceil(graves.length * GRAVES.full)))) {
+      const old = this.monsters.filter(b => b.kind && b.kind !== 'skeleton' && this.monsters.some(o => o !== b && o.kind === b.kind)), away = (b: Beetle) => Math.hypot(b.x - at.x, b.y - at.y);
+      const nearest = old.reduce((a, b) => (away(b) < away(a) ? b : a));
+      this.monsters[this.monsters.indexOf(nearest)] = skeleton(at.x, at.y, level);
+    }
   }
   // More places for monsters, anywhere on the open floor, also in the hallways. They keep away from the start,
   // the last room, the knight and each other.

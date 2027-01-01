@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (1 January 2027):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, and monsters, which give XP. Each dungeon is a forest, then a courtyard where a big knight guards the locked castle gate, then the castle with the stairs out. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore. One usable item, such as a healing potion, can be attached and used with a button, also in the arena.
 
-**Current focus:** the enemies. On 1 January 2027 the developer said that the ones in the game now will be replaced soon. Do not tune, polish or add to the current monsters, and ask what the new ones should be before building any. After that, or when the developer asks: adjusting the knight and the front of the castle, then points at level-up. The pine forest, the plants to cut, the side trails and the four forest biomes are approved. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** the enemies. On 1 January 2027 the developer decided to redo all the others, the horned beetle included, one at a time and written by hand. The skeleton, the first new one, is done. Only the knight who holds the castle's key stays, and he will be changed later. Do not tune, polish or add to the current ones, and ask what each new one should be before building it. After that, or when the developer asks: adjusting the knight and the front of the castle, then points at level-up. The pine forest, the plants to cut, the side trails and the four forest biomes are approved. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -42,7 +42,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Keeping loot | Gear and gold are yours when you take the stairs in the castle. Dying, leaving or starting a new dungeon loses them. That gold follows the same rule as gear was Claude's choice |
 | Gear menu in dungeons | I or the Gear button opens it, and the dungeon pauses. Found gear can be worn at once. It is red, because it can still be lost. Dying, leaving or starting a new dungeon puts you back in what you wore before |
 | Beetle XP | 4 times the beetle's level |
-| Enemies | To be replaced soon, said by the developer on 1 January 2027. Not said yet: what comes instead, and whether that includes the horned beetle and the knight |
+| Enemies | All of them will be redone, one at a time and written by hand, decided by the developer on 1 January 2027. That includes the horned beetle. The knight who holds the key stays, and will be changed later. The first is the skeleton, built on 1 January 2027: it climbs out of a grave in the cold wood when you come close. The developer does not want the earth or the screen to shake when it does. Not said yet: what the others are |
 | Forest monsters | Until they are replaced: most of the monsters. Beetles are few: one in each fourth room. About 35 forest monsters and two or three beetles in a dungeon: the developer asked for twice the monsters, did not want to keep meeting beetles, then doubled the forest monsters again, and then the number of kinds: eight with the beetle. Health follows from the XP a monster gives: 10 for each XP at level 1, and 3 more with each level. They must not be too hard at level 1 |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots, two accessories and a usable item |
 | Usable item | Asked for on 1 January 2027: a slot for one item that does something, which can be swapped for others. Used with Q, the middle mouse button or its picture, which is always on screen at the top of the game, in dungeons and in the arena. Items recharge and are not used up. The first is a healing potion. Claude's choices, not approved yet: 30% of full health and 30 seconds. The developer wants it always available, not only in dungeons, so every new character starts with one and chests do not hold it |
@@ -174,9 +174,10 @@ If something does not start:
 | `src/client/gear.ts` | Slots, backpack, stats and comparison. Used by the main page and the dungeon's gear menu |
 | `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed. The same seed always gives the same map |
 | `src/client/castle.ts` | How the castle looks: its gate at the end of the forest, and its stone walls, columns, torches and rugs inside |
-| `src/client/biomes.ts` | The four looks of the forest, their colors and trees, and which part of a dungeon has which |
+| `src/shared/biomes.ts` | Which part of a forest is which biome, what stands there, and where the graves are |
+| `src/client/biomes.ts` | How the four biomes look: their colors, trees and plants |
 | `src/client/scenery.ts` | Graves, cairns, toadstools, reeds, skeletons and other things that set the biomes apart |
-| `src/client/noise.ts` | Random-looking numbers that are always the same for the same place |
+| `src/shared/noise.ts` | Random-looking numbers that are always the same for the same place |
 | `src/client/forest.ts` | How dungeons look: pines, plants to cut, ground, edges, castle ruins, vines, mist and fireflies. Draws from the map and its ruined rooms |
 | `src/shared/rules.ts` | Combat rules, stats, the arena map, and every tuning number (`RULES`) |
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
@@ -261,8 +262,8 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - `obstruct` then adds trees, stumps and boulders everywhere, about 500 pines in a dungeon (`WOODED`). One free tile stays between any two things and beside a wall, two near the gate, and four around the start, gate and chests. None stand in the courtyard or on trails. Beetles that charge into a tree are stunned, and cannot see you behind one.
 - `sprout` lists the bushes to cut, about 600 in a dungeon (`BUSHY`). They are not map tiles, because you can walk through them, slowly: `brush` tells `stepPlayer` where, in the server and in the browser's prediction. Monsters are not slowed. `Run` rolls what they leave (`BUSH` in `run.ts`: 2.5% a heart worth a tenth of your health, 3.5% a coin) from its secret number. Drops lie there until you walk over them, and a heart waits while your health is full. The developer played with these numbers and approved them.
 - There are six kinds of pine in three sizes, also around the edges (`PINES`, `SIZES` and `pine` in `forest.ts`). They stand in groves with clearings between. The developer turned down flat pines in rows with clashing colors (blue, orange) on bare dirt: keep to matching dark greens, ragged branches and a shaded floor.
-- The forest has four looks (`BIOMES` in `biomes.ts`): the pine forest with mossy rocks and old campfires, a swamp with pools, reeds and giant toadstools, a cold wood with graves, and larches on an old battlefield. `sections` gives each room one and blends them where they meet. Every dungeon has all four. The rooms before the castle and the courtyard are always the pine forest, so they match the gate and the castle's inside. Only the browser knows about them: layout, monsters and loot are the same everywhere. The mini map does not show them.
-- `stands` in `BIOMES` says what is drawn on an `o` tile, and on some `t` tiles (`fewer`), so graves and cairns block exactly what a stump or tree did. `lies` are remains on the ground, never in the courtyard. Pools slow nobody. The art is in `scenery.ts`.
+- The forest has four looks (`BIOMES` in `src/client/biomes.ts`): the pine forest with mossy rocks and old campfires, a swamp with pools, reeds and giant toadstools, a cold wood with graves, and larches on an old battlefield. `sections` gives each room one and blends them where they meet. Every dungeon has all four. The rooms before the castle and the courtyard are always the pine forest, so they match the gate and the castle's inside. Layout and loot are the same everywhere. Of the monsters, only skeletons belong to one of them. The mini map does not show them.
+- `STANDS` in `src/shared/biomes.ts` says what is drawn on an `o` tile, and on some `t` tiles (`fewer`), so graves and cairns block exactly what a stump or tree did. `lies` are remains on the ground, never in the courtyard. Pools slow nobody. The art is in `scenery.ts`.
 - Trees turn see-through while you, a monster or something to pick up is behind them (`reveal` in `main.ts`).
 - The result also lists the chests, one in the middle of each dead-end room. There is always at least one, usually 3 to 5. `Run` keeps which are open and sends that in each snapshot. The heart's size and the share of chests with gear are `CHEST` in `run.ts`: half, with at least one in every dungeon. That share is a first guess.
 - Luck points say how often chests hold each item. `luckOf` in `items.ts` works them out from the item's bonuses, so the strongest gear is the hardest to find: leather most often, the cursed greatsword least. The numbers are first guesses and do not depend on level. See [ITEMS.md](./ITEMS.md#luck).
@@ -299,6 +300,15 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - `Run` holds its own copy of the player's items. The server sends them only when the menu opens or gear changes, not in snapshots. Each item found gets its database id at once, so it can be worn before it is saved.
 - Putting on gear that adds health raises the maximum only, so swapping never heals.
 - One swing can hit several monsters, each once. Hits are checked against where the player saw the monster, as in the arena.
+
+**The skeleton** (`SKELETON` and `skeleton` in `beetle.ts`, `haunt` and `GRAVES` in `run.ts`, `skeletonFrames` in `art.ts`)
+
+- The first of the new enemies. It lies under a burial mound, mode `buried`, until you are within 46 pixels and in sight. Then it climbs out for about a second, mode `rise`. It can be hit during the last half of that.
+- It walks slowly and swings its sword at what is in front of it. While the sword is up, a hit does not push it back: with that push it could never reach a player who kept swinging.
+- 40% of the graves hold one, at most 14 in a dungeon, and none within 10 tiles of the start. Each takes the place of the nearest old forest monster, so the number of monsters is the same.
+- At level 1 it has 30 health, hits for 5 and gives 3 XP.
+- In simulation, 60 fights each at level 1 in starter gear: one skeleton costs a player who blocks no health, and two about 4 of 40. Three at once cost about 10. Whole dungeons: a bot that always blocks won 10 of 10 at levels 1 and 10.
+- The server knows where the graves are from `mounds` in `src/shared/biomes.ts`. No plants grow on them.
 
 **Forest monsters** (`FOREST` and `forester` in `beetle.ts`)
 
@@ -337,13 +347,13 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-Everything below is merged into `main`.
+Everything below is merged into `main`, the skeleton included.
 
-**Start with the enemies.** The developer wants to replace the ones in the game now. Ask, before building:
+**Start with the enemies.** The skeleton is built. All the others will be redone: the horned beetle, sporeling, wolf, bat, spider, boar, bear and stumpling. The developer's words: "we are going to write them by hand". Claude took that as each enemy getting its own behavior and art, not another row of numbers in `FOREST`. It may also mean that the developer wants to write the code, so ask how they want to work before writing any. The knight who holds the key stays and will be changed later, so leave him alone until the developer brings him up. Build one, let the developer play it, then start the next. The old ones stay in the game until their replacements are there, which was Claude's suggestion. Ask, before building:
 
-- what the new enemies should be, and whether each biome gets its own: the swamp, the graveyard and the battlefield invite it, but that is only an idea
-- whether the horned beetle and the knight go too. The feel of fighting the beetle was approved, and the knight was asked for the same day
-- whether to do them one at a time, so each can be played first
+- how the skeleton plays: its strength, how many there are, and how close you must come
+- what the next enemy is, how it looks and how it fights
+- whether each biome gets its own. The swamp, the graveyard and the battlefield invite it, but that is only an idea
 
 The questions about the current monsters further down no longer matter.
 

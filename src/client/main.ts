@@ -1,16 +1,17 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
-import { FOREST, kindOf, type Beetle } from '../shared/beetle.js';
+import { FOREST, SKELETON, kindOf, type Beetle } from '../shared/beetle.js';
 import type { Dungeon } from '../shared/dungeon.js';
 import { itemKind, loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
+import { sections } from '../shared/biomes.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, FORESTER, HERO, KNIGHT_ART, RARITY_COLORS, beetleFrames, blade, chest, drop, foresterFrames, heroFrames, itemIcon, knightFrames, room, shield, stairs } from './art.js';
-import { sections } from './biomes.js';
+import { BLADE, DETAIL, FORESTER, HERO, KNIGHT_ART, RARITY_COLORS, SKELETON_ART, beetleFrames, blade, chest, drop, foresterFrames, heroFrames, itemIcon, knightFrames, room, shield, skeletonFrames, stairs } from './art.js';
 import { BOWL, GATE_FLAMES, brazier, castle, courtLook, courtyard, gate, pillar, statue } from './castle.js';
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
+import { lying, openGrave } from './scenery.js';
 import { MiniMap } from './minimap.js';
 import { NetGame } from './net.js';
 
@@ -82,6 +83,7 @@ class Arena extends Phaser.Scene {
   heroes: Phaser.GameObjects.Image[] = []; beetles: Phaser.GameObjects.Image[] = []; chests: Phaser.GameObjects.Image[] = [];
   swords: Phaser.GameObjects.Image[] = []; shields: Phaser.GameObjects.Image[] = [];
   shown: Dungeon | null = null;
+  pits: Phaser.GameObjects.Image[] = []; // open graves, by the skeleton's place among the monsters
   bushes: Phaser.GameObjects.Image[] = []; drops: Phaser.GameObjects.Image[] = [];
   trees: Phaser.GameObjects.Image[] = []; // those of things that can hide someone
   things: Phaser.GameObjects.Image[] = []; // trees, stumps, boulders and ruins, in a dungeon
@@ -101,6 +103,8 @@ class Arena extends Phaser.Scene {
     for (const kind of ['heart', 'coin', 'key'] as const) this.textures.addCanvas(`drop-${kind}`, drop(kind));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
     for (const [frame, c] of foresterFrames()) this.textures.addCanvas(frame, c);
+    for (const [frame, c] of skeletonFrames()) this.textures.addCanvas(frame, c);
+    this.textures.addCanvas('open-grave', openGrave()); this.textures.addCanvas('fallen', lying().bones);
     for (const [frame, c] of knightFrames()) this.textures.addCanvas(frame, c);
     this.backdrop = this.add.image(0, 0, 'room').setOrigin(0).setScale(1 / DETAIL);
     for (const [name, c] of Object.entries(growForest())) this.textures.addCanvas(name, c);
@@ -140,7 +144,9 @@ class Arena extends Phaser.Scene {
   place(d: Dungeon | null) {
     if (d?.castle && this.shown?.seed === d.seed) { this.burst(d.start, 0xf6e9dc, 'THE CASTLE', 0.006, 2200); beep(140, 0.9, 420, 'triangle'); }
     this.shown = d; this.strides = [];
-    for (const im of this.beetles) im?.setAlpha(1); // the knight's picture is used again
+    for (const im of this.beetles) im?.setAlpha(1).setCrop(); // the pictures are used again
+    for (const im of this.pits) im?.destroy();
+    this.pits = [];
     this.backdrop.setVisible(!d);
     for (const key of [...this.pieces.keys()]) this.fell(key);
     this.growing.clear();
@@ -170,7 +176,7 @@ class Arena extends Phaser.Scene {
 
   update(time: number, delta: number) {
     this.under.clear(); this.over.clear();
-    for (const h of [...this.heroes, ...this.beetles, ...this.drops, ...this.swords, ...this.shields]) h.setVisible(false);
+    for (const h of [...this.heroes, ...this.beetles, ...this.drops, ...this.swords, ...this.shields]) h?.setVisible(false); // a skeleton still in its grave has no picture
     net?.update(read);
     const s = net?.snap, d = net?.dungeon ?? null;
     if (d !== this.shown) this.place(d);
@@ -190,8 +196,8 @@ class Arena extends Phaser.Scene {
       if (this.exit.texture.key !== look) { this.exit.setTexture(look); beep(open ? 90 : 130, 0.5, open ? 170 : 70, 'sawtooth'); }
     }
     $('minimap').hidden = $('open-map').hidden = !d || !net?.mine || s?.phase === 'over';
-    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.flames(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); const { scrollX: x, scrollY: y } = this.cameras.main; minimap.draw(d, { x, y }, net.mine, s?.dungeon?.opened ?? []); }
-    net?.monsters.forEach((b, i) => (b.kind === 'knight' ? this.knight(i, b, time) : b.kind ? this.forester(i, b, time) : this.beetle(i, b, time)));
+    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.flames(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0 && b.mode !== 'buried'), ...(s?.dungeon?.drops ?? [])]); const { scrollX: x, scrollY: y } = this.cameras.main; minimap.draw(d, { x, y }, net.mine, s?.dungeon?.opened ?? []); }
+    net?.monsters.forEach((b, i) => (b.kind === 'knight' ? this.knight(i, b, time) : b.kind === 'skeleton' ? this.skeleton(i, b, time) : b.kind ? this.forester(i, b, time) : this.beetle(i, b, time)));
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
     hud();
   }
@@ -291,7 +297,7 @@ class Arena extends Phaser.Scene {
   }
 
   forester(i: number, b: Beetle, time: number) {
-    if (b.hp <= 0 || !b.kind || b.kind === 'knight') return;
+    if (b.hp <= 0 || !b.kind || b.kind === 'knight' || b.kind === 'skeleton') return;
     const im = (this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setScale(1 / DETAIL)).setOrigin(0.5, FORESTER.y / FORESTER.h);
     const warn = b.mode === 'ready' || b.mode === 'slam', shake = warn && !calm.matches ? (Math.floor(time / 33) % 2 ? 0.5 : -0.5) : 0, K = FOREST[b.kind];
     const hop = b.kind === 'sporeling' && b.mode === 'charge' ? Math.sin((Math.PI * b.t) / K.chargeTicks) * 7 : b.kind === 'bat' ? 6 + (calm.matches || b.mode === 'charge' ? 0 : Math.sin(time / 160 + i) * 2) : 0, x = snap(b.x) + shake, y = snap(b.y);
@@ -301,6 +307,31 @@ class Arena extends Phaser.Scene {
     this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 7, y + 3, 14, 3);
     if (b.mode === 'slam') this.slam(b);
     this.signs(b, x, y - hop, b.kind === 'bear' ? 18 : 14, time);
+  }
+  skeleton(i: number, b: Beetle, time: number) {
+    const { post, mode, t } = b, still = calm.matches;
+    if (mode === 'buried' || !post) return;
+    const px = (c: number, x: number, y: number, w: number, h: number) => this.over.fillStyle(c).fillRect(snap(x), snap(y), w, h);
+    const climbing = mode === 'rise', up = climbing ? 1 - t / SKELETON.climb : 1; // how much of it is out of the earth
+    if (climbing) for (let k = 0; k < 9; k++) { // loose earth falls aside
+      const at = ((still ? 3 : Math.floor(time / 40)) + k * 5) % 14, a = k * 2.4;
+      px([0x8a8378, 0x5b5854, 0xa39b8c][k % 3], post.x + Math.cos(a) * (3 + at * 0.7), post.y + 2 + Math.sin(a) * 6 - at * (1.3 - at * 0.07) * 1.2, 2, 2);
+    }
+    (this.pits[i] ??= this.add.image(0, 0, 'open-grave').setScale(1 / DETAIL).setDepth(1)).setTexture('open-grave').setPosition(post.x, post.y - 1.5);
+    const im = (this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setScale(1 / DETAIL)), { w, h, x: ax, y: ay } = SKELETON_ART;
+    if (b.hp <= 0) { im.setCrop().setTexture('fallen').setOrigin(0.5).setPosition(snap(b.x), snap(b.y)).setDepth(1.1).setVisible(true); return; } // only bones are left
+    const shake = mode === 'ready' && !still ? (Math.floor(time / 33) % 2 ? 0.5 : -0.5) : 0, x = snap(b.x) + shake, y = snap(b.y), sunk = snap((1 - up) * 24);
+    const pose = mode === 'ready' ? 'up' : mode === 'charge' || (mode === 'rest' && t > SKELETON.rest - 16) ? 'cut' : mode === 'walk' && !still ? Math.floor((time + i * 90) / 210) % 2 : 0;
+    if (b.face === 'left' || b.face === 'right') im.setFlipX(b.face === 'left');
+    im.setTexture(`skeleton-${pose}${b.flash > 3 ? '-white' : ''}`).setOrigin(im.flipX ? 1 - ax / w : ax / w, ay / h).setPosition(x, y + sunk).setVisible(true).setDepth(10 + y / 10);
+    if (climbing) { im.setCrop(0, 0, w, Math.max(1, h - sunk * DETAIL - 6)); return; } // what is still in the earth does not show
+    im.setCrop();
+    this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 7, y + 3, 14, 3);
+    if (mode === 'charge') { // the path of its sword
+      const a = Math.atan2(b.dy, b.dx), done = 1 - t / SKELETON.chargeTicks;
+      for (const [r, wide, alpha] of [[SKELETON.reach - 4, 2, 0.9], [SKELETON.reach - 7, 4, 0.35]]) this.over.lineStyle(wide, 0xd8cfb2, alpha).beginPath().arc(x, y, r, a - 1.05, a - 1.05 + 2.1 * Math.max(0.15, done)).strokePath();
+    }
+    this.signs(b, x, y, 21, time);
   }
   knight(i: number, b: Beetle, time: number) {
     if (b.hp <= 0) return;
@@ -423,6 +454,7 @@ class Arena extends Phaser.Scene {
     else if (type === 'locked') { this.burst({ x: at.x, y: at.y - 8 }, 0xf6e9dc, 'LOCKED', 0, 1400); beep(130, 0.2, 90); }
     else if (type === 'wall') { this.burst(at, 0x86c060, '', 0.004); beep(80, 0.15, 50); }
     else if (type === 'slam') { this.burst(at, 0xd9b080, 'BOOM', 0.015); beep(90, 0.4, 35, 'sawtooth'); }
+    else if (type === 'rise') beep(60, 0.6, 130, 'sawtooth');
     else if (type === 'ready') beep(110, 0.2, 160);
     else if (type === 'charge') beep(160, 0.3, 70, 'sawtooth');
   }

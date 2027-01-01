@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEETLE, FOREST, KNIGHT, beetle, forester, healthFor, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from '../src/shared/beetle.js';
+import { BEETLE, FOREST, KNIGHT, SKELETON, beetle, forester, healthFor, hitBeetle, kindOf, skeleton, stepBeetle, under, type Beetle, type ForestKind } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, solid, move, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
-import { BUSH, CHEST, GATE, REVIVE, Run } from '../src/shared/run.js';
+import { mounds } from '../src/shared/biomes.js';
+import { BUSH, CHEST, GATE, GRAVES, REVIVE, Run } from '../src/shared/run.js';
 import { NetGame } from '../src/client/net.js';
 import { trainer } from './trainer.js';
 
@@ -521,9 +522,9 @@ test('health follows from the XP a monster gives, and only the bear has more tha
 });
 test('most monsters are forest monsters, of every kind, and beetles are few', () => {
   for (let seed = 1; seed <= 100; seed++) {
-    const { monsters, dungeon: { map, start, rooms } } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId), small = monsters.filter(m => m.kind && m.kind !== 'knight');
+    const { monsters, dungeon: { map, start, rooms } } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId), small = monsters.filter(m => m.kind && m.kind !== 'knight' && m.kind !== 'skeleton'), risen = monsters.filter(m => m.kind === 'skeleton').length;
     const beetles = monsters.filter(m => !m.kind).length;
-    assert.ok(beetles >= 2 && beetles <= 3 && small.length >= 10 * beetles, `seed ${seed}: ${beetles} beetles, ${small.length} others`); assert.equal(new Set(small.map(m => m.kind)).size, Object.keys(FOREST).length); assert.equal(monsters.length, 4 * (rooms.length - 1) - beetles + 1);
+    assert.ok(beetles >= 2 && beetles <= 3 && small.length + risen >= 10 * beetles, `seed ${seed}: ${beetles} beetles, ${small.length} others`); assert.equal(new Set(small.map(m => m.kind)).size, Object.keys(FOREST).length); assert.equal(monsters.length, 4 * (rooms.length - 1) - beetles + 1);
     for (const m of small) assert.ok(!solid(map, m.x, m.y) && Math.hypot(m.x - start.x, m.y - start.y) >= 8 * T, `seed ${seed}`);
   }
 });
@@ -534,6 +535,41 @@ test('each forest monster attacks in its own way, and a shield stops it', () => 
     assert.equal(e.type, blocking ? 'block' : 'hurt', kind); assert.equal(modes.has('slam'), kind === 'stumpling' || kind === 'bear');
     assert.equal(p.hp, blocking ? p.max : p.max - m.atk);
   }
+});
+test('a skeleton waits in its grave until you come close, then climbs out, and cannot be hit before', () => {
+  const p = { ...spawn(0, { level: 1, shield: true }), x: 130 - SKELETON.wake - 4, y: 92 }, s = skeleton(130, 92, 1);
+  for (let t = 0; t < 300; t++) assert.equal(stepBeetle(s, p, MAP, t, () => 0), null);
+  assert.equal(s.mode, 'buried'); assert.ok(under(s));
+  p.x += 8;
+  assert.equal(stepBeetle(s, p, MAP, 0, () => 0)?.type, 'rise');
+  for (let t = 0; t < SKELETON.climb - SKELETON.out; t++) { assert.ok(under(s)); stepBeetle(s, p, MAP, t, () => 0); }
+  assert.ok(!under(s)); assert.equal(s.mode, 'rise');
+  for (let t = 0; t < SKELETON.out; t++) stepBeetle(s, p, MAP, t, () => 0);
+  assert.equal(s.mode, 'walk'); assert.deepEqual([s.x, s.y], [130, 92]);
+});
+test('a skeleton swings its sword at what is in front of it, and a shield stops that', () => {
+  for (const blocking of [false, true]) {
+    const p = { ...spawn(0, { level: 1, shield: true }), x: 100, y: 92, blocking }, s = { ...skeleton(130, 92, 1), mode: 'walk' as const };
+    assert.equal(until(s, p, type => type === 'block' || type === 'hurt')!.type, blocking ? 'block' : 'hurt');
+    assert.equal(p.hp, blocking ? p.max : p.max - s.atk); assert.equal(s.mode as string, blocking ? 'stun' : 'rest');
+  }
+  const p = { ...spawn(0, { level: 1, shield: true }), x: 100, y: 92 }, s: Beetle = { ...skeleton(130, 92, 1), mode: 'walk' };
+  until(s, p, type => type === 'charge');
+  p.x = s.x + 14; // behind it
+  for (let t = 0; t < SKELETON.chargeTicks; t++) assert.equal(stepBeetle(s, p, MAP, t, () => 0), null);
+  assert.equal(p.hp, p.max); assert.equal(s.mode, 'rest');
+});
+test('skeletons lie only in graves, away from the start, and none in the castle', () => {
+  let most = 0, all = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const run = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId), { dungeon: d } = run, graves = new Set(mounds(d).map(g => `${g.x},${g.y}`));
+    const found = run.monsters.filter(m => m.kind === 'skeleton');
+    for (const s of found) assert.ok(s.mode === 'buried' && graves.has(`${Math.floor(s.x / T)},${Math.floor(s.y / T)}`) && !solid(d.map, s.x, s.y) && Math.hypot(s.x - d.start.x, s.y - d.start.y) >= GRAVES.clear, `seed ${seed}`);
+    most = Math.max(most, found.length); all += found.length;
+    run.key = true; Object.assign(run.p, d.exit); run.step();
+    assert.ok(run.dungeon.castle && !run.monsters.some(m => m.kind === 'skeleton'));
+  }
+  assert.ok(all / 60 >= 4 && most <= GRAVES.most, `${all / 60} in a dungeon, ${most} at most`);
 });
 test('a body wider than a tree trunk cannot walk through it', () => {
   const hw = 12, hh = 9;

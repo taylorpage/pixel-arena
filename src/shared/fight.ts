@@ -8,7 +8,7 @@ import { MAX_LEVEL, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type 
 export type Phase = 'wait' | 'count' | 'fight' | 'over';
 // The second row happens to monsters only. Those have a place instead of a player, so who is -1.
 export type FightEvent = {
-  type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
+  type: 'rise' | 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
     | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive' | 'slam' | 'cut' | 'coin' | 'key' | 'locked' | 'use'; // use: a usable item, with n as what it gave
   who: number; tick: number; n?: number; x?: number; y?: number; item?: string; rarity?: Rarity;
 };

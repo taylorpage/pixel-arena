@@ -44,18 +44,28 @@ export const KNIGHT = {
   leash: 190,           // he ignores players further than this from his post
 };
 
+// The first of the new enemies. It lies under a burial mound in the cold wood until you come near. Then it climbs out.
+// It walks slowly, lifts its rusty sword and swings at whoever stands in front of it. Alone it is easy, but graves are often close together.
+export const SKELETON = {
+  ...BEETLE, name: 'skeleton', hw: 5, hh: 5, walk: 0.5, weave: 0.1, sight: 170, chargeFrom: 30, firstWait: 12, telegraph: 34, charge: 1.5, chargeTicks: 9, rest: 50,
+  shell: 1, atk: 0.7, xp: 3, heal: 0.18,
+  wake: 46,             // it wakes when you come this close
+  climb: 56, out: 28,   // how long it takes to climb out, and how much of that is left once it is far enough out to be hit
+  reach: 27, arc: 0.5,  // its sword: how far, and how far to the side (0.5 is 60 degrees)
+};
+
 export type Beetle = {
-  kind?: ForestKind | 'knight'; // none: a horned beetle
-  post?: { x: number; y: number }; // where the knight stands guard
+  kind?: ForestKind | 'knight' | 'skeleton'; // none: a horned beetle
+  post?: { x: number; y: number }; // where the knight stands guard, or the grave of a skeleton
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number;
-  mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam'; t: number; dx: number; dy: number; flash: number;
+  mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam' | 'buried' | 'rise'; t: number; dx: number; dy: number; flash: number;
 };
-export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number };
+export type BeetleEvent = { type: 'rise' | 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number };
 
 // 10 health for each XP at level 1, and 3 more with each level. xp: what it gives at level 1.
 export const healthFor = (xp: number, level: number) => xp * (10 + 3 * (level - 1));
-export const kindOf = (b: Beetle) => (b.kind === 'knight' ? KNIGHT : b.kind ? FOREST[b.kind] : BEETLE);
+export const kindOf = (b: Beetle) => (b.kind === 'knight' ? KNIGHT : b.kind === 'skeleton' ? SKELETON : b.kind ? FOREST[b.kind] : BEETLE);
 
 export function beetle(x: number, y: number, level: number): Beetle {
   const hp = healthFor(BEETLE.xp, level);
@@ -75,6 +85,14 @@ export function knight(x: number, y: number, level: number): Beetle {
   return { ...b, kind: 'knight', post: { x, y }, hp, max: hp, atk: Math.round(b.atk * KNIGHT.atk), t: KNIGHT.firstWait };
 }
 
+// At its grave, which is where the middle of the mound is.
+export function skeleton(x: number, y: number, level: number): Beetle {
+  const b = beetle(x, y, level), hp = healthFor(SKELETON.xp, level);
+  return { ...b, kind: 'skeleton', post: { x, y }, hp, max: hp, atk: Math.round(b.atk * SKELETON.atk), mode: 'buried', t: 0 };
+}
+// Nothing can hit it while it is still under the earth.
+export const under = (b: Beetle) => b.mode === 'buried' || (b.mode === 'rise' && b.t > SKELETON.out);
+
 // One tick of one monster, which may hit the player.
 export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: number, random: () => number): BeetleEvent | null {
   const B = kindOf(b), go = (dx: number, dy: number) => move(b, dx, dy, map, B.hw, B.hh);
@@ -86,6 +104,16 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
     if (Math.abs(b.vx) + Math.abs(b.vy) < 0.1) b.vx = b.vy = 0;
   }
   const x = p.x - b.x, y = p.y - b.y, d = Math.hypot(x, y) || 1;
+  if (b.mode === 'buried') {
+    if (d > SKELETON.wake || !sees(map, b, p)) return null;
+    b.mode = 'rise'; b.t = SKELETON.climb;
+    return { type: 'rise' };
+  }
+  if (b.mode === 'rise') {
+    if (!--b.t) { b.mode = 'walk'; b.t = SKELETON.firstWait; }
+    b.face = faceOf(x, y);
+    return null;
+  }
 
   if (b.mode === 'walk') {
     if (d > B.sight || !sees(map, b, p) || (b.post && Math.hypot(p.x - b.post.x, p.y - b.post.y) > KNIGHT.leash)) {
@@ -97,7 +125,7 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
     }
     if (b.t) b.t--;
     b.face = faceOf(x, y);
-    if (d > 26) {
+    if (d > (b.kind === 'skeleton' ? 20 : 26)) {
       const side = Math.sin(tick / (B.weave > 1 ? 14 : 40)) * B.weave; // it weaves a little
       go((x / d - (y / d) * side) * B.walk, (y / d + (x / d) * side) * B.walk);
     }
@@ -118,6 +146,11 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
     if (!b.t) { b.mode = 'charge'; b.t = B.chargeTicks; return { type: 'charge' }; }
   } else if (b.mode === 'charge') {
     const wall = go(b.dx * B.charge, b.dy * B.charge);
+    if (b.kind === 'skeleton') { // a swing of its sword, with one step forward
+      if (!p.safe && d < SKELETON.reach && (x * b.dx + y * b.dy) / d > SKELETON.arc) return strike(b, p);
+      if (!b.t) { b.mode = 'rest'; b.t = B.rest; }
+      return null;
+    }
     if (!p.safe && Math.abs(b.x - p.x) < B.hw + HW + 2 && Math.abs(b.y - p.y) < B.hh + HH + 2) return strike(b, p);
     if (wall) { b.mode = 'stun'; b.t = B.stunWall; return { type: 'wall' }; }
     if (!b.t) { b.mode = 'rest'; b.t = B.rest; }
@@ -151,6 +184,7 @@ export function hitBeetle(b: Beetle, p: Player, times = 1, slay = false) {
   const big = b.mode === 'stun', away = Math.hypot(b.x - p.x, b.y - p.y) || 1, [dx, dy] = p.spin ? [(b.x - p.x) / away, (b.y - p.y) / away] : DIRS[p.face], push = big ? 0.5 : 2.2;
   const n = slay ? b.hp : damage(p.atk * (big || p.spin ? 1 : kindOf(b).shell), b.def) * times;
   b.hp = Math.max(0, b.hp - n); b.flash = 8;
-  if (b.mode !== 'charge') { b.vx = dx * push; b.vy = dy * push; }
+  // A skeleton with its sword up stands firm, or every hit would put you out of its reach.
+  if (b.mode !== 'charge' && !(b.kind === 'skeleton' && b.mode === 'ready')) { b.vx = dx * push; b.vy = dy * push; }
   return { n, big };
 }

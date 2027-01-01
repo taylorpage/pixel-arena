@@ -1,4 +1,5 @@
 // Random dungeons. The same seed always gives the same dungeon, so the server and browser can agree on one.
+import { mounds } from './biomes.js';
 import { T } from './rules.js';
 
 // The forest is a 5 x 5 grid of places, and the castle 3 x 3, each with space for one room, and a gap between places.
@@ -103,10 +104,13 @@ export function makeDungeon(seed: number): Dungeon {
     const start = middle(rooms[0]), exit = { x: middle(last).x, y: (court.y + 0.5) * T };
     const chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every other dead end
     obstruct(tiles, [start, exit, ...chests], exit, [...trails, [court]], seed); // the courtyard stays open
-    return {
+    const forest: Dungeon = {
       seed, castle: false, map: tiles.map(row => row.join('')), rooms: rooms.map(size), ruins: ruins.map(size),
       trails, last: size(last), court, start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed).filter(b => !inside(court, b.x / T, b.y / T)),
     };
+    const graves = new Set(mounds(forest).map(g => `${g.x},${g.y}`)); // nothing grows on a grave
+    forest.bushes = forest.bushes.filter(b => !graves.has(`${Math.floor(b.x / T)},${Math.floor(b.y / T)}`));
+    return forest;
   }
 }
 
