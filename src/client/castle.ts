@@ -2,7 +2,7 @@
 import type { Dungeon } from '../shared/dungeon.js';
 import { T } from '../shared/rules.js';
 import { DETAIL, canvas, pen, shade } from './art.js';
-import { CREEPER, DEEP, DIRT, GRASS, PIECE, TREE, TRUNK, growth, hash, hills, masonry, moss, vine } from './forest.js';
+import { CREEPER, DEEP, DIRT, GRASS, PIECE, TREE, TRUNK, growth, hash, hills, leaves, masonry, moss, vine } from './forest.js';
 
 const TILE = T * DETAIL, STONE = '#8d8a98', DARK = '#15101f', RED = '#a8323e', GOLD = '#e0b84a';
 type Picture = HTMLCanvasElement;
@@ -31,11 +31,12 @@ function root(R: Pen, x: number, y: number, way: number, long: number, n: number
     R('#3a2a28', a, b + 1, w + 1, w); R('#6b4c3a', a, b, w, w); R('#8a664a', a, b, 1, 1);
   }
 }
-function window(R: Pen, cx: number, y: number) {
+function window(R: Pen, cx: number, y: number, dark = false) { // dark: nobody is in, and the glass is broken
+  const glass = dark ? '#1d1830' : '#ffc766';
   [2, 4, 6, 8, 10].forEach((n, i) => R(shade(STONE, 0.3), cx - n / 2 - 2, y + i - 2, n + 4));
   R(shade(STONE, 0.3), cx - 7, y + 3, 14, 17); R(shade(STONE, -0.35), cx - 8, y + 20, 16, 3);
-  [2, 4, 6, 8, 10].forEach((n, i) => R('#ffc766', cx - n / 2, y + i, n)); R('#ffc766', cx - 5, y + 5, 10, 15); R('#ffe7a8', cx - 4, y + 9, 3, 8);
-  R('#5a3b2c', cx - 1, y, 2, 20); R('#5a3b2c', cx - 5, y + 10, 10, 2);
+  [2, 4, 6, 8, 10].forEach((n, i) => R(glass, cx - n / 2, y + i, n)); R(glass, cx - 5, y + 5, 10, 15); R(dark ? '#3a3552' : '#ffe7a8', cx - 4, y + 9, 3, 8);
+  R('#5a3b2c', cx - 1, y, 2, dark ? 13 : 20); R('#5a3b2c', cx - 5, y + 10, dark ? 6 : 10, 2);
 }
 function torch(R: Pen, cx: number, y: number) { // the flame moves, so main.ts draws it
   R('#3a2a2a', cx - 3, y + 8, 6, 3); R('#7a5038', cx - 2, y + 10, 4, 12); R('#4a3030', cx + 1, y + 10, 1, 12);
@@ -47,17 +48,28 @@ export const GATE_FLAMES = [-22, 22].map(x => ({ x, y: -32 })); // from the midd
 // shut: a heavy door with a lock fills the arch, until you come with the key.
 export function gate(shut: boolean) {
   const { R, M, finish } = pen(GATE.w, GATE.h), base = GATE.h - 2, mid = GATE.w / 2;
-  const battlements = (h: number) => (x: number) => (Math.floor(x / 10) % 2 ? h : h - 9);
-  masonry(R, 34, GATE.w - 68, base, battlements(104), 90, 4); // the wall
-  masonry(R, mid - 52, 104, base, battlements(138), 91, 4); // the gatehouse
-  for (const x of [2, GATE.w - 66]) { // round towers, darker to the right
-    masonry(R, x, 64, base, battlements(166), 92, 4);
-    R(shade(STONE, -0.45), x, base - 128, 64, 3); R(shade(STONE, 0.3), x - 1, base - 131, 66, 3);
-    window(R, x + 32, base - 112);
-    banner(R, x + 24, base - 80, 42);
+  // Battlements, as old as the walls inside: some have fallen, all are chipped, and one tower has lost a corner.
+  const battlements = (h: number, n: number) => (x: number) => {
+    const tooth = Math.floor(x / 10), chip = Math.floor(hash(x >> 2, n, 190) * 3), corner = n === 93 ? Math.max(0, Math.floor((x - GATE.w + 30) / 6)) * 5 : 0;
+    return (tooth % 2 && hash(tooth, n, 191) > 0.3 ? h : h - 9) - chip - corner;
+  };
+  const ledge = (x: number, y: number, w: number) => { // a band of stone, broken here and there
+    for (let a = 0; a < w; a += 6) if (hash(x + a, y, 192) > 0.14) { const n = Math.min(6, w - a); R(shade(STONE, 0.3), x + a, y, n, 3); R(shade(STONE, -0.45), x + a, y + 3, n, 3); }
+  };
+  const gap = (x: number, y: number, w: number) => { R('#2a2236', x, y, w, 8); R('#1b1526', x, y, w, 3); }; // where stones fell out
+  const crack = (x: number, y: number, n: number, long: number) => { for (let k = 0; k < long; k++) { R(shade(STONE, -0.6), x, y + k * 3, 1, 3); if (k % 3 === 0) R(shade(STONE, -0.6), x + 1, y + k * 3, 1, 2); x += hash(k, n, 193) < 0.5 ? -1 : 1; } };
+  masonry(R, 34, GATE.w - 68, base, battlements(104, 90), 90, 4); // the wall
+  masonry(R, mid - 52, 104, base, battlements(138, 91), 91, 4); // the gatehouse
+  for (const [x, n] of [[2, 92], [GATE.w - 66, 93]]) { // round towers, darker to the right
+    masonry(R, x, 64, base, battlements(166, n), 92, 4);
+    ledge(x - 1, base - 131, 66);
+    window(R, x + 32, base - 112, true);
+    rag(R, x + 24, base - 80, 46, n);
   }
-  R(shade(STONE, -0.45), mid - 52, base - 112, 104, 3); R(shade(STONE, 0.3), mid - 54, base - 115, 108, 3);
+  ledge(mid - 54, base - 115, 108);
   window(R, mid, base - 106);
+  gap(50, base - 53, 14); gap(88, base - 71, 15); gap(218, base - 35, 15); gap(272, base - 143, 14); gap(232, base - 80, 8);
+  crack(20, base - 126, 1, 15); crack(206, base - 98, 2, 12); crack(264, base - 76, 3, 13);
   // The arch, with a portcullis pulled up into it.
   for (let x = -29; x < 29; x++) { const up = 50 + Math.floor(Math.sqrt(29 * 29 - (x + 0.5) ** 2) * 0.85); R(shade(STONE, hash(Math.floor((x + 29) / 7), 3) * 0.3 + 0.12), mid + x, base - up, 1, up + 1); }
   for (let x = -22; x < 22; x++) {
@@ -78,8 +90,12 @@ export function gate(shut: boolean) {
   }
   for (const side of [-1, 1]) torch(R, mid + side * 44, base - 62);
   M(shade(STONE, -0.2), 2, base - 6, 62, 7); M(shade(STONE, 0.25), 2, base - 7, 62, 1); // the towers' feet
-  moss(R, 34, GATE.w - 68, base, battlements(104), 90); moss(R, 2, 64, base, battlements(166), 92); moss(R, GATE.w - 66, 64, base, battlements(166), 93);
-  for (const [x, n] of [[8, 70], [15, 40], [84, 60], [92, 34], [232, 48], [240, 72], [302, 84], [310, 50]]) vine(R, x, base - 92, n, x);
+  moss(R, mid - 52, 104, base, battlements(138, 91), 91); moss(R, 2, 64, base, battlements(166, 92), 92); moss(R, GATE.w - 66, 64, base, battlements(166, 93), 93);
+  for (const [a, b] of [[67, 107], [213, 253]]) moss(R, a, b - a, base, battlements(104, 90), 90); // only where the wall is not behind something
+  for (const [x, y, way, long, n] of [[303, 146, 1.6, 80, 174], [303, 146, 1.9, 40, 12], [92, 100, 1.7, 74, 92], [90, 100, 1.3, 46, 90]]) root(R, x, base - y, way, long, n); // roots that have come over the top
+  for (const [x, y, n] of [[8, 92, 70], [15, 92, 40], [58, 124, 46], [98, 92, 34], [122, 128, 38], [200, 126, 30], [232, 92, 48], [240, 92, 72], [262, 140, 52], [312, 92, 56]]) vine(R, x, base - y, n, x);
+  for (const [x, y, w] of [[70, 6, 12], [80, 4, 8], [75, 10, 9], [236, 5, 11], [246, 4, 8]]) { R(shade(STONE, 0.05), x, base - y, w, y); R(shade(STONE, 0.4), x, base - y, w, 2); R(shade(STONE, -0.4), x + w - 2, base - y + 2, 2, y - 2); } // fallen stones
+  for (const [x, w, n] of [[9, 11, 0], [25, 8, 1], [60, 9, 2], [96, 7, 3], [224, 8, 4], [264, 10, 5], [300, 8, 6], [311, 10, 7]]) leaves(R, ['#356a42', '#2f6249', '#47703c'][n % 3], x, base - Math.round(w * 0.55), w, w * 0.75, n); // bushes at its foot, clear of the door
   return finish();
 }
 

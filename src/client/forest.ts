@@ -29,7 +29,7 @@ function blob(R: Pen, color: string, cx: number, cy: number, rx: number, ry: num
   }
 }
 // A leafy ball: dark below, light at the top left, with loose leaves over it.
-function leaves(R: Pen, g: string, cx: number, cy: number, rx: number, ry: number, n: number) {
+export function leaves(R: Pen, g: string, cx: number, cy: number, rx: number, ry: number, n: number) {
   blob(R, shade(g, -0.35), cx, cy, rx, ry);
   blob(R, g, cx - 1, cy - ry * 0.16, rx * 0.88, ry * 0.8);
   blob(R, shade(g, 0.16), cx - rx * 0.24, cy - ry * 0.36, rx * 0.5, ry * 0.42);

@@ -4,7 +4,7 @@ Read this first when starting a new session. It holds what the game is, what has
 
 **Status (1 January 2027):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, and monsters, which give XP. Each dungeon is a forest, then a courtyard where a big knight guards the locked castle gate, then the castle with the stairs out. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore.
 
-**Current focus:** the shape of the dungeon, which the developer is changing step by step: side trails, the castle, the courtyard, and the knight at its gate, who was built last and waits for the developer to play him. The stats come after that. The pine forest, the plants to cut and the side trails are approved. Forest monsters and the mini map are built; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
+**Current focus:** the shape and look of the dungeon, which the developer is changing step by step: side trails, the castle, the courtyard, the knight at its gate, who still waits for a verdict, and now how old the castle looks. The stats come after that. The pine forest, the plants to cut and the side trails are approved. Forest monsters and the mini map are built; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
 ## The game
 
@@ -45,7 +45,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | The castle | Asked for by the developer on 1 January 2027: the end of the forest is the gate of a castle, and exploring the castle is the end of the level. Claude's choices, not approved yet: its size, the same monsters as in the forest, health that is not refilled at the gate, no way back, and stairs in the farthest room as the way out |
-| How the castle looks inside | Asked for on 1 January 2027: old, breaking, and taken over by the forest. The developer found the first version too clean, and the second a bit too ruined, so it was dialed back a little, twice. Only the look changed, not the layout |
+| How the castle looks | Asked for on 1 January 2027: old, breaking, and taken over by the forest. The developer found the first version too clean, and the second a bit too ruined, so it was dialed back a little, twice. Then the front was made to look just as old. Only the look changed, not the layout |
 | The courtyard | Asked for by the developer on 1 January 2027: a long way up to the gate, not a maze, so that it feels like coming up to something big. Its length, 34 tiles or about 7 seconds of walking, was Claude's choice |
 | The knight | Asked for by the developer on 1 January 2027: a big knight guards the entrance to the castle, and you must beat him to get the key to its door. The Swift feather gets you in without him. Claude's choices, not approved yet: his look, attacks and strength, that the key must be picked up, and that no other monster starts near him |
 | No other boss | Sid, who waited by the stairs, was removed on 1 January 2027, because the developer did not want him. Do not bring back a boss unless asked. The old code is in git: commit b9d9051 |
@@ -329,10 +329,12 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Everything below is merged into `main`.
 
-**Last change: the castle's inside is overgrown and falling apart,** asked for by the developer on 1 January 2027. Ask:
+**Last change: the front of the castle looks as old as the inside,** asked for by the developer on 1 January 2027: chipped battlements, a broken tower corner, dark tower windows, torn banners, roots and bushes (`gate` in `castle.ts`). The door, lock and torches are unchanged. Ask:
 
-- whether it is right now, after being dialed back twice
-- whether the front of the castle, at the gate, should look as old. It was not changed
+- whether the front is right
+- whether the courtyard should look older too. Its road, side walls and statues are still fairly tidy
+
+**Before that: the castle's inside is old and overgrown.** Merged in `e3283d8`, after the developer had it dialed back twice and then said to commit it.
 
 **Before that: the knight** who guards the castle's gate and has its key. Ask:
 
@@ -346,7 +348,7 @@ Everything below is merged into `main`.
 
 **Before that: the castle,** the second half of each dungeon. Ask:
 
-- whether the castle has the right length and look, and whether it should have its own monsters
+- whether the castle has the right length, and whether it should have its own monsters
 - whether health should be refilled at the gate
 - whether levels now come too fast, because a full dungeon gives about half as much XP again
 
