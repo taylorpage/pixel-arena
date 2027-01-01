@@ -19,6 +19,9 @@ export function hills(x: number, y: number, size: number, n: number, wrap = 1e6)
   return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
 }
 
+const rgb = (color: string) => [1, 3, 5].map(k => parseInt(color.slice(k, k + 2), 16));
+export const GRASS = ['#2f5b40', '#356644', '#3d7048', '#487c4c'].map(rgb), DIRT = ['#4c4a33', '#57523a', '#655d42'].map(rgb), DEEP = rgb('#12241f');
+
 function blob(R: Pen, color: string, cx: number, cy: number, rx: number, ry: number) {
   for (let y = Math.ceil(cy - ry); y < cy + ry; y++) {
     const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - ((y + 0.5 - cy) / ry) ** 2)));
@@ -254,7 +257,7 @@ function curtain(n: number) {
   return finish();
 }
 // Vines that creep over the ground: a few strands that spread from one root, thinner toward their ends.
-const CREEPER = { w: 84, h: 60 };
+export const CREEPER = { w: 84, h: 60 };
 function creeper(n: number) {
   const { R, finish } = pen(CREEPER.w, CREEPER.h), first = hash(n, 1, 24) * 6.28;
   for (let arm = 0; arm < 4; arm++) {
@@ -322,8 +325,6 @@ export function forest(map: readonly string[], ruins: readonly Room[] = [], pain
   const faced = (i: number, j: number) => map[j]?.[i] === '#' && floor(i, j + 1) && castle(i, j + 1, 1) && !floor(i, j - 1) && !floor(i, j - 2);
   const inside = reach((i, j) => map[j][i] !== '.' && !stands(map[j][i])), outside = reach(floor);
 
-  const rgb = (color: string) => [1, 3, 5].map(k => parseInt(color.slice(k, k + 2), 16));
-  const GRASS = ['#2f5b40', '#356644', '#3d7048', '#487c4c'].map(rgb), DIRT = ['#4c4a33', '#57523a', '#655d42'].map(rgb), DEEP = rgb('#12241f');
   const SLABS = ['#6d7274', '#777c7e', '#828688', '#92969a'].map(rgb);
 
   function* piece(left: number, top: number) { // which one, counted in pieces
@@ -461,6 +462,8 @@ export function mist() {
 
 let trees: Picture[][] = [], edging: { bushes: Picture[][]; rock: Picture; log: Picture; toadstools: Picture }, litters: Picture[] = [];
 let faces: Picture[] = [], curtains: Picture[] = [], creepers: Picture[] = [], stones: Picture;
+// For the castle, where the forest has come in.
+export const growth = () => ({ trees, edging, litters, creepers, stones });
 // Draws the parts that every forest is made of. Call it once, before forest().
 export function growForest(): Record<string, Picture> {
   trees = PINES.map((_, kind) => [0, 1, 2, 3].map(far => tree(kind, [0, 0.35, 0.58, 0.72][far])));

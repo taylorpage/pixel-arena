@@ -45,6 +45,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | The castle | Asked for by the developer on 1 January 2027: the end of the forest is the gate of a castle, and exploring the castle is the end of the level. Claude's choices, not approved yet: its size, the same monsters as in the forest, health that is not refilled at the gate, no way back, and stairs in the farthest room as the way out |
+| How the castle looks inside | Asked for on 1 January 2027: old, breaking, and taken over by the forest. The developer found the first version too clean, and the second a bit too ruined, so it was dialed back a little, twice. Only the look changed, not the layout |
 | The courtyard | Asked for by the developer on 1 January 2027: a long way up to the gate, not a maze, so that it feels like coming up to something big. Its length, 34 tiles or about 7 seconds of walking, was Claude's choice |
 | The knight | Asked for by the developer on 1 January 2027: a big knight guards the entrance to the castle, and you must beat him to get the key to its door. The Swift feather gets you in without him. Claude's choices, not approved yet: his look, attacks and strength, that the key must be picked up, and that no other monster starts near him |
 | No other boss | Sid, who waited by the stairs, was removed on 1 January 2027, because the developer did not want him. Do not bring back a boss unless asked. The old code is in git: commit b9d9051 |
@@ -88,7 +89,7 @@ Check these with the developer before building them.
 - [x] **1. Combat room:** one hero, one sword and shield, one monster
 - [x] **2. Online 1v1:** two players on a real server, with fake lag for testing
 - [x] **3. Accounts and character creation:** sign up, sign in, save one character per account
-- [ ] **4. Dungeons:** random rooms, monsters, treasure, a boss, an exit. Started: rooms, hallways, side trails, a castle at the end, monsters, XP, and chests with gear and hearts. Two bosses were built and removed. A knight guards the castle and its key
+- [ ] **4. Dungeons:** random rooms, monsters, treasure, an exit. Started: rooms, hallways, side trails, a castle at the end, monsters, XP, and chests with gear and hearts. Two bosses were built and removed. A knight guards the castle and its key
 - [ ] **5. Progression:** levels, gold, inventory, equipment. Inventory, equipment and levels are done, on the main page; beetles give XP; gold comes from cutting bushes, but nothing in the game spends it yet
 - [ ] **6. Full arena:** wagers, power brackets, matchmaking, rankings
 - [ ] **7. Market and polish:** spending gold, more art, sound, monsters, balancing
@@ -233,7 +234,6 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - Many connected rooms, always with a path to the exit
 - Three monsters: the horned beetle, a fast weak one that attacks in groups, and one that shoots from a distance
 - Chests and drops with gold, weapons, armor and shields
-- A boss room guarding the best chest and the exit
 - The server creates the dungeon and rolls the loot
 - Items, gold and XP are saved on the character. Give loot with `grantItem` in `characters.ts`.
 
@@ -268,6 +268,9 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 - The castle has 6 to 8 rooms on a 3 x 3 grid, straight walls, 10-tile hallways with columns, and up to five hidden passages, made by `wander` like the forest's trails. `furnish` puts columns or pieces of wall in the rooms. No bushes, so no gold there yet.
 - About three monsters for each room after the first, against four in the forest.
 - A bot that always blocks, at level 1 in starter gear, won 20 of 20. It needed about 6 minutes for the forest and 2 for the castle, beating everything, and earned about 145 XP, up from about 93 for the forest alone.
+
+- It looks like a ruin that the forest has taken over, all drawn in `castle()` in `castle.ts` with the forest's own pines, bushes and vines (`growth` in `forest.ts`). `wild` says where grass covers the floor, `crumbled` how much of a wall's front is missing, and `grown` which columns are pines instead. These pines are still `r` tiles, so they stop you like a column. Mist and fireflies are there too.
+- Keep wall tops darker than the grass on the floor, and always draw their edge, or they look like places you can walk.
 
 **The knight** (`KNIGHT` and `knight` in `beetle.ts`, `GATE` in `run.ts`, `knightFrames` in `art.ts`)
 
@@ -326,7 +329,12 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Everything below is merged into `main`.
 
-**Last change: the knight** who guards the castle's gate and has its key. Ask:
+**Last change: the castle's inside is overgrown and falling apart,** asked for by the developer on 1 January 2027. Ask:
+
+- whether it is right now, after being dialed back twice
+- whether the front of the castle, at the gate, should look as old. It was not changed
+
+**Before that: the knight** who guards the castle's gate and has its key. Ask:
 
 - how he looks, and whether he is big enough
 - whether he is too easy or too hard
@@ -409,6 +417,7 @@ Suggested next, not confirmed: stairs and chests that fit the ruins, landmarks s
 
 **Built earlier: item luck.** The developer plans to add more items that use luck. About the master sword, which only Sid gave and which one saved character still has:
 
+- Decided on 1 January 2027: the sword stays, because it helps with testing the game. Do not remove it.
 - Should anything give it again? Its one-hit kills work in dungeons only. In the arena it is a +6 attack sword.
 - "Zelda" is Nintendo's name, so rename the sword before the game goes public.
 

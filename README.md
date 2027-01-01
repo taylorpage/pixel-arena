@@ -13,7 +13,7 @@ Last updated 1 January 2027.
 - Random dungeons: a pine forest that ends at a castle, guarded by a knight who has the key, which you explore to find the way out, with seven kinds of monsters and horned beetles
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Last change:** a big knight guards the castle's gate. Beat him to get the key to its door. Before that, dungeons got longer. Narrow side trails leave the forest's main paths, and the forest ends at a long courtyard and the gate of a castle, which you explore to find the stairs out. The Swift feather, a testing item, now walks through everything. The volcano and both bosses were removed before that.
+**Last change:** the castle looks old inside, with crumbling walls and the forest growing in. Before that, a big knight guards the castle's gate. Beat him to get the key to its door. Before that, dungeons got longer. Narrow side trails leave the forest's main paths, and the forest ends at a long courtyard and the gate of a castle, which you explore to find the stairs out. The Swift feather, a testing item, now walks through everything. The volcano and both bosses were removed before that.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 

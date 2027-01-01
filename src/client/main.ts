@@ -147,7 +147,7 @@ class Arena extends Phaser.Scene {
     this.torches = !d ? [] : d.castle ? (this.woods as ReturnType<typeof castle>).torches : GATE_FLAMES.map(f => ({ x: foot.x + f.x, y: foot.y + f.y }));
     for (const t of this.things) t.destroy();
     this.things = []; this.trees = [];
-    for (const m of this.mist) m.setVisible(!!d && !d.castle);
+    for (const m of this.mist) m.setVisible(!!d);
     if (this.woods) {
       const things = this.woods.things.map(t => ({ ...t, look: courtLook(d!, t.x, t.y) ?? t.look }));
       this.torches.push(...things.filter(t => t.look === 'brazier').map(t => ({ x: t.x, y: t.y + BOWL })));
@@ -186,7 +186,7 @@ class Arena extends Phaser.Scene {
       if (this.exit.texture.key !== look) { this.exit.setTexture(look); beep(open ? 90 : 130, 0.5, open ? 170 : 70, 'sawtooth'); }
     }
     $('minimap').hidden = $('open-map').hidden = !d || !net?.mine || s?.phase === 'over';
-    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); if (!d.castle) this.weather(time); this.flames(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); const { scrollX: x, scrollY: y } = this.cameras.main; minimap.draw(d, { x, y }, net.mine, s?.dungeon?.opened ?? []); }
+    if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.flames(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); const { scrollX: x, scrollY: y } = this.cameras.main; minimap.draw(d, { x, y }, net.mine, s?.dungeon?.opened ?? []); }
     net?.monsters.forEach((b, i) => (b.kind === 'knight' ? this.knight(i, b, time) : b.kind ? this.forester(i, b, time) : this.beetle(i, b, time)));
     this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : '');
     hud();
