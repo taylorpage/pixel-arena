@@ -2,7 +2,7 @@
 
 Read this first when starting a new session. It holds what the game is, what has been decided, what is built, and what comes next.
 
-**Status (1 January 2027):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, and monsters, which give XP. Each dungeon is a forest, then a courtyard, then a castle with the stairs out. There is no boss. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore.
+**Status (1 January 2027):** steps 1 to 3 are built, and the feel of the fighting is approved, both in the arena and against beetles. Saved items, equipment, levelling up and the main page, which belong to step 5, were built early. Dungeons have random rooms, and monsters, which give XP. Each dungeon is a forest, then a courtyard where a big knight guards the locked castle gate, then the castle with the stairs out. Chests hold gear, kept by taking the stairs, or hearts that raise health for that dungeon. Gear can be changed during a dungeon. Dungeons are a dense pine forest, with plants to cut that sometimes leave a small heart or a gold coin. A mini map fills in as you explore.
 
 **Current focus:** the shape of the dungeon, which the developer is changing step by step: side trails, the castle, the courtyard. The stats come after that. The pine forest, the plants to cut and the side trails are approved. Forest monsters and the mini map are built; ask what the developer thinks of them. Mana and the spin attack it pays for are built. Points at level-up are the suggested next step. See [Next session](#next-session). Items, rarity and item luck have their own page: [ITEMS.md](./ITEMS.md).
 
@@ -46,7 +46,8 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
 | The castle | Asked for by the developer on 1 January 2027: the end of the forest is the gate of a castle, and exploring the castle is the end of the level. Claude's choices, not approved yet: its size, the same monsters as in the forest, health that is not refilled at the gate, no way back, and stairs in the farthest room as the way out |
 | The courtyard | Asked for by the developer on 1 January 2027: a long way up to the gate, not a maze, so that it feels like coming up to something big. Its length, 34 tiles or about 7 seconds of walking, was Claude's choice |
-| No boss | Sid, who waited by the stairs, was removed on 1 January 2027, because the developer did not want him. Do not bring back a boss unless asked. The old code is in git: commit b9d9051 |
+| The knight | Asked for by the developer on 1 January 2027: a big knight guards the entrance to the castle, and you must beat him to get the key to its door. The Swift feather gets you in without him. Claude's choices, not approved yet: his look, attacks and strength, that the key must be picked up, and that no other monster starts near him |
+| No other boss | Sid, who waited by the stairs, was removed on 1 January 2027, because the developer did not want him. Do not bring back a boss unless asked. The old code is in git: commit b9d9051 |
 | Item luck | Every item has luck points. The more its bonuses are worth, the lower its luck and the harder it is to find in chests. Worked out, never typed in. See [ITEMS.md](./ITEMS.md#luck) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
 | Blocked sword hit | Briefly staggers the attacker |
@@ -261,12 +262,21 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 **The castle**
 
 - A dungeon has two maps from the same number: `makeDungeon(seed)` is the forest and `makeCastle(seed)` the castle. Both use `layout` for rooms and hallways. `castle` on a `Dungeon`, and in each snapshot, says which one it is.
-- The forest ends in a dead end (`last`) at most one hallway nearer than the farthest room. From there a walled courtyard (`court`, sizes in `COURT`) leads 34 tiles north to the gate, which is the forest's `exit`. A straight road runs through it between fires and statues, with no trees or plants. Nothing is dug for 7 tiles behind the gate, because the picture of the castle stands there. Roaming monsters can be in the courtyard, usually two to four.
+- The forest ends in a dead end (`last`) at most one hallway nearer than the farthest room. From there a walled courtyard (`court`, sizes in `COURT`) leads 34 tiles north to the gate, which is the forest's `exit`. Its door is locked: see **The knight** below. A straight road runs through it between fires and statues, with no trees or plants. Nothing is dug for 7 tiles behind the gate, because the picture of the castle stands there. Roaming monsters can be in the courtyard, but none start within 16 tiles of the gate (`GATE.quiet`).
 - `courtyard` in `castle.ts` paints the road and walls over the forest's ground, and `courtLook` picks a fire or a statue for each `r` tile there.
-- Touching the gate runs `enterCastle` in `run.ts`: a new map, monsters and chests. Health, mana, gear, gold, XP and the second life carry on. Only the castle's stairs call `finish`.
+- Touching the gate with the key, or wearing the feather, runs `enterCastle` in `run.ts`: a new map, monsters and chests. Health, mana, gear, gold, XP and the second life carry on. Only the castle's stairs call `finish`.
 - The castle has 6 to 8 rooms on a 3 x 3 grid, straight walls, 10-tile hallways with columns, and up to five hidden passages, made by `wander` like the forest's trails. `furnish` puts columns or pieces of wall in the rooms. No bushes, so no gold there yet.
 - About three monsters for each room after the first, against four in the forest.
 - A bot that always blocks, at level 1 in starter gear, won 20 of 20. It needed about 6 minutes for the forest and 2 for the castle, beating everything, and earned about 145 XP, up from about 93 for the forest alone.
+
+**The knight** (`KNIGHT` and `knight` in `beetle.ts`, `GATE` in `run.ts`, `knightFrames` in `art.ts`)
+
+- He stands five tiles in front of the gate and runs through `stepBeetle`. He charges from afar, and slams the ground in a red circle up close. His armor lets 60% of damage through unless he is stunned, by a block or a wall.
+- He ignores you more than 190 pixels from his post, and walks back to it. He does not heal.
+- At level 1 he has 120 health, hits for 8 and gives 12 XP. All of it grows with the level, as for other monsters.
+- He drops a `key`, which lies there until you walk over it. `key` in each snapshot says whether you have it. It is gone in the next dungeon.
+- Without the key the gate says LOCKED. With it, the door opens as you come near. With the feather (`phase`) you walk through the shut door.
+- In simulation at levels 1, 5 and 10 in starter gear, fighting only him at full health: a bot that always blocks won 60 of 60, one that blocks 70% of the time 58 or more of 60, and one that only swings none. A fight takes 20 to 35 seconds.
 
 **How dungeons run**
 
@@ -314,11 +324,17 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-Everything below is merged into `main` and pushed.
+Everything below is merged into `main`.
 
-**Last change: the swift feather** now takes you through trees, plants, walls and everything else, so the developer can cross maps faster (`phase` on a player, `glide` and `freeSpot` in `rules.ts`). Claude made it work on castle walls too. Ask whether that is wanted.
+**Last change: the knight** who guards the castle's gate and has its key. Ask:
 
-**Before that: the courtyard** in front of the castle's gate, built on 1 January 2027. The developer wanted it to feel like coming up to something big. Ask whether it is long enough, and whether the monsters in it fit.
+- how he looks, and whether he is big enough
+- whether he is too easy or too hard
+- whether the walk up to him should stay quiet
+
+**Before that: the swift feather** now takes you through trees, plants, walls and everything else, so the developer can cross maps faster (`phase` on a player, `glide` and `freeSpot` in `rules.ts`). Claude made it work on castle walls too. Ask whether that is wanted.
+
+**Before that: the courtyard** in front of the castle's gate, built on 1 January 2027. The developer wanted it to feel like coming up to something big. Ask whether it is long enough, and whether the other monsters in it fit.
 
 **Before that: the castle,** the second half of each dungeon. Ask:
 
@@ -333,7 +349,7 @@ Everything below is merged into `main` and pushed.
 Start here:
 
 - Ask what else they want taken out or changed before suggesting anything new. They said there were things they did not like, and have not named the others.
-- Ask whether dungeons are hard enough without a boss. Test with a weapon other than the master sword, which beats everything in one hit, and without the two testing items.
+- Ask whether dungeons are hard enough. Test with a weapon other than the master sword, which beats everything in one hit, and without the two testing items.
 
 **Built before the side trails: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
 

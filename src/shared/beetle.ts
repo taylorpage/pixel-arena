@@ -36,8 +36,17 @@ export const FOREST = {
 };
 export type ForestKind = keyof typeof FOREST;
 
+// The knight who guards the castle's gate, and has its key. He charges from afar, and up close brings his sword down on everything
+// around him. His armor works like a beetle's shell, so strike while he is stunned. He goes back to his post when you get away.
+export const KNIGHT = {
+  ...BEETLE, name: 'knight', hw: 10, hh: 8, walk: 0.6, weave: 0.2, sight: 130, chargeFrom: 125, firstWait: 70, telegraph: 48, charge: 3.2, chargeTicks: 40,
+  slam: 44, slamTicks: 54, rest: 70, shell: 0.6, atk: 1.2, xp: 12, heal: 0.72,
+  leash: 190,           // he ignores players further than this from his post
+};
+
 export type Beetle = {
-  kind?: ForestKind; // none: a horned beetle
+  kind?: ForestKind | 'knight'; // none: a horned beetle
+  post?: { x: number; y: number }; // where the knight stands guard
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number;
   mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam'; t: number; dx: number; dy: number; flash: number;
@@ -46,7 +55,7 @@ export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block'
 
 // 10 health for each XP at level 1, and 3 more with each level. xp: what it gives at level 1.
 export const healthFor = (xp: number, level: number) => xp * (10 + 3 * (level - 1));
-export const kindOf = (b: Beetle) => (b.kind ? FOREST[b.kind] : BEETLE);
+export const kindOf = (b: Beetle) => (b.kind === 'knight' ? KNIGHT : b.kind ? FOREST[b.kind] : BEETLE);
 
 export function beetle(x: number, y: number, level: number): Beetle {
   const hp = healthFor(BEETLE.xp, level);
@@ -59,6 +68,11 @@ export function beetle(x: number, y: number, level: number): Beetle {
 export function forester(kind: ForestKind, x: number, y: number, level: number): Beetle {
   const b = beetle(x, y, level), K = FOREST[kind], hp = healthFor(K.xp, level);
   return { ...b, kind, hp, max: hp, atk: Math.round(b.atk * K.atk), t: K.firstWait };
+}
+
+export function knight(x: number, y: number, level: number): Beetle {
+  const b = beetle(x, y, level), hp = healthFor(KNIGHT.xp, level);
+  return { ...b, kind: 'knight', post: { x, y }, hp, max: hp, atk: Math.round(b.atk * KNIGHT.atk), t: KNIGHT.firstWait };
 }
 
 // One tick of one monster, which may hit the player.
@@ -74,7 +88,13 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
   const x = p.x - b.x, y = p.y - b.y, d = Math.hypot(x, y) || 1;
 
   if (b.mode === 'walk') {
-    if (d > B.sight || !sees(map, b, p)) return null;
+    if (d > B.sight || !sees(map, b, p) || (b.post && Math.hypot(p.x - b.post.x, p.y - b.post.y) > KNIGHT.leash)) {
+      if (b.post) { // back to his post, to face whoever comes up the road
+        const hx = b.post.x - b.x, hy = b.post.y - b.y, far = Math.hypot(hx, hy);
+        if (far > 1) { go((hx / far) * B.walk, (hy / far) * B.walk); b.face = faceOf(hx, hy); } else b.face = 'down';
+      }
+      return null;
+    }
     if (b.t) b.t--;
     b.face = faceOf(x, y);
     if (d > 26) {

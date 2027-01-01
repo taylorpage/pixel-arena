@@ -207,7 +207,7 @@ test('a dungeon runs on the server, saves XP, and counts as playing', async () =
   await n.connect(URL, headers, 'dungeon');
   for (const where of ['arena', 'dungeon'] as const) await assert.rejects(() => new NetGame().connect(URL, headers, where), { code: 409 });
   const act = trainer(), end = Date.now() + 40_000;
-  const loop = setInterval(() => n.update(() => act(n.dungeon!, n.mine!, n.monsters)), 16);
+  const loop = setInterval(() => n.update(() => act(n.dungeon!, n.mine!, n.monsters, n.snap!.dungeon!.drops)), 16);
   while (!n.snap?.dungeon?.xp && Date.now() < end) { // a bot can fall, so let it try again
     if (n.snap?.phase === 'over') n.rematch();
     await new Promise(r => setTimeout(r, 50));

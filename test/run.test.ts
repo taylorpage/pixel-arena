@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BEETLE, FOREST, beetle, forester, healthFor, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from '../src/shared/beetle.js';
+import { BEETLE, FOREST, KNIGHT, beetle, forester, healthFor, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from '../src/shared/beetle.js';
 import { itemColors } from '../src/client/art.js';
 import { bonus } from '../src/client/gear.js';
 import { ITEMS, SLOTS, itemStats, loadoutOf, luckOf, newRarity, pickLoot, worthOf, slotsFor, type Item, type RunItem } from '../src/shared/items.js';
 import { IDLE, MAP, RULES, T, solid, move, spawn, stepPlayer, xpForLevel, type Input, type Player } from '../src/shared/rules.js';
-import { BUSH, CHEST, REVIVE, Run } from '../src/shared/run.js';
+import { BUSH, CHEST, GATE, REVIVE, Run } from '../src/shared/run.js';
 import { NetGame } from '../src/client/net.js';
 import { trainer } from './trainer.js';
 
@@ -60,7 +60,7 @@ function play(seed: number, level = 1, blocks = true, shield = true) {
   let given = 0, seq = 0; const met = new Set(run.monsters);
   run.onXp = n => { given += n; };
   while (!run.over && run.tick < 60 * 1200) {
-    run.input({ seq: ++seq, view: run.tick, ...act(run.dungeon, run.p, run.monsters) });
+    run.input({ seq: ++seq, view: run.tick, ...act(run.dungeon, run.p, run.monsters, run.drops) });
     run.step();
     for (const b of run.monsters) met.add(b);
     for (const b of run.monsters) assert.ok(!solid(run.dungeon.map, b.x, b.y), `seed ${seed}: a beetle left the floor`);
@@ -72,7 +72,7 @@ test('each beetle gives its XP once, and training wins dungeons', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const { run, given, met } = play(seed), prizes = met.filter(b => b.hp <= 0).reduce((sum, b) => sum + kindOf(b).xp, 0);
     assert.ok(run.over, `seed ${seed} never ended`);
-    assert.equal(run.monsters.length, (run.dungeon.castle ? 3 : 4) * (run.dungeon.rooms.length - 1) - run.monsters.filter(b => !b.kind).length);
+    assert.equal(run.monsters.length, (run.dungeon.castle ? 3 : 4) * (run.dungeon.rooms.length - 1) - run.monsters.filter(b => !b.kind).length + (run.dungeon.castle ? 0 : 1));
     assert.equal(given, prizes); assert.equal(run.earned, given);
     if (run.won) won++;
   }
@@ -108,14 +108,14 @@ test('walking into a chest raises health once, until the dungeon ends', () => {
 function leave(run: Run) {
   for (const castle of [false, true]) {
     assert.deepEqual([run.dungeon.castle, run.over], [castle, false]);
-    run.monsters = []; Object.assign(run.p, run.dungeon.exit); run.step();
+    run.key = true; run.monsters = []; Object.assign(run.p, run.dungeon.exit); run.step();
   }
 }
 test('the gate leads into the castle, and everything you have comes along', () => {
   const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId); let kept = 0;
   run.onEscape = () => { kept++; };
   run.items.push({ id: 'x', key: 'iron-sword', rarity: 'common', slot: null, found: true });
-  Object.assign(run.p, { hp: 17, max: 50, mana: 3 }); run.gold = 2; run.earned = 9; run.cut.add(1); run.monsters = [];
+  Object.assign(run.p, { hp: 17, max: 50, mana: 3 }); run.gold = 2; run.earned = 9; run.cut.add(1); run.key = true; run.monsters = [];
   Object.assign(run.p, run.dungeon.exit); run.step();
   const s = run.snapshot().dungeon!;
   assert.deepEqual([run.over, kept, s.castle, s.seed], [false, 0, true, 3], 'the castle is not the end');
@@ -128,12 +128,54 @@ test('the gate leads into the castle, and everything you have comes along', () =
   for (let t = 0; t < 60; t++) run.step();
   run.again(); assert.equal(run.dungeon.castle, false);
 });
+test('the door of the castle needs the key, which only the knight has', () => {
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), { p, dungeon: { exit } } = run, events: string[] = []; let seq = 0;
+  const step = (input: Partial<Input> = {}) => { run.input({ seq: ++seq, view: run.tick, ...IDLE, ...input }); run.step(); events.push(...run.snapshot().events.map(e => e.type)); };
+  const guard = run.monsters.find(b => b.kind === 'knight')!;
+  run.monsters = []; Object.assign(p, exit);
+  for (let t = 0; t < 30; t++) step();
+  assert.deepEqual([run.dungeon.castle, run.snapshot().dungeon!.key, events.filter(e => e === 'locked').length], [false, false, 1], 'shut, and it says so once');
+  run.monsters = [guard]; guard.hp = 1; Object.assign(p, { x: guard.x, y: guard.y + 25, face: 'up' });
+  for (let t = 0; t < 12; t++) step({ attack: !t });
+  assert.equal(guard.hp, 0); assert.deepEqual(run.drops.map(d => d.kind), ['key']); assert.equal(run.key, false, 'it has to be picked up');
+  Object.assign(p, exit); step(); assert.equal(run.dungeon.castle, false);
+  Object.assign(p, { x: guard.x, y: guard.y }); step();
+  assert.deepEqual([run.key, run.drops.length, events.filter(e => e === 'key').length], [true, 0, 1]);
+  Object.assign(p, exit); step(); assert.equal(run.dungeon.castle, true);
+  for (let t = 0; t < 60; t++) step();
+  run.again(); assert.deepEqual([run.dungeon.castle, run.key], [false, false], 'a new dungeon needs a new key');
+});
+test('the swift feather takes you into the castle past a living knight, without the key', () => {
+  const run = new Run('a', 'Bot', [...STARTER, { id: 'f', key: 'swift-feather', rarity: 'legendary', slot: 'accessory1' }], 0, () => 3, () => 7, newId), { p, dungeon: { exit } } = run, guard = run.monsters.at(-1)!;
+  assert.equal(guard.kind, 'knight');
+  Object.assign(p, { x: exit.x, y: exit.y + 20 * T });
+  for (let seq = 1; seq < 300 && !run.dungeon.castle; seq++) { run.input({ seq, view: run.tick, ...IDLE, y: -1 }); run.step(); }
+  assert.ok(run.dungeon.castle && !run.key && !run.over && guard.hp === guard.max);
+});
+test('the knight stands alone before the gate, and goes back there when you get away', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const { monsters, dungeon: { map, exit, court } } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId), knights = monsters.filter(b => b.kind === 'knight'), [k] = knights;
+    assert.equal(knights.length, 1); assert.deepEqual([k.x, k.y], [exit.x, exit.y + GATE.post]);
+    assert.ok(Math.abs(k.y - exit.y) < 6 * T && monsters.every(b => b === k || b.y < exit.y || b.x < court!.x * T || b.x > (court!.x + court!.w) * T || Math.hypot(b.x - exit.x, b.y - exit.y) >= GATE.quiet), `seed ${seed}: he has company`);
+    assert.ok([-KNIGHT.hw, KNIGHT.hw].every(x => [-KNIGHT.hh, KNIGHT.hh].every(y => !solid(map, k.x + x, k.y + y))));
+  }
+  const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), k = run.monsters.at(-1)!, { map } = run.dungeon, p = { ...run.p, endless: true };
+  for (const side of [-4, 0, 3]) {
+    Object.assign(p, { x: k.post!.x + side * T, y: k.post!.y + 7 * T });
+    let far = 0;
+    for (let t = 0; t < 600; t++) { stepBeetle(k, p, map, t, () => 0); far = Math.max(far, Math.hypot(k.x - k.post!.x, k.y - k.post!.y)); }
+    assert.ok(far > 2 * T, 'he comes for you');
+    p.y += 12 * T;
+    for (let t = 0; t < 1200; t++) stepBeetle(k, p, map, t, () => 0);
+    assert.ok(Math.hypot(k.x - k.post!.x, k.y - k.post!.y) <= 1 && k.face === 'down', `stopped at ${k.x - k.post!.x}, ${k.y - k.post!.y}`);
+  }
+});
 test('the browser changes to the castle together with the server', () => {
   const run = new Run('a', 'Bot', STARTER, 0, () => 3, () => 7, newId), n = new NetGame(), net = n as unknown as { room: unknown; receive(s: unknown): void };
   net.room = { sessionId: 'a', connection: { isOpen: false } };
   net.receive(run.snapshot());
   assert.deepEqual(n.dungeon, run.dungeon);
-  run.monsters = []; Object.assign(run.p, run.dungeon.exit); run.step(); net.receive(run.snapshot());
+  run.key = true; run.monsters = []; Object.assign(run.p, run.dungeon.exit); run.step(); net.receive(run.snapshot());
   assert.ok(n.dungeon!.castle); assert.deepEqual(n.dungeon, run.dungeon);
   assert.deepEqual([n.mine!.x, n.mine!.y], [run.p.x, run.p.y], 'you must appear at the door, not slide there');
   assert.equal(n.monsters.length, run.monsters.length);
@@ -479,9 +521,9 @@ test('health follows from the XP a monster gives, and only the bear has more tha
 });
 test('most monsters are forest monsters, of every kind, and beetles are few', () => {
   for (let seed = 1; seed <= 100; seed++) {
-    const { monsters, dungeon: { map, start, rooms } } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId), small = monsters.filter(m => m.kind);
+    const { monsters, dungeon: { map, start, rooms } } = new Run('a', 'Bot', STARTER, 0, () => seed, () => 7, newId), small = monsters.filter(m => m.kind && m.kind !== 'knight');
     const beetles = monsters.filter(m => !m.kind).length;
-    assert.ok(beetles >= 2 && beetles <= 3 && small.length >= 10 * beetles, `seed ${seed}: ${beetles} beetles, ${small.length} others`); assert.equal(new Set(small.map(m => m.kind)).size, Object.keys(FOREST).length); assert.equal(monsters.length, 4 * (rooms.length - 1) - beetles);
+    assert.ok(beetles >= 2 && beetles <= 3 && small.length >= 10 * beetles, `seed ${seed}: ${beetles} beetles, ${small.length} others`); assert.equal(new Set(small.map(m => m.kind)).size, Object.keys(FOREST).length); assert.equal(monsters.length, 4 * (rooms.length - 1) - beetles + 1);
     for (const m of small) assert.ok(!solid(map, m.x, m.y) && Math.hypot(m.x - start.x, m.y - start.y) >= 8 * T, `seed ${seed}`);
   }
 });

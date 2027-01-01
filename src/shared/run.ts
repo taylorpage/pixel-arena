@@ -1,5 +1,5 @@
 // One player's trip through a dungeon, first the forest and then the castle, as the server sees it. No network code, so tests can run it directly.
-import { BEETLE, FOREST, beetle, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
+import { BEETLE, FOREST, beetle, forester, hitBeetle, kindOf, knight, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
 import { Controls } from './controls.js';
 import { brush, makeCastle, makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
@@ -12,6 +12,9 @@ export const CHEST = { hp: 10, reach: 12, gear: 0.5 };
 // Bushes fall to one hit. Some leave a small heart, which gives back a share of full health, or one gold coin.
 // heart and coin: how often. wide: half a bush. Distances are in pixels.
 export const BUSH = { heart: 0.025, coin: 0.035, heal: 0.1, wide: 7, reach: 12 };
+// The castle's door stays shut without the key, which the knight in front of it drops. post: how far from the door he stands.
+// quiet: no other monster starts closer to the door, so that he fights alone. In pixels.
+export const GATE = { reach: 10, post: 5 * T, quiet: 16 * T };
 export const REVIVE = { hp: 0.5, safe: 90 }; // the share of full health you get up with, and ticks without damage
 
 export class Run {
@@ -22,6 +25,7 @@ export class Run {
   cut = new Set<number>(); // which of the dungeon's bushes
   drops: Drop[] = []; // what they left on the ground
   gold = 0; // picked up here. Like gear, kept only by taking the castle's stairs
+  key = false; // to the castle's door
   items: RunItem[] = []; // everything carried and worn. Changes here are only kept by taking the stairs
   paused = false; // while the player changes gear
   earned = 0; // XP in this dungeon
@@ -34,6 +38,7 @@ export class Run {
   private luck!: () => number; // secret rolls, for chests and bushes
   private thick!: (x: number, y: number) => boolean; // where bushes slow the player
   private started = 0;
+  private knocked = false; // at the shut door, so it says so only once each time you come
   private perks: Perks = NO_PERKS; // from what is worn now
   private revived = false; // only once per dungeon
   private mending = 0; // part of the next point of health from regen
@@ -110,7 +115,8 @@ export class Run {
     });
     this.drops = this.drops.filter(d => {
       if (Math.hypot(p.x - d.x, p.y - d.y) >= BUSH.reach || (d.kind === 'heart' && p.hp >= p.max)) return true; // a heart waits until it is needed
-      if (d.kind === 'heart') this.heal(Math.round(p.max * BUSH.heal)); else { this.gold++; this.emit('coin', -1, 1, d); }
+      if (d.kind === 'heart') this.heal(Math.round(p.max * BUSH.heal));
+      else if (d.kind === 'key') { this.key = true; this.emit('key', -1, undefined, d); } else { this.gold++; this.emit('coin', -1, 1, d); }
       return false;
     });
     this.mending = p.hp < p.max ? this.mending + this.perks.regen / (10 * TPS) : 0;
@@ -134,7 +140,12 @@ export class Run {
       this.emit('revive', 0);
     }
     if (p.hp <= 0) this.finish(false);
-    else if (Math.hypot(p.x - exit.x, p.y - exit.y) < 10) { if (this.dungeon.castle) this.finish(true); else this.enterCastle(); }
+    const near = Math.hypot(p.x - exit.x, p.y - exit.y);
+    if (near > 2 * GATE.reach) this.knocked = false;
+    if (this.over || near >= GATE.reach) return;
+    if (this.dungeon.castle) this.finish(true);
+    else if (this.key || p.phase) this.enterCastle(); // the feather takes you through the shut door too
+    else if (!this.knocked) { this.knocked = true; this.emit('locked', -1, undefined, exit); }
   }
 
   snapshot(): Snapshot {
@@ -142,7 +153,7 @@ export class Run {
       tick: this.tick, phase: this.over ? 'over' : 'fight', t: 0, winner: this.won ? 0 : -1, left: false,
       ids: [this.id], names: [this.name], gear: [gearOf(this.items)], rarity: [gearRarity(this.items)], ready: [false], ack: [this.controls.ack],
       players: [{ ...this.p }], events: this.events,
-      dungeon: { seed: this.dungeon.seed, castle: this.dungeon.castle, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], cut: [...this.cut], drops: [...this.drops], loot: this.loot, gold: this.gold, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
+      dungeon: { seed: this.dungeon.seed, castle: this.dungeon.castle, monsters: this.monsters.map(b => ({ ...b })), opened: [...this.opened], cut: [...this.cut], drops: [...this.drops], loot: this.loot, gold: this.gold, key: this.key, xp: this.earned, total: this.xp, level: levelFor(this.xp) },
     };
     this.events = [];
     return s;
@@ -156,7 +167,7 @@ export class Run {
     this.p.mana = this.p.maxMana = stats(level).mana;
     this.luck = seeded(this.lootSeed());
     this.fill(4);
-    this.gold = 0;
+    this.gold = 0; this.key = this.knocked = false;
     this.over = this.won = this.paused = false; this.earned = 0; this.started = this.tick;
     this.perks = perksOf(this.items); this.revived = false; this.mending = 0;
   }
@@ -184,6 +195,8 @@ export class Run {
     // Many more roam the rest of the map. The kinds take turns, so every dungeon has all of them.
     const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, (each - 1) * places.length - this.monsters.length)];
     this.monsters.push(...small.map(({ x, y }, i) => forester(kinds[i % kinds.length], x, y, level)));
+    const { castle, exit } = this.dungeon;
+    if (!castle) this.monsters.push(knight(exit.x, exit.y + GATE.post, level));
     this.opened = this.dungeon.chests.map(() => false);
     const roll = this.luck, sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
@@ -191,13 +204,14 @@ export class Run {
     this.trail = []; this.struck.clear();
   }
   // More places for monsters, anywhere on the open floor, also in the hallways. They keep away from the start,
-  // the last room and each other.
+  // the last room, the knight and each other.
   private roam(places: { x: number; y: number }[], count: number) {
-    const { map, start, last: den } = this.dungeon, all: { x: number; y: number }[] = [];
+    const { map, start, exit, castle, last: den } = this.dungeon, all: { x: number; y: number }[] = [];
     for (let tries = 0; all.length < count; tries++) {
       const x = Math.floor(this.random() * map[0].length), y = Math.floor(this.random() * map.length);
       if (map[y][x] !== '.' || (x >= den.x && x < den.x + den.w && y >= den.y && y < den.y + den.h)) continue;
       const at = { x: (x + 0.5) * T, y: (y + 0.5) * T }, space = tries < 5000 ? 5 * T : 0; // so it always ends
+      if (!castle && Math.hypot(at.x - exit.x, at.y - exit.y) < GATE.quiet) continue;
       if (Math.hypot(at.x - start.x, at.y - start.y) < 10 * T || [...places, ...all].some(m => Math.hypot(at.x - m.x, at.y - m.y) < space)) continue;
       all.push(at);
     }
@@ -208,6 +222,7 @@ export class Run {
     const kind = kindOf(b), n = Math.round(kind.xp * b.level * (1 + this.perks.xp)), before = levelFor(this.xp);
     this.xp += n; this.earned += n;
     this.emit('dead', -1, n, b);
+    if (b.kind === 'knight') this.drops.push({ x: b.x, y: b.y, kind: 'key' });
     this.p.mana = Math.min(this.p.maxMana, this.p.mana + RULES.manaKill);
     this.heal(Math.round(this.p.max * (kind.heal + this.perks.heal * Math.min(1, kind.xp / BEETLE.xp))) + extra);
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));

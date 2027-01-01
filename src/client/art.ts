@@ -103,7 +103,14 @@ export function chest(opened: boolean) {
 
 // Three pictures: from the front, from behind (no eyes), and white for the moment it is hit.
 // What a cut bush can leave on the ground.
-export function drop(kind: 'heart' | 'coin') {
+export function drop(kind: 'heart' | 'coin' | 'key') {
+  if (kind === 'key') { // to the castle's door
+    const { R, finish } = pen(24, 16), gold = '#f0c84e', dark = shade(gold, -0.35);
+    for (const [y, x, w] of [[2, 4, 5], [3, 2, 9], [4, 2, 9], [5, 1, 11], [6, 1, 11], [7, 1, 11], [8, 2, 9], [9, 2, 9], [10, 4, 5]]) R(gold, x, y, w);
+    R('', 5, 5, 3, 3); R('#fff0b0', 3, 3, 4, 1); R('#fff0b0', 2, 4, 1, 3); R(dark, 4, 10, 5, 1); R(dark, 9, 8, 2, 1); // its ring
+    R(gold, 12, 5, 10, 3); R('#fff0b0', 12, 5, 10, 1); R(dark, 12, 7, 10, 1); for (const [x, h] of [[16, 3], [20, 5]]) { R(gold, x, 8, 2, h); R(dark, x + 1, 8, 1, h); }
+    return finish();
+  }
   const { R, finish } = pen(16, 16), color = kind === 'heart' ? '#e2503f' : '#f0c84e', light = shade(color, 0.55), dark = shade(color, -0.35);
   if (kind === 'heart') {
     for (const [y, x, w] of [[3, 3, 4], [3, 9, 4], [4, 2, 12], [5, 2, 12], [6, 2, 12], [7, 3, 10], [8, 4, 8], [9, 5, 6], [10, 6, 4], [11, 7, 2]]) { R(color, x, y, w); R(dark, x + w - 1, y, 1); }
@@ -235,6 +242,72 @@ export function foresterFrames(): [string, HTMLCanvasElement][] {
   return Object.entries({ sporeling, wolf, bat, spider, boar, bear, stumpling }).flatMap(([kind, draw]) => [0, 1, 2].flatMap(f => {
     const c = draw(f);
     return [[`${kind}-${f}`, c], [`${kind}-${f}-white`, white(c)]] as [string, HTMLCanvasElement][];
+  }));
+}
+
+// x, y: the point that stands on his position.
+export const KNIGHT_ART = { w: 104, h: 176, x: 52, y: 158 };
+// The knight of the castle: black and steel armor, a red cape and plume like the castle's banners, and a sword as tall as he is.
+// guard: he leans on it. 0 and 1: walking. up: about to strike. low: after the blow.
+export function knightFrames(): [string, HTMLCanvasElement][] {
+  const steel = '#8e93a8', iron = '#4b4a63', red = '#a8323e', gold = '#e0b84a', glow = '#ffb03a';
+  type Pose = 'guard' | '0' | '1' | 'up' | 'low';
+  const draw = (back: boolean, pose: Pose) => {
+    const { R, finish } = pen(KNIGHT_ART.w, 124, KNIGHT_ART.h - 124), C = KNIGHT_ART.x, step = pose === '0' ? 2 : pose === '1' ? -2 : 0, o = pose === 'low' ? 6 : 0; // o: he bends down
+    const plate = (x: number, y: number, w: number, h: number, c = steel) => { R(c, x, y, w, h); R(shade(c, 0.4), x, y, w, 2); R(shade(c, 0.2), x, y, 3, h); R(shade(c, -0.35), x + w - 4, y, 4, h); R(shade(c, -0.45), x, y + h - 2, w, 2); };
+    const blade = (x: number, y: number, h: number, down: boolean) => { // y, h: the blade alone
+      const tip = (k: number) => Math.max(0, 4 - k);
+      for (let k = 0; k < h; k++) { const e = tip(down ? h - 1 - k : k), w = 9 - 2 * e; R('#c9cedd', x - 4 + e, y + k, w); R('#ffffff', x - 4 + e, y + k, 2); R('#858aa3', x + 1, y + k, Math.max(1, 4 - e)); R('#6c7189', x, y + k, 1); }
+      const g = down ? y - 5 : y + h; R(gold, x - 12, g, 25, 5); R(shade(gold, 0.5), x - 12, g, 25, 1); R(shade(gold, -0.35), x - 12, g + 4, 25, 1); // the guard
+      const grip = down ? g - 13 : g + 5; R('#5a3040', x - 2, grip, 5, 13); for (const k of [2, 6, 10]) R('#8a4a56', x - 2, grip + k, 5, 1);
+      const end = down ? grip - 5 : grip + 13; R(gold, x - 3, end, 7, 5); R('#e2503f', x - 1, end + 1, 3, 3);
+    };
+    const cape = (from: number, to: number) => { for (let y = from; y < to; y++) { const w = 2 * Math.round(21 + (y - from) * 0.22); R(red, C - w / 2 + (y > 80 ? step : 0), y, w); R(shade(red, -0.35), C + w / 2 - 7 + (y > 80 ? step : 0), y, 7); R(shade(red, 0.18), C - w / 2 + 1 + (y > 80 ? step : 0), y, 3); } };
+    if (!back) cape(48 + o, 106);
+    // Legs and iron shoes
+    for (const side of [0, 1]) {
+      const x = side ? C + 3 : C - 19, lift = (side ? -step : step) > 0 ? 4 : 0;
+      plate(x + 1, 84 + o, 15, 20 - lift - o, iron); plate(x, 88 + o / 2, 17, 8 - lift / 2, steel); // thigh, knee
+      R(shade(iron, -0.1), x - 2, 104 - lift, 20, 8); R(shade(iron, 0.35), x - 1, 104 - lift, 17, 2); R(shade(iron, -0.5), x - 2, 110 - lift, 20, 2);
+    }
+    // Skirt of plates, belt, chest
+    for (let k = 0; k < 3; k++) plate(C - 19 - k, 74 + o + k * 5, 38 + 2 * k, 6, k % 2 ? steel : shade(steel, -0.15));
+    for (let y = 44; y < 74; y++) { const w = 2 * Math.round(21 - Math.max(0, y - 56) * 0.2); R(steel, C - w / 2, y + o, w); R(shade(steel, 0.3), C - w / 2, y + o, 4); R(shade(steel, -0.35), C + w / 2 - 9, y + o, 9); }
+    R(iron, C - 19, 72 + o, 38, 5); R(gold, C - 5, 71 + o, 10, 7); R(shade(gold, 0.5), C - 5, 71 + o, 10, 1); R(shade(gold, -0.4), C - 2, 73 + o, 4, 3);
+    if (!back) { // a red cloth with the castle's crown on it
+      R(red, C - 9, 48 + o, 18, 23); R(shade(red, 0.2), C - 9, 48 + o, 2, 23); R(shade(red, -0.3), C + 6, 48 + o, 3, 23);
+      R(red, C - 8, 78 + o, 16, 17); R(shade(red, -0.3), C + 5, 78 + o, 3, 17); for (let k = 0; k < 8; k++) R(red, C - 8 + k, 95 + o, 16 - 2 * k > 0 ? 1 : 0, 8 - k), R(shade(red, -0.3), C + 7 - k, 95 + o, 1, 8 - k);
+      R(gold, C - 6, 59 + o, 12, 5); for (const k of [-6, -1, 4]) R(gold, C + k, 54 + o, 2, 6); R('#fff0b0', C - 6, 59 + o, 12, 1);
+    }
+    if (back) { cape(44 + o, 106); for (const x of [-12, -2, 9]) R(shade(red, -0.25), C + x, 58 + o, 2, 46 - o); R(gold, C - 20, 44 + o, 40, 3); }
+    // Arms
+    const hands: Record<Pose, [number, number][]> = { guard: [[C - 7, 62], [C + 1, 58]], 0: [[16, 72], [86, 72]], 1: [[16, 72], [86, 72]], up: [[C - 8, 9], [C + 1, 4]], low: [[C - 7, 76], [C + 1, 72]] };
+    const arm = (side: number) => {
+      const [hx, hy] = hands[pose][side], sx = side ? C + 22 : C - 30, sy = 50 + o, n = 14;
+      for (let k = 0; k <= n; k++) { const bend = Math.sin((k / n) * Math.PI) * (pose === '0' || pose === '1' ? 1 : 6) * (side ? 1 : -1); const c = k > 7 ? steel : iron; R(side ? shade(c, -0.2) : c, Math.round(sx + ((hx - sx) * k) / n + bend), Math.round(sy + ((hy - sy) * k) / n), 9, 9); }
+      R(iron, hx, hy, 9, 9); R(shade(iron, 0.35), hx, hy, 9, 2); R(shade(iron, -0.4), hx, hy + 7, 9, 2);
+    };
+    const sword = () => { if (pose === 'guard') blade(C + 1, 74, 38, true); else if (pose === 'low') blade(C + 1, 90, 30, true); else if (pose === 'up') blade(C + 1, -48, 48, false); else blade(90, 22, 48, false); };
+    const shoulders = () => { for (const side of [0, 1]) { const x = side ? C + 15 : C - 33; [10, 14, 17, 18, 18, 18, 18, 18, 18, 18, 18, 16].forEach((w, k) => { const c = side ? shade(steel, -0.15) : steel; R(c, x + 9 - (w >> 1), 40 + o + k, w); R(shade(c, k < 3 ? 0.4 : 0.15), x + 9 - (w >> 1), 40 + o + k, 5); R(shade(c, -0.35), x + 5 + (w >> 1), 40 + o + k, 4); }); R(gold, x + 1, 51 + o, 17, 2); R(shade(steel, 0.5), x + 8, 35 + o, 3, 6); R(steel, x + 7, 38 + o, 5, 3); } }; // with a spike
+    const head = () => {
+      const h = 14 + o;
+      for (const [x, y, w, n] of [[-3, -9, 9, 5], [0, -12, 12, 5], [6, -10, 13, 6], [13, -6, 9, 9], [17, 2, 6, 10], [18, 11, 4, 6]]) { R(red, C + x, h + y, w, n); R(shade(red, 0.25), C + x, h + y, w, 2); R(shade(red, -0.3), C + x + w - 2, h + y + 2, 2, n - 2); } // plume
+      [12, 18, 22, 24, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 24, 24, 22, 20, 18, 14].forEach((w, k) => { R(steel, C - w / 2, h + k, w); R(shade(steel, 0.35), C - w / 2, h + k, 4); R(shade(steel, -0.35), C + w / 2 - 6, h + k, 6); });
+      R(shade(steel, 0.5), C - 1, h - 3, 3, 9); R(shade(steel, -0.3), C - 13, h + 8, 26, 1);
+      if (back) { R(shade(steel, -0.3), C - 1, h + 9, 2, 14); R(iron, C - 9, h + 21, 18, 4); return; }
+      R('#15101f', C - 11, h + 10, 22, 4); R('#15101f', C - 2, h + 10, 4, 12); // a cross of darkness, and his eyes in it
+      for (const x of [-8, 4]) { R(glow, C + x, h + 11, 4, 2); R('#fff0b0', C + x + 1, h + 11, 2, 1); }
+      for (const x of [-8, -5, 4, 7]) R('#15101f', C + x, h + 17, 1, 4); // air holes
+      R(gold, C - 11, h + 9, 22, 1); R(iron, C - 10, h + 23, 20, 3);
+    };
+    if (back) { sword(); arm(0); arm(1); shoulders(); head(); if (pose === 'up') arm(0), arm(1); }
+    else if (pose === 'up') { shoulders(); head(); sword(); arm(0); arm(1); }
+    else { head(); sword(); arm(0); arm(1); shoulders(); }
+    return finish();
+  };
+  return [false, true].flatMap(back => (['guard', '0', '1', 'up', 'low'] as const).flatMap(pose => {
+    const c = draw(back, pose), key = `knight-${back ? 'back' : 'front'}-${pose}`;
+    return [[key, c], [`${key}-white`, white(c)]] as [string, HTMLCanvasElement][];
   }));
 }
 

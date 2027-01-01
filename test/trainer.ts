@@ -1,5 +1,6 @@
 // A bot that hunts beetles: it blocks their charges, strikes while they are stunned, then takes the stairs.
 import type { Beetle } from '../src/shared/beetle.js';
+import type { Drop } from '../src/shared/fight.js';
 import type { Dungeon } from '../src/shared/dungeon.js';
 import { DIRS, IDLE, T, faceOf, sees, type Input, type Player } from '../src/shared/rules.js';
 
@@ -26,14 +27,14 @@ export function trainer(blocks = true) {
     return { ...IDLE, x: Math.max(-1, Math.min(1, (at.x - me.x) / 2)), y: Math.max(-1, Math.min(1, (at.y - me.y) / 2)) };
   }
 
-  return (d: Dungeon, me: Player, monsters: Beetle[]): Input => {
+  return (d: Dungeon, me: Player, monsters: Beetle[], drops: Drop[] = []): Input => {
     tick++;
     // It keeps going for the same beetle until it meets another, or it could dither for ever between two that are equally far.
     const away = (i: number) => Math.hypot(monsters[i].x - me.x, monsters[i].y - me.y);
     const alive = monsters.map((_, i) => i).filter(i => monsters[i].hp > 0).sort((a, b) => away(a) - away(b));
     target = alive.find(i => away(i) <= 100 && sees(d.map, me, monsters[i])) ?? alive.find(i => i === target) ?? alive[0] ?? -1;
     const near = monsters[target];
-    if (!near) return toward(d, me, d.exit);
+    if (!near) return toward(d, me, drops.find(a => a.kind === 'key') ?? d.exit);
     const x = near.x - me.x, y = near.y - me.y, far = Math.hypot(x, y), face = faceOf(x, y), [dx, dy] = DIRS[face];
     // Caught on a corner while it wants to walk: for a while it takes the way that keeps clear of the walls.
     if (tick % 60 === 0) { if (far > 24 && Math.hypot(me.x - was.x, me.y - was.y) < 3) detour = 90; was = { x: me.x, y: me.y }; }

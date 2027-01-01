@@ -28,7 +28,8 @@ function torch(R: Pen, cx: number, y: number) { // the flame moves, so main.ts d
 // The front of the castle. Its lowest row stands on the edge of the floor, and the way in is in the middle.
 const GATE = { w: 320, h: 180 };
 export const GATE_FLAMES = [-22, 22].map(x => ({ x, y: -32 })); // from the middle of its lowest row, in world pixels
-export function gate() {
+// shut: a heavy door with a lock fills the arch, until you come with the key.
+export function gate(shut: boolean) {
   const { R, M, finish } = pen(GATE.w, GATE.h), base = GATE.h - 2, mid = GATE.w / 2;
   const battlements = (h: number) => (x: number) => (Math.floor(x / 10) % 2 ? h : h - 9);
   masonry(R, 34, GATE.w - 68, base, battlements(104), 90, 4); // the wall
@@ -50,6 +51,15 @@ export function gate() {
   }
   R('#6b6878', mid - 21, base - 54, 42, 2);
   for (let k = 0; k < 7; k++) R(['#2a1c2c', '#35232f', '#432c33', '#553838', '#6b473d', '#835a44', '#9c6f4c'][k], mid - 22, base - 20 + k * 3, 44, 3); // light on the floor inside
+  if (shut) {
+    const wood = '#7a4f34', lit = '#3f3a4c';
+    for (let x = -22; x < 22; x++) {
+      const up = 50 + Math.floor(Math.sqrt(22 * 22 - (x + 0.5) ** 2) * 0.85), at = x + 22, plank = Math.floor(at / 7);
+      R(at % 7 === 6 || x === -1 || x === 0 ? shade(wood, -0.55) : shade(wood, hash(plank, 7, 140) * 0.25 - 0.15 + (at % 7 ? 0 : 0.15)), mid + x, base - up, 1, up + 1);
+    }
+    for (const y of [-56, -34, -12]) { R(lit, mid - 22, base + y, 44, 6); R(shade(lit, 0.35), mid - 22, base + y, 44, 1); for (let x = -19; x < 20; x += 6) R('#a7a4b4', mid + x, base + y + 2, 2, 2); } // iron bands
+    R('#3b2a1c', mid - 8, base - 31, 16, 17); R(GOLD, mid - 7, base - 30, 14, 15); R('#fff0b0', mid - 7, base - 30, 14, 2); R(shade(GOLD, -0.35), mid + 4, base - 28, 3, 13); R(DARK, mid - 2, base - 26, 4, 4); R(DARK, mid - 1, base - 23, 2, 5); // the lock
+  }
   for (const side of [-1, 1]) torch(R, mid + side * 44, base - 62);
   M(shade(STONE, -0.2), 2, base - 6, 62, 7); M(shade(STONE, 0.25), 2, base - 7, 62, 1); // the towers' feet
   moss(R, 34, GATE.w - 68, base, battlements(104), 90); moss(R, 2, 64, base, battlements(166), 92); moss(R, GATE.w - 66, 64, base, battlements(166), 93);
