@@ -4,7 +4,7 @@ An online 2D pixel game in the browser. Create a character, train it in random d
 
 ## Where we left off
 
-Last updated 27 December 2026.
+Last updated 1 January 2027.
 
 **Works today**
 
@@ -13,7 +13,7 @@ Last updated 27 December 2026.
 - Random dungeons: a pine forest that ends at a castle, which you explore to find the way out, with seven kinds of monsters and horned beetles
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Last change:** a long courtyard leads up to the castle's gate. Before that, the forest got that castle at its end, as the second half of each dungeon. Just before that, narrow side trails off the main paths. Before that, the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
+**Last change:** dungeons got longer. Narrow side trails leave the forest's main paths, and the forest ends at a long courtyard and the gate of a castle, which you explore to find the stairs out. The Swift feather, a testing item, now walks through everything. The volcano and both bosses were removed before that.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 
