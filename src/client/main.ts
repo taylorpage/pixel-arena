@@ -1,18 +1,16 @@
 import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
-import { BOSSES, angry, kindOf, likeOf, waiting, type Beetle } from '../shared/beetle.js';
-import type { Biome, Dungeon } from '../shared/dungeon.js';
+import { BOSS, FOREST, angry, kindOf, waiting, type Beetle } from '../shared/beetle.js';
+import type { Dungeon } from '../shared/dungeon.js';
 import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, FORESTER, GIANT, HERO, RARITY_COLORS, SID, beetleFrames, blade, bossFrames, chest, drop, foresterFrames, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { BLADE, DETAIL, FORESTER, HERO, RARITY_COLORS, SID, beetleFrames, blade, bossFrames, chest, drop, foresterFrames, heroFrames, itemIcon, room, shield, stairs } from './art.js';
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
 import { MiniMap } from './minimap.js';
 import { NetGame } from './net.js';
-import { LAVA, embers, growVolcano, volcano } from './volcano.js';
-import { lavaBoulder, volcanoFrames, wolfFrames } from './volcano-monsters.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const field = (id: string) => $<HTMLInputElement>(id);
@@ -24,7 +22,6 @@ let net: NetGame | null = null;
 let joining: NetGame | null = null; // still connecting; cleared by signing out
 let characterName = '';
 let shownXp = -1; // in the dungeon's meter
-let biome: Biome = 'forest'; // which kind of dungeon to ask for
 let inDungeon = false; // what the game page shows: a dungeon, or the arena
 
 /* ---- keyboard and mouse ---- */
@@ -96,11 +93,10 @@ class Arena extends Phaser.Scene {
   bushes: Phaser.GameObjects.Image[] = []; drops: Phaser.GameObjects.Image[] = [];
   trees: Phaser.GameObjects.Image[] = []; // those of things that can hide someone
   things: Phaser.GameObjects.Image[] = []; // trees, stumps, boulders and ruins, in a dungeon
-  woods: ReturnType<typeof forest> | ReturnType<typeof volcano> | null = null; lava: Phaser.GameObjects.TileSprite[] = []; pieces = new Map<string, Phaser.GameObjects.Image[]>(); // the parts of the forest near the player
+  woods: ReturnType<typeof forest> | null = null; pieces = new Map<string, Phaser.GameObjects.Image[]>(); // the parts of the forest near the player
   mist: Phaser.GameObjects.TileSprite[] = [];
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
   smelt = ''; toot = 0; // Sid's newest gas, and his last small one
-  rocks: Phaser.GameObjects.Image[] = [];
   banner!: Phaser.GameObjects.Text; giant!: Phaser.GameObjects.Image; title!: Phaser.GameObjects.Text; met = 0; // when the boss first saw the player
   backdrop!: Phaser.GameObjects.Image; exit!: Phaser.GameObjects.Image;
   lastPos = [{ x: 0, y: 0, still: 0 }, { x: 0, y: 0, still: 0 }];
@@ -113,10 +109,8 @@ class Arena extends Phaser.Scene {
     for (const kind of ['heart', 'coin'] as const) this.textures.addCanvas(`drop-${kind}`, drop(kind));
     for (const [frame, c] of beetleFrames()) this.textures.addCanvas(`beetle-${frame}`, c);
     for (const [frame, c] of foresterFrames()) this.textures.addCanvas(frame, c);
-    for (const [who, frames] of [['sid', bossFrames()], ['wolf', wolfFrames()]] as const) for (const [frame, c] of frames) this.textures.addCanvas(`boss-${who}-${frame}`, c);
-    this.textures.addCanvas('lava-boulder', lavaBoulder());
-    this.rocks = [0, 1, 2, 3].map(() => this.add.image(0, 0, 'lava-boulder').setScale(1 / DETAIL).setVisible(false)); // the first is the one he holds
-    this.giant = this.add.image(0, 0, 'boss-sid-front-0').setOrigin(GIANT.x / GIANT.w, GIANT.y / GIANT.h).setScale(1 / DETAIL).setVisible(false);
+    for (const [frame, c] of bossFrames()) this.textures.addCanvas(`boss-${frame}`, c);
+    this.giant = this.add.image(0, 0, 'boss-front-0').setOrigin(SID.x / SID.w, SID.y / SID.h).setScale(1 / DETAIL).setVisible(false);
     this.backdrop = this.add.image(0, 0, 'room').setOrigin(0).setScale(1 / DETAIL);
     for (const [name, c] of Object.entries(growForest())) this.textures.addCanvas(name, c);
     // Shadows of clouds on the ground, and pale mist over everything.
@@ -129,7 +123,7 @@ class Arena extends Phaser.Scene {
     this.shields = [0, 1].map(i => this.add.image(0, 0, this.shield(undefined, i, 'front', 'low')).setScale(1 / DETAIL).setVisible(false));
     this.over = this.add.graphics().setDepth(500);
     this.banner = this.add.text(W / 2, 62, '', { fontFamily: '"Pixelify Sans", monospace', fontSize: '26px', color: '#f6e9dc', stroke: '#1d1024', strokeThickness: 5, resolution: DETAIL }).setOrigin(0.5).setDepth(900).setScrollFactor(0);
-    this.title = this.add.text(W / 2, H - 16, '', { fontFamily: '"Pixelify Sans", monospace', fontSize: '10px', color: '#f6e9dc', stroke: '#1d1024', strokeThickness: 3, resolution: DETAIL }).setOrigin(0.5).setDepth(900).setScrollFactor(0);
+    this.title = this.add.text(W / 2, H - 16, BOSS.name, { fontFamily: '"Pixelify Sans", monospace', fontSize: '10px', color: '#f6e9dc', stroke: '#1d1024', strokeThickness: 3, resolution: DETAIL }).setOrigin(0.5).setDepth(900).setScrollFactor(0);
   }
 
   // Draws a fighter's pictures the first time an outfit is seen. Returns the start of their names.
@@ -158,14 +152,7 @@ class Arena extends Phaser.Scene {
     this.backdrop.setVisible(!d);
     for (const key of [...this.pieces.keys()]) this.fell(key);
     this.growing.clear();
-    const hot = d?.biome === 'volcano';
-    if (hot && !this.lava.length) { // the first volcano
-      for (const [name, c] of [...Object.entries(growVolcano()), ...volcanoFrames()]) this.textures.addCanvas(name, c);
-      this.lava = ['lava-glow', 'lava-crust'].map((name, k) => this.add.tileSprite(0, 0, W, H, name).setOrigin(0).setScrollFactor(0).setTileScale(1 / DETAIL).setDepth(k - 2)); // under the ground
-    }
-    for (const l of this.lava) l.setVisible(hot);
-    this.mist.forEach((m, k) => m.setTint(hot ? [0x140a10, 0x8a5a52][k] : [0x0c2030, 0xdcecd8][k]).setAlpha(hot ? [0.3, 0.12][k] : [0.2, 0.13][k])); // smoke
-    this.woods = d && (hot ? volcano : forest)(d.map, d.ruins);
+    this.woods = d && forest(d.map, d.ruins);
     for (const t of this.things) t.destroy();
     this.things = []; this.trees = [];
     for (const m of this.mist) m.setVisible(!!d);
@@ -177,13 +164,13 @@ class Arena extends Phaser.Scene {
     for (const c of this.chests) c.destroy();
     this.chests = (d?.chests ?? []).map(c => this.add.image(c.x, c.y, 'chest-false').setScale(1 / DETAIL).setDepth(1));
     for (const b of this.bushes) b.destroy();
-    this.bushes = (d?.bushes ?? []).map((b, i) => this.add.image(b.x + (i * 37) % 9 - 4, b.y + (i * 23) % 7 - 3, `${hot ? 'scorch' : 'shrub'}-${(i * 7 + (i >> 2)) % 3}`).setFlipX(i % 2 > 0).setOrigin(0.5, 0.62).setScale(1 / DETAIL).setDepth(10 + b.y / 10));
+    this.bushes = (d?.bushes ?? []).map((b, i) => this.add.image(b.x + (i * 37) % 9 - 4, b.y + (i * 23) % 7 - 3, `shrub-${(i * 7 + (i >> 2)) % 3}`).setFlipX(i % 2 > 0).setOrigin(0.5, 0.62).setScale(1 / DETAIL).setDepth(10 + b.y / 10));
     this.cameras.main.setScroll(0, 0);
   }
 
   update(time: number, delta: number) {
     this.under.clear(); this.over.clear();
-    for (const h of [...this.heroes, ...this.beetles, ...this.drops, ...this.swords, ...this.shields, ...this.rocks, this.giant, this.title]) h.setVisible(false);
+    for (const h of [...this.heroes, ...this.beetles, ...this.drops, ...this.swords, ...this.shields, this.giant, this.title]) h.setVisible(false);
     net?.update(read);
     const s = net?.snap, d = net?.dungeon ?? null;
     if (d !== this.shown) this.place(d);
@@ -192,7 +179,7 @@ class Arena extends Phaser.Scene {
       if (p) this.fighter(i, p, s.gear[i] ?? {}, s.rarity[i]?.weapon, time, s.phase === 'over' && s.winner === (d ? -1 : 1 - i) && p.hp <= 0);
     }
     s?.dungeon?.opened.forEach((opened, i) => this.chests[i]?.setTexture(`chest-${opened}`));
-    for (const i of s?.dungeon?.cut ?? []) this.bushes[i]?.setTexture(d?.biome === 'volcano' ? 'ashes' : 'stubble').setOrigin(0.5).setDepth(1);
+    for (const i of s?.dungeon?.cut ?? []) this.bushes[i]?.setTexture('stubble').setOrigin(0.5).setDepth(1);
     s?.dungeon?.drops.forEach((at, i) => {
       const im = this.drops[i] ??= this.add.image(0, 0, 'drop-coin').setScale(1 / DETAIL), hop = calm.matches ? 0 : Math.abs(Math.sin(time / 260 + at.x)) * 2;
       this.under.fillStyle(0x1b0e20, 0.3).fillRect(at.x - 3, at.y + 3, 6, 2);
@@ -201,8 +188,8 @@ class Arena extends Phaser.Scene {
     $('minimap').hidden = $('open-map').hidden = !d || !net?.mine || s?.phase === 'over';
     if (d && net?.mine) { this.follow(net.mine, d.map); this.grow(); this.weather(time); this.reveal([net.mine, ...net.monsters.filter(b => b.hp > 0), ...(s?.dungeon?.drops ?? [])]); const { scrollX: x, scrollY: y } = this.cameras.main; minimap.draw(d, { x, y }, net.mine, s?.dungeon?.opened ?? [], net.monsters); }
     net?.monsters.forEach((b, i) => (b.boss ? this.boss(b, time) : b.kind ? this.forester(i, b, time) : this.beetle(i, b, time)));
-    const lord = net?.monsters.find(b => b.boss && b.hp > 0), intro = d && this.met && time - this.met < 2200 && lord;
-    this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : intro ? BOSSES[intro.boss!].name : '').setFontSize(intro ? 20 : 26).setY(intro ? 140 : 62);
+    const intro = d && this.met && time - this.met < 2200 && net?.monsters.some(b => b.boss && b.hp > 0);
+    this.banner.setText(s?.phase === 'count' ? String(Math.ceil(s.t / 50)) : intro ? BOSS.name : '').setFontSize(intro ? 20 : 26).setY(intro ? 140 : 62);
     hud();
   }
 
@@ -261,35 +248,9 @@ class Arena extends Phaser.Scene {
       const scale = k ? 1 : 1.5; // in world pixels for each one of the picture
       m.setTileScale(scale).setTilePosition((((scrollX + t * (k ? 7 : 4)) / scale) % MIST), (((scrollY + t * (k ? 2 : 3)) / scale) % MIST));
     });
-    if (this.woods && 'boils' in this.woods) { this.heat(this.woods, t); return; }
     for (const f of fireflies(scrollX, scrollY, W, H, calm.matches ? 0 : time)) {
       this.over.fillStyle(0xf8f08a, 0.22 * f.glow).fillRect(snap(f.x) - 1, snap(f.y) - 1, 3, 3);
       this.over.fillStyle(0xfdf7c0, f.glow).fillRect(snap(f.x), snap(f.y), 1, 1);
-    }
-  }
-
-  // The volcano: moving lava, bubbles that burst, smoke from the vents, and embers and ash in the air. t: in seconds.
-  heat({ boils, vents }: ReturnType<typeof volcano>, t: number) {
-    const { scrollX, scrollY } = this.cameras.main, seen = (p: { x: number; y: number }, more: number) => p.x > scrollX - more && p.x < scrollX + W + more && p.y > scrollY - more && p.y < scrollY + H + more;
-    this.lava.forEach((l, k) => l.setTilePosition((scrollX * DETAIL + Math.floor(t * (k ? 5 : -7))) % LAVA, (scrollY * DETAIL + Math.floor(t * (k ? 3 : 5))) % LAVA));
-    for (const b of boils) {
-      const at = (t / (2.5 + b.n * 4) + b.n * 7) % 1 * 3; // it does something for a third of the time
-      if (at >= 1 || !seen(b, 20)) continue;
-      const x = snap(b.x), y = snap(b.y), r = 1 + at * 4;
-      if (at < 0.6) this.under.fillStyle(0xd4511a).fillEllipse(x, y, r * 2.4, r * 1.7).fillStyle(0xffc94a).fillEllipse(x, y - 0.5, r * 1.8, r * 1.2).fillStyle(0xfff0a0).fillRect(x - 1, snap(y - r * 0.4), 1.5, 1);
-      else this.under.lineStyle(1, 0xffc94a, (1 - at) * 2.5).strokeEllipse(x, y, r * 3.4, r * 2);
-      if (b.n < 0.45 && at > 0.5) for (let k = 0; k < 5; k++) { // drops fly out
-        const u = (at - 0.5) * 2, dx = (k - 2) * 6 * u, up = (14 + (k % 3) * 8) * 4 * u * (1 - u);
-        this.under.fillStyle(k % 2 ? 0xf98f2a : 0xffc94a).fillRect(snap(x + dx), snap(y - up), 2, 2);
-      }
-    }
-    for (const v of vents) if (seen(v, 50)) for (let k = 0; k < 5; k++) {
-      const u = (t / 3.4 + k / 5 + v.x) % 1, size = Math.round(3 + u * 8);
-      this.over.fillStyle(u < 0.12 ? 0xf98f2a : 0x6d5d66, (1 - u) * 0.5).fillRect(snap(v.x + Math.sin(u * 5 + k) * 3 + u * 9 - size / 2), snap(v.y - u * 42 - size / 2), size, size);
-    }
-    for (const e of embers(scrollX, scrollY, W, H, t * 1000)) {
-      if (e.ash) { this.over.fillStyle(0xb8a8a8, 0.55 * e.glow).fillRect(snap(e.x), snap(e.y), 1.5, 1); continue; }
-      this.over.fillStyle(0xf98f2a, 0.25 * e.glow).fillRect(snap(e.x) - 1, snap(e.y) - 1, 3, 3).fillStyle(0xffd98a, e.glow).fillRect(snap(e.x), snap(e.y), 1, 1);
     }
   }
 
@@ -319,48 +280,36 @@ class Arena extends Phaser.Scene {
   forester(i: number, b: Beetle, time: number) {
     if (b.hp <= 0 || !b.kind) return;
     const im = (this.beetles[i] ??= this.add.image(0, 0, 'beetle-front').setScale(1 / DETAIL)).setOrigin(0.5, FORESTER.y / FORESTER.h);
-    const warn = b.mode === 'ready' || b.mode === 'slam', shake = warn && !calm.matches ? (Math.floor(time / 33) % 2 ? 0.5 : -0.5) : 0, K = kindOf(b), like = likeOf(b.kind);
-    const hop = like === 'sporeling' && b.mode === 'charge' ? Math.sin((Math.PI * b.t) / K.chargeTicks) * 7 : like === 'bat' ? 6 + (calm.matches || b.mode === 'charge' ? 0 : Math.sin(time / 160 + i) * 2) : 0, x = snap(b.x) + shake, y = snap(b.y);
-    const frame = warn ? 2 : b.mode === 'charge' || like === 'bat' || (b.mode === 'walk' && net?.mine && Math.hypot(b.x - net.mine.x, b.y - net.mine.y) < K.sight) ? Math.floor((time + i * 90) / (b.mode === 'charge' ? 70 : like === 'bat' ? 120 : 170)) % 2 : 0;
+    const warn = b.mode === 'ready' || b.mode === 'slam', shake = warn && !calm.matches ? (Math.floor(time / 33) % 2 ? 0.5 : -0.5) : 0, K = FOREST[b.kind];
+    const hop = b.kind === 'sporeling' && b.mode === 'charge' ? Math.sin((Math.PI * b.t) / K.chargeTicks) * 7 : b.kind === 'bat' ? 6 + (calm.matches || b.mode === 'charge' ? 0 : Math.sin(time / 160 + i) * 2) : 0, x = snap(b.x) + shake, y = snap(b.y);
+    const frame = warn ? 2 : b.mode === 'charge' || b.kind === 'bat' || (b.mode === 'walk' && net?.mine && Math.hypot(b.x - net.mine.x, b.y - net.mine.y) < K.sight) ? Math.floor((time + i * 90) / (b.mode === 'charge' ? 70 : b.kind === 'bat' ? 120 : 170)) % 2 : 0;
     if (b.face === 'left' || b.face === 'right') im.setFlipX(b.face === 'left'); // up and down keep the side it had
     im.setTexture(`${b.kind}-${frame}${b.flash > 3 ? '-white' : ''}`).setPosition(x, snap(y - hop)).setVisible(true).setDepth(10 + y / 10);
     this.under.fillStyle(0x1b0e20, 0.3).fillRect(x - 7, y + 3, 14, 3);
     if (b.mode === 'slam') this.slam(b);
-    this.signs(b, x, y - hop, like === 'bear' ? 18 : 14, time);
+    this.signs(b, x, y - hop, b.kind === 'bear' ? 18 : 14, time);
   }
   // The circle a slam will reach. It fills up until the blow lands.
   slam(b: Beetle) {
-    const { slam, slamTicks } = kindOf(b); this.ring(b.x, b.y, slam, Math.max(0, 1 - b.t / (slamTicks * (angry(b) ? kindOf(b).angry : 1))));
-  }
-  ring(x: number, y: number, r: number, done: number) {
-    this.under.fillStyle(0xe2503f, 0.25).fillCircle(x, y, r).fillStyle(0xe2503f, 0.35).fillCircle(x, y, r * done).lineStyle(1, 0xff8d7d).strokeCircle(x, y, r);
+    const { slam, slamTicks } = kindOf(b), done = Math.max(0, 1 - b.t / (slamTicks * (angry(b) ? BOSS.angry : 1)));
+    this.under.fillStyle(0xe2503f, 0.25).fillCircle(b.x, b.y, slam).fillStyle(0xe2503f, 0.35).fillCircle(b.x, b.y, slam * done).lineStyle(1, 0xff8d7d).strokeCircle(b.x, b.y, slam);
   }
 
   boss(b: Beetle, time: number) {
     if (b.hp <= 0) return;
     const warn = b.mode === 'ready' || b.mode === 'slam', shake = warn && !calm.matches ? (Math.floor(time / 33) % 2 ? 1 : -1) : 0;
     const x = snap(b.x) + shake, y = snap(b.y), mad = angry(b);
-    // The wolf squats his boulder: at his ease until he sees you, and twice before each throw.
-    const wolf = b.boss === 'wolf', at = wolf ? GIANT : SID, B = kindOf(b), reps = waiting(b) ? time / 500 : b.mode === 'lift' ? (1 - b.t / (B.lift * (mad ? kindOf(b).angry : 1))) * 4 + 1 : 0;
-    const squats = wolf && (waiting(b) || b.mode === 'lift'), low = squats && Math.floor(reps) % 2 === 1 && !(calm.matches && waiting(b));
-    const pose = squats ? (low ? 'low' : 'up') : b.mode === 'slam' ? 'up' : b.mode === 'walk' || b.mode === 'charge' ? Math.floor(time / (b.mode === 'charge' ? 70 : 160)) % 4 : 0;
-    this.giant.setTexture(`boss-${b.boss}-${b.face === 'up' ? 'back' : 'front'}-${pose}${b.flash > 3 ? '-white' : ''}`).setOrigin(at.x / at.w, at.y / at.h).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
-    if (wolf) this.stench([], time); else this.gas(b, time);
+    const pose = b.mode === 'slam' ? 'up' : b.mode === 'walk' || b.mode === 'charge' ? Math.floor(time / (b.mode === 'charge' ? 70 : 160)) % 4 : 0;
+    this.giant.setTexture(`boss-${b.face === 'up' ? 'back' : 'front'}-${pose}${b.flash > 3 ? '-white' : ''}`).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
+    this.gas(b, time);
     if (mad) this.giant.setTint(0xffa090); else this.giant.clearTint();
-    this.under.fillStyle(0x1b0e20, 0.35).fillEllipse(x, y + 4, wolf ? 34 : 46, wolf ? 11 : 13);
-    if (wolf && (squats || b.mode === 'slam')) this.rocks[0].setPosition(x, y - (low ? 42.5 : 48)).setRotation(0).setVisible(true).setDepth(10 + y / 10 + 0.01);
-    b.rocks?.forEach((r, i) => { // in the air: up, over and down onto its circle
-      const u = Math.max(0, Math.min(1, 1 - r.t / B.flight)), rx = r.x + (r.tx - r.x) * u, ry = r.y + (r.ty - r.y) * u, high = 48 * (1 - u) + Math.sin(Math.PI * u) * 46;
-      this.ring(r.tx, r.ty, B.blast, u);
-      this.under.fillStyle(0x1b0e20, 0.35).fillEllipse(rx, ry, 10 + 14 * u, 5 + 6 * u);
-      this.rocks[i + 1]?.setPosition(snap(rx), snap(ry - high)).setRotation(calm.matches ? 0 : Math.floor(u * 12) * 0.5).setVisible(true).setDepth(450);
-    });
+    this.under.fillStyle(0x1b0e20, 0.35).fillEllipse(x, y + 4, 46, 13);
     if (b.mode === 'slam') this.slam(b);
     if (b.mode === 'ready') { this.over.fillStyle(0x1d1024).fillRect(x - 3, y - 56, 6, 14).fillStyle(0xe2503f).fillRect(x - 2, y - 55, 4, 7).fillRect(x - 2, y - 46, 4, 3); }
     if (b.mode === 'stun') this.dizzy(x, y - 40, time);
     // His health along the bottom of the screen, once he has seen you and while you are near.
     if (waiting(b) || !net?.mine || Math.hypot(b.x - net.mine.x, b.y - net.mine.y) > 240) return;
-    this.met ||= time; this.title.setText(BOSSES[b.boss!].name);
+    this.met ||= time;
     const { scrollX, scrollY } = this.cameras.main, left = scrollX + 40, top = scrollY + H - 10;
     this.over.fillStyle(0x1d1024).fillRect(left - 1, top - 1, W - 78, 6).fillStyle(0x4b2d50).fillRect(left, top, W - 80, 4).fillStyle(mad ? 0xff8d3f : 0xe2503f).fillRect(left, top, Math.ceil(((W - 80) * b.hp) / b.max), 4);
     this.title.setVisible(time - this.met >= 2200); // until then it is in big letters
@@ -469,18 +418,17 @@ class Arena extends Phaser.Scene {
   }
 
   monsterEvent({ type, n, item, rarity = 'common' }: FightEvent, at: { x: number; y: number }) {
-    const bits = this.shown?.biome === 'volcano' ? 0xf98f2a : 0x86c060; // what flies off plants and walls
     if (type === 'hit') { this.burst(at, 0xffffff, `${n}`, 0); beep(200, 0.12, 90); }
     else if (type === 'crack') { this.burst(at, 0xf8e26a, `${n}`, 0.004); beep(260, 0.16, 90); }
     else if (type === 'crit') { this.burst(at, 0xffb14a, `${n}!`, 0.008); beep(340, 0.2, 90); }
     else if (type === 'dead') { this.burst(at, 0xa57ae0, `+${n} XP`, 0.008); beep(300, 0.4, 900); }
     else if (type === 'loot' && item) this.found(at, item, rarity);
     else if (type === 'chest') { this.burst(at, 0xff9ab0, `+${n} MAX HEALTH`, 0); beep(500, 0.4, 1200, 'triangle'); }
-    else if (type === 'cut') { this.burst(at, bits, '', 0); beep(700, 0.07, 250, 'triangle'); }
+    else if (type === 'cut') { this.burst(at, 0x86c060, '', 0); beep(700, 0.07, 250, 'triangle'); }
     else if (type === 'coin') { this.burst(at, 0xf0c84e, `+${n} GOLD`, 0); beep(990, 0.18, 1320); }
-    else if (type === 'wall') { this.burst(at, bits, '', 0.004); beep(80, 0.15, 50); }
-    else if (type === 'slam' && net?.monsters.some(b => b.boss === 'sid' && Math.hypot(b.x - at.x, b.y - at.y) < 6)) return; // gas() shows his
-    else if (type === 'slam') { this.burst(at, this.shown?.biome === 'volcano' ? 0xf98f2a : 0xd9b080, 'BOOM', 0.015); beep(90, 0.4, 35, 'sawtooth'); }
+    else if (type === 'wall') { this.burst(at, 0x86c060, '', 0.004); beep(80, 0.15, 50); }
+    else if (type === 'slam' && net?.monsters.some(b => b.boss && Math.hypot(b.x - at.x, b.y - at.y) < 6)) return; // gas() shows his
+    else if (type === 'slam') { this.burst(at, 0xd9b080, 'BOOM', 0.015); beep(90, 0.4, 35, 'sawtooth'); }
     else if (type === 'ready') beep(110, 0.2, 160);
     else if (type === 'charge') beep(160, 0.3, 70, 'sawtooth');
   }
@@ -519,7 +467,7 @@ function hud() {
       renderXp(total, $('dungeon-xp-bar'), $('dungeon-xp-text'));
     }
     const count = (n: number, what: string) => `${n || 'no'} ${what}${n === 1 ? '' : 's'}`;
-    $('dungeon-seed').textContent = `${s.dungeon.biome === 'volcano' ? 'Volcano' : 'Forest'} number ${seed}. Still to find: ${monsters.some(b => b.boss && b.hp > 0) ? 'the boss, ' : ''}${count(monsters.filter(b => b.hp > 0 && !b.boss).length, 'monster')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
+    $('dungeon-seed').textContent = `Dungeon number ${seed}. Still to find: ${monsters.some(b => b.boss && b.hp > 0) ? 'the boss, ' : ''}${count(monsters.filter(b => b.hp > 0 && !b.boss).length, 'monster')}, ${count(opened.filter(o => !o).length, 'chest')} and the stairs.`;
     $('dungeon-loot').textContent = !items ? 'No gear or gold found yet.'
       : s.phase !== 'over' ? `Carrying: ${items}. Take the stairs to keep it.` : s.winner === 0 ? `Kept: ${items}.` : `Lost: ${items}.`;
     if (s.phase !== 'over') { show('', '', ''); return; }
@@ -603,7 +551,7 @@ async function play() {
   joining = n;
   show('Connecting', '', '');
   try {
-    await n.connect(SERVER, undefined, inDungeon ? 'dungeon' : 'arena', biome);
+    await n.connect(SERVER, undefined, inDungeon ? 'dungeon' : 'arena');
     if (joining !== n) { void n.leave(); return; }
     joining = null; net = n;
   } catch (e) {
@@ -642,8 +590,7 @@ function openGame(dungeon: boolean) {
   game.scale.refresh();
 }
 $('enter-arena').onclick = () => { openGame(false); $('go').focus(); };
-for (const [id, where] of [['enter-dungeon', 'forest'], ['enter-volcano', 'volcano']] as const) $(id).onclick = () => {
-  biome = where;
+$('enter-dungeon').onclick = () => {
   audio ??= new AudioContext(); void audio.resume();
   openGame(true);
   void play();

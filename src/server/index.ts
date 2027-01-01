@@ -4,7 +4,6 @@ import { defineRoom, defineServer, ErrorCode, Room, ServerError, type Client } f
 import { accountFromCookie, configureAuthRoutes, isAllowedClientOrigin } from './auth.js';
 import { addXp, saveFight, saveRun } from './characters.js';
 import { closeDatabase, initializeDatabase } from './database.js';
-import { BIOMES } from '../shared/dungeon.js';
 import { Fight } from '../shared/fight.js';
 import { gearOf, gearRarity, loadoutOf, type Character, type Slot } from '../shared/items.js';
 import { TPS } from '../shared/rules.js';
@@ -104,10 +103,10 @@ class DungeonRoom extends PlayRoom {
       if (this.run.tick % 2 === 0) this.broadcast('snap', this.run.snapshot());
     }, TPS);
   }
-  onJoin(client: Client, options: { biome?: unknown } | undefined, character: Character) {
+  onJoin(client: Client, _options: unknown, character: Character) {
     this.claim(client, character);
     this.run = new Run(client.sessionId, character.name, character.items, character.xp,
-      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32), randomUUID, process.env.BOSS !== 'off', BIOMES.find(b => b === options?.biome));
+      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32), randomUUID, process.env.BOSS !== 'off');
     this.run.onXp = amount => {
       this.saving = this.saving.then(() => addXp(character.id, amount)).catch(error => console.error('Could not save XP.', error));
     };

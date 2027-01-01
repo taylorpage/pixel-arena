@@ -10,12 +10,10 @@ Last updated 27 December 2026.
 
 - Accounts, one character each, levels, gear and a backpack, all saved
 - The arena: online 1v1 in real time
-- Two kinds of random dungeon, chosen on the main page:
-  - The pine forest, with seven kinds of monsters, horned beetles, and Sid, a fat man in a robe whose farts leave clouds that hurt
-  - The volcano, with lava that burns, seven monsters of its own, beetles, and Fenrir, a wolf who squats lava boulders and throws them
+- Random dungeons in a pine forest, with seven kinds of monsters, horned beetles, and Sid, a fat man in a robe whose farts leave clouds that hurt
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Built last:** the volcano, then Fenrir, then Sid's robe and gas. None has been judged by playing yet: how much the lava and the gas hurt, how hard Fenrir is, and whether he should drop something of his own.
+**Built last:** Sid's robe and gas. Not judged by playing yet: how much the gas hurts. A volcano with its own boss was built before that and then removed, because the developer did not like it.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 
@@ -34,7 +32,7 @@ You need Node.js 22 or newer.
 Open http://localhost:5173, create an account with an email and a password of at least 12 characters, then create a character. Accounts use a seven-day session cookie; characters start at level 1 and are saved in PostgreSQL. Email verification and password recovery are not implemented yet.
 
 To test a fight, sign in with two accounts in separate browser profiles, open both pages side by side, press **Enter the arena** and then **Find a fight** in each. Keep both windows visible, because browsers pause hidden tabs. Click a window to control its fighter.
-To explore a dungeon, press **Explore the pine forest** or **Explore the volcano**. The controls are listed below the game.
+To explore a dungeon, press **Explore a random dungeon**. The controls are listed below the game.
 
 The **Fake lag** slider works during a fight, and each window has its own.
 
@@ -48,7 +46,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/client/gear.ts` | Slots, backpack and stats, on the main page and in the dungeon's gear menu |
 | `src/shared/run.ts` | A trip through a dungeon as the server sees it: monsters, hits, XP, bushes, gold |
 | `src/shared/beetle.ts` | Every monster and both bosses: behaviour, stats and tuning numbers |
-| `src/shared/dungeon.ts` | Random rooms, hallways, trees, bushes and lava from a seed |
+| `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed |
 | `src/shared/controls.ts` | Checks and queues a player's inputs, and stops speed hacks |
 | `src/server/index.ts` | Colyseus rooms (arena and dungeon) and account API |
 | `src/server/auth.ts` | Email/password accounts, sessions and character creation |
@@ -60,8 +58,6 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the game page |
 | `src/client/art.ts` | The hero, gear, forest monsters and Sid |
 | `src/client/forest.ts` | How the pine forest looks |
-| `src/client/volcano.ts` | How the volcano looks |
-| `src/client/volcano-monsters.ts` | The volcano's monsters and Fenrir |
 | `src/client/minimap.ts` | The dungeon's map |
 
 ## How lag is hidden

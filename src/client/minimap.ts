@@ -1,15 +1,12 @@
 // The map in the corner of a dungeon. It shows only places that have been on screen, and fills in as you explore.
 // The small one is round (style.css cuts it). The large one is not, because it shows the whole dungeon at once.
 import { waiting, type Beetle } from '../shared/beetle.js';
-import type { Biome, Dungeon } from '../shared/dungeon.js';
+import type { Dungeon } from '../shared/dungeon.js';
 import { DIRS, H, T, W, type Player } from '../shared/rules.js';
 
 const SMALL = { w: 46, h: 46 }, DOT = 4; // the part of the map in the corner, in tiles, and the size of a tile
-const GROUND: Record<Biome, Record<string, string>> = { // half tiles count as edge
-  forest: { '.': '#6f9a58', t: '#3d6b43', o: '#8d8a78', r: '#b9b3bd', edge: '#2f6b4a' },
-  volcano: { '.': '#8a727a', t: '#54424c', o: '#5f4d57', r: '#c9bcc4', l: '#f98f2a', edge: '#a83c1c' },
-};
-const DARK = '#1d1024';
+const GROUND: Record<string, string> = { '.': '#6f9a58', t: '#3d6b43', o: '#8d8a78', r: '#b9b3bd' }; // half tiles count as edge
+const EDGE = '#2f6b4a', DARK = '#1d1024';
 
 export class MiniMap {
   large = false;
@@ -22,11 +19,11 @@ export class MiniMap {
   draw(d: Dungeon, view: { x: number; y: number }, me: Player, opened: boolean[], monsters: Beetle[]) {
     const w = d.map[0].length, h = d.map.length;
     if (d !== this.dungeon) { this.dungeon = d; this.seen.clear(); this.land.width = w; this.land.height = h; this.large = false; }
-    this.explore(d, view.x + W / 2, view.y + H / 2);
+    this.explore(d.map, view.x + W / 2, view.y + H / 2);
 
     const c = this.canvas, size = this.large ? { w, h } : SMALL;
     if (c.width !== size.w * DOT || c.height !== size.h * DOT) { c.width = size.w * DOT; c.height = size.h * DOT; }
-    c.classList.toggle('large', this.large); c.classList.toggle('volcano', d.biome === 'volcano');
+    c.classList.toggle('large', this.large);
     const x = c.getContext('2d')!, at = (v: number) => Math.round((v / T) * DOT);
     const left = this.large ? 0 : at(me.x) - c.width / 2, top = this.large ? 0 : at(me.y) - c.height / 2;
     x.clearRect(0, 0, c.width, c.height);
@@ -59,13 +56,13 @@ export class MiniMap {
   }
 
   // Adds what is on screen now. The corners are a little round, so the end of what you know is not a hard rectangle.
-  private explore({ map, biome }: Dungeon, cx: number, cy: number) {
+  private explore(map: string[], cx: number, cy: number) {
     const x = this.land.getContext('2d')!, w = map[0].length, tx = cx / T - 0.5, ty = cy / T - 0.5, rx = W / T / 2 + 1, ry = H / T / 2 + 1;
     for (let j = Math.max(0, Math.ceil(ty - ry)); j <= Math.min(map.length - 1, ty + ry); j++) for (let i = Math.max(0, Math.ceil(tx - rx)); i <= Math.min(w - 1, tx + rx); i++) {
       if (this.seen.has(j * w + i) || ((i - tx) / rx) ** 4 + ((j - ty) / ry) ** 4 > 1) continue;
       this.seen.add(j * w + i);
       const beside = [-1, 0, 1].some(b => [-1, 0, 1].some(a => (map[j + b]?.[i + a] ?? '#') !== '#'));
-      const color = GROUND[biome][map[j][i]] ?? (beside ? GROUND[biome].edge : '');
+      const color = GROUND[map[j][i]] ?? (beside ? EDGE : '');
       if (color) { x.fillStyle = color; x.fillRect(i, j, 1, 1); } // deep forest stays empty
     }
   }

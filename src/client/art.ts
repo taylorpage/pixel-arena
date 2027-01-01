@@ -134,7 +134,7 @@ export function beetleFrames(): [string, HTMLCanvasElement][] {
 }
 
 // The same picture, all in white, for the moment it is hit.
-export const white = (from: HTMLCanvasElement) => {
+const white = (from: HTMLCanvasElement) => {
   const { c, x } = canvas(from.width, from.height);
   x.drawImage(from, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
   return c;
@@ -238,9 +238,9 @@ export function foresterFrames(): [string, HTMLCanvasElement][] {
   }));
 }
 
-// x, y: the point that stands on a boss's position. GIANT is the wolf, and Sid is wider.
-export const GIANT = { w: 76, h: 90, x: 38, y: 78 }, SID = { w: 108, h: 90, x: 54, y: 78 };
-// Sid, the boss of the forest: a very fat man in a plush robe and slippers, with black hair and a beard. up: he squeezes, before a fart.
+// x, y: the point that stands on his position.
+export const SID = { w: 108, h: 90, x: 54, y: 78 };
+// Sid, the boss: a very fat man in a plush robe and slippers, with black hair and a beard. up: he squeezes, before a fart.
 export function bossFrames(): [string, HTMLCanvasElement][] {
   const hair = '#17121f', shine = '#40395a', robe = '#8a2f52', plush = '#efe2cf', slipper = '#e79ab0';
   const draw = (back: boolean, step: number, up: boolean) => {

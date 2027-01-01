@@ -7,13 +7,9 @@ import { T } from './rules.js';
 const GRID = 5, PLACE = { w: 20, h: 16 }, ROOM = { w: 15, h: 13 }, WIDE = 10, GAP = WIDE + 4, EDGE = 2; // ROOM: the smallest one
 const BUSHY = 0.085; // the share of floor tiles where a group of bushes starts
 const WOODED = 9; // one tree, stump or boulder for about this many floor tiles, as far as there is space
-const POOLS = 150; // one pool of lava for about this many floor tiles, in a volcano
 type Point = { x: number; y: number };
 export type Room = Point & { w: number; h: number }; // in tiles
-// Both kinds of dungeon have the same rooms and hallways. A volcano also has pools of lava, and looks different.
-export const BIOMES = ['forest', 'volcano'] as const;
-export type Biome = (typeof BIOMES)[number];
-export type Dungeon = { seed: number; biome: Biome; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[] }; // ruins: the rooms where a castle stood. start, exit, chests and bushes are in pixels
+export type Dungeon = { seed: number; map: string[]; rooms: Room[]; start: Point; exit: Point; chests: Point[]; bushes: Point[]; ruins: Room[] }; // ruins: the rooms where a castle stood. start, exit, chests and bushes are in pixels
 
 // A small seeded generator (mulberry32). Returns numbers from 0 up to 1, like Math.random.
 export function seeded(seed: number) {
@@ -27,7 +23,7 @@ export function seeded(seed: number) {
 }
 
 // 10 to 14 rooms joined by hallways. You start in one, and the stairs are in the one the most hallways away.
-export function makeDungeon(seed: number, biome: Biome = 'forest'): Dungeon {
+export function makeDungeon(seed: number): Dungeon {
   const random = seeded(seed), int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
   const tiles = Array.from({ length: 2 * EDGE + GRID * PLACE.h + (GRID - 1) * GAP }, () =>
     Array<string>(2 * EDGE + GRID * PLACE.w + (GRID - 1) * GAP).fill('#'));
@@ -79,10 +75,9 @@ export function makeDungeon(seed: number, biome: Biome = 'forest'): Dungeon {
   const old = seeded(seed ^ 0x71c9b3d5), ruins = rooms.filter((r, i) => i && (old() < 0.35 || r === last)); // always around the stairs
   soften(tiles, rooms, ruins, seed);
   const start = middle(rooms[0]), exit = middle(last), chests = rooms.slice(1).filter(r => r.halls === 1 && r !== last).map(middle); // one at every dead end
-  if (biome === 'volcano') melt(tiles, [start, exit, ...chests], seed);
   obstruct(tiles, [start, exit, ...chests], exit, seed);
   return {
-    seed, biome, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })), ruins: ruins.map(({ x, y, w, h }) => ({ x, y, w, h })),
+    seed, map: tiles.map(row => row.join('')), rooms: rooms.map(({ x, y, w, h }) => ({ x, y, w, h })), ruins: ruins.map(({ x, y, w, h }) => ({ x, y, w, h })),
     start, exit, chests, bushes: sprout(tiles, [start, exit, ...chests], seed),
   };
 }
@@ -152,22 +147,6 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
     const near = (n: number, ok: (a: number, b: number) => boolean) => every(2 * n + 1, i => every(2 * n + 1, j => ok(x + i - n, y + j - n)));
     if (!near(1, (a, b) => at(a, b) === '.') || !near(2, (a, b) => inRoom(a, b) || at(a, b) !== '.') || !near(4, (a, b) => at(a, b) !== 'o' && at(a, b) !== 'r')) continue;
     tiles[y][x] = 'o'; left--;
-  }
-}
-
-// Pools of lava, each a short row of round spots. Two tiles of dry floor stay around every pool, so there is always a way past.
-function melt(tiles: string[][], clear: Point[], seed: number) {
-  const random = seeded(seed ^ 0x19d3f0b7), floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' ? [[x, y]] : [])));
-  for (let left = Math.round(floor.length / POOLS), tries = floor.length; left > 0 && tries > 0; tries--) {
-    const [x, y] = floor[Math.floor(random() * floor.length)], way = random() * Math.PI, long = Math.floor(random() * 4), r = 0.8 + random() * 1.1, pool: number[][] = [];
-    for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
-      const along = Math.max(0, Math.min(long, i * Math.cos(way) + j * Math.sin(way)));
-      if (Math.hypot(i - along * Math.cos(way), j - along * Math.sin(way)) <= r) pool.push([x + i, y + j]);
-    }
-    const free = pool.every(([a, b]) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (tiles[b + j]?.[a + i] !== '.') return false; return true; });
-    if (!free || pool.some(([a, b]) => clear.some(c => Math.hypot(c.x - (a + 0.5) * T, c.y - (b + 0.5) * T) < 5 * T))) continue;
-    for (const [a, b] of pool) tiles[b][a] = 'l';
-    left--;
   }
 }
 

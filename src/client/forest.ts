@@ -1,25 +1,25 @@
-// The forest: how most dungeons look. volcano.ts has the other kind, and shares some of this. Drawn from the map and its ruined rooms alone, so the same dungeon always looks the same.
+// The forest: how dungeons look. Drawn from the map and its ruined rooms alone, so the same dungeon always looks the same.
 import type { Room } from '../shared/dungeon.js';
 import { T, solid } from '../shared/rules.js';
 import { DETAIL, canvas, pen, shade } from './art.js';
 
 const TILE = T * DETAIL;
-export type Picture = HTMLCanvasElement;
-export type Pen = ReturnType<typeof pen>['R'];
+type Picture = HTMLCanvasElement;
+type Pen = ReturnType<typeof pen>['R'];
 
-export const hash = (x: number, y: number, n = 0) => { // from 0 up to 1, always the same for the same place
+const hash = (x: number, y: number, n = 0) => { // from 0 up to 1, always the same for the same place
   let h = Math.imul(x + 71, 374761393) ^ Math.imul(y + 13, 668265263) ^ Math.imul(n + 5, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 // Smooth random hills from 0 to 1, each about size pixels wide. wrap: how many of them until it repeats.
-export function hills(x: number, y: number, size: number, n: number, wrap = 1e6) {
+function hills(x: number, y: number, size: number, n: number, wrap = 1e6) {
   const i = Math.floor(x / size), j = Math.floor(y / size), u = x / size - i, v = y / size - j;
   const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (p: number, q: number) => hash((i + p) % wrap, (j + q) % wrap, n);
   return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b;
 }
 
-export function blob(R: Pen, color: string, cx: number, cy: number, rx: number, ry: number) {
+function blob(R: Pen, color: string, cx: number, cy: number, rx: number, ry: number) {
   for (let y = Math.ceil(cy - ry); y < cy + ry; y++) {
     const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - ((y + 0.5 - cy) / ry) ** 2)));
     if (w) R(color, Math.round(cx) - w, y, 2 * w);
@@ -133,8 +133,8 @@ function leaf(R: Pen, g: string, x: number, y: number, a: number, length: number
 }
 // The leafy plants you can cut, brighter than what grows along the edges: a fern, broad leaves, and tall ones with flowers.
 // And what is left of one.
-export function shrub(kind: number, greens = ['#55a045', '#419352', '#74a03f'], flower = '#ff9ab0', outline = '#14302a') {
-  const { R, finish } = pen(40, 40), g = greens[kind], n = [9, 7, 8][kind];
+function shrub(kind: number) {
+  const { R, finish } = pen(40, 40), g = ['#55a045', '#419352', '#74a03f'][kind], n = [9, 7, 8][kind];
   // The outer leaves first, so the ones in the middle are in front.
   for (const k of Array.from({ length: n }, (_, k) => k).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2))) {
     const side = (k - (n - 1) / 2) / ((n - 1) / 2), a = -Math.PI / 2 + side * [1.45, 1.35, 1][kind], tone = shade(g, k % 2 ? -0.16 : 0.06);
@@ -145,8 +145,8 @@ export function shrub(kind: number, greens = ['#55a045', '#419352', '#74a03f'], 
     }
   }
   if (kind) for (const [x, y, w] of [[13, 29, 7], [20, 28, 8], [16, 26, 7]]) leaf(R, shade(g, 0.14), x + 3, y + 4, -Math.PI / 2 + (x - 17) * 0.12, w, 4, 0);
-  if (kind === 2) for (const [x, y] of [[20, 7], [11, 12], [29, 13]]) { R(flower, x - 1, y, 5, 1); R(flower, x + 1, y - 2, 1, 5); R('#f8e26a', x + 1, y, 1, 1); }
-  return finish(false, outline);
+  if (kind === 2) for (const [x, y] of [[20, 7], [11, 12], [29, 13]]) { R('#ff9ab0', x - 1, y, 5, 1); R('#ff9ab0', x + 1, y - 2, 1, 5); R('#f8e26a', x + 1, y, 1, 1); }
+  return finish(false, '#14302a');
 }
 function stubble() {
   const { R, finish } = pen(32, 32);
@@ -195,7 +195,7 @@ function vine(R: Pen, x: number, y: number, length: number, n: number) {
 
 // Old castle stone, from the row base upward. height: how high it still stands in each column. top: how much of its upper side shows.
 const STONE = '#8d8a98';
-export function masonry(R: Pen, x0: number, w: number, base: number, height: (x: number) => number, n: number, top = 6) {
+function masonry(R: Pen, x0: number, w: number, base: number, height: (x: number) => number, n: number, top = 6) {
   for (let x = x0; x < x0 + w; x++) for (let up = 0, h = height(x); up < h; up++) {
     const row = Math.floor(up / 9), along = x + (row % 2) * 8, tone = hash(Math.floor(along / 16), row, n), seam = up % 9 === 8 || along % 16 === 15;
     R(up >= h - top ? shade(STONE, up === h - 1 ? 0.55 : 0.32) : seam ? shade(STONE, -0.5) : tone < 0.07 ? shade(STONE, -0.6)
@@ -209,7 +209,7 @@ function moss(R: Pen, x0: number, w: number, base: number, height: (x: number) =
 
 // Pieces of ruin that stand in a room. long: how many tiles wide. The lowest row is the front edge of the tile.
 export const RUIN = { h: 72, y: 54 }; // y: the row on the middle of the tile
-export const LOOKS = 4; // of each kind
+const LOOKS = 4; // of each kind
 function ruin(long: number, n: number) {
   const w = long * TILE, { R, finish } = pen(w, RUIN.h), base = RUIN.h - 3, height = (x: number) => 36 + Math.floor(hash(Math.min(Math.floor(x / 10), Math.floor(w / 10) - 1), n, 11) * 4) * 7;
   masonry(R, 1, w - 2, base, height, n);

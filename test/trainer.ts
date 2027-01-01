@@ -39,8 +39,6 @@ export function trainer(blocks = true) {
     if (tick % 60 === 0) { if (far > 24 && Math.hypot(me.x - was.x, me.y - was.y) < 3) detour = 90; was = { x: me.x, y: me.y }; }
     if (detour > 0) { detour--; return toward(d, me, near); }
     if (far > 100 || !sees(d.map, me, near)) return toward(d, me, near);
-    const rock = monsters.flatMap(m => m.rocks ?? []).find(r => Math.hypot(me.x - r.tx, me.y - r.ty) < 32); // a boulder comes down here
-    if (blocks && rock) { const a = me.x - rock.tx, b = me.y - rock.ty, n = Math.hypot(a, b); return { ...IDLE, x: n < 1 ? 1 : a / n, y: n < 1 ? 0 : b / n }; }
     if (blocks && (near.mode === 'ready' || near.mode === 'charge' || near.mode === 'slam')) {
       return me.face === face ? { ...IDLE, block: near.mode === 'charge' || near.t < 12 } : { ...IDLE, x: dx, y: dy };
     }

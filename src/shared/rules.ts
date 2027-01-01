@@ -3,7 +3,7 @@
 
 export const W = 240, H = 176, T = 16, TPS = 60;
 
-// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder, 't', the trunk of a tree, 'r', a piece of castle ruin, 'l', lava, which you can walk into but which burns,
+// Maps are rows of tiles: '.' is floor, and '#' is solid. Dungeons also have 'o', a tree stump or boulder, 't', the trunk of a tree, 'r', a piece of castle ruin,
 // and half tiles, cut from corner to corner: 1 is solid at its top left, 2 top right, 3 bottom left and 4 bottom right.
 // This one is the arena.
 export const MAP: readonly string[] = [
@@ -90,7 +90,7 @@ export function spawn(slot: number, { level, shield, speed = 1, endless = false,
 const tileAt = (map: readonly string[], x: number, y: number) => map[Math.floor(y / T)]?.[Math.floor(x / T)];
 export function solid(map: readonly string[], x: number, y: number) {
   const tile = tileAt(map, x, y);
-  if (tile === '.' || tile === 'l') return false;
+  if (tile === '.') return false;
   const u = x - Math.floor(x / T) * T, v = y - Math.floor(y / T) * T; // the place inside the tile
   return tile === '1' ? u + v < T : tile === '2' ? v < u : tile === '3' ? u < v : tile === '4' ? u + v > T : true;
 }

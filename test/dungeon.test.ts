@@ -189,12 +189,3 @@ test('trees and other things stand in the way everywhere, with space around each
   }
   console.log(`${Math.round(trees / 300)} trees in a dungeon`);
 });
-test('a volcano has the same rooms as a forest, and pools of lava with a dry way around', () => {
-  for (let seed = 0; seed < 300; seed++) {
-    const d = makeDungeon(seed, 'volcano'), same = makeDungeon(seed), all = d.map.join('');
-    assert.deepEqual([d.rooms, d.start, d.exit, d.chests], [same.rooms, same.start, same.exit, same.chests]);
-    assert.ok(!same.map.join('').includes('l') && all.split('l').length > 60, `seed ${seed} has ${all.split('l').length - 1} tiles of lava`);
-    assert.equal(explore(d).size, all.split('.').length - 1, `seed ${seed} has dry floor nobody can reach`);
-    for (const p of [d.start, d.exit, ...d.chests]) d.map.forEach((row, y) => [...row].forEach((ch, x) => assert.ok(ch !== 'l' || Math.hypot((x + 0.5) * T - p.x, (y + 0.5) * T - p.y) >= 5 * T, `seed ${seed} has lava too close`)));
-  }
-});
