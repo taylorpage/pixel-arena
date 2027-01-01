@@ -349,7 +349,7 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 Everything below is merged into `main`, the skeleton included.
 
-**Start with the enemies.** The skeleton is built. All the others will be redone: the horned beetle, sporeling, wolf, bat, spider, boar, bear and stumpling. The developer's words: "we are going to write them by hand". Claude took that as each enemy getting its own behavior and art, not another row of numbers in `FOREST`. It may also mean that the developer wants to write the code, so ask how they want to work before writing any. The knight who holds the key stays and will be changed later, so leave him alone until the developer brings him up. Build one, let the developer play it, then start the next. The old ones stay in the game until their replacements are there, which was Claude's suggestion. Ask, before building:
+**Start with the enemies.** The skeleton is built. All the others will be redone: the horned beetle, sporeling, wolf, bat, spider, boar, bear and stumpling. The developer and Claude create them together, one by one: the developer says what each should be, Claude builds it, with its own behavior and art and not another row of numbers in `FOREST`. The knight who holds the key stays and will be changed later, so leave him alone until the developer brings him up. Build one, let the developer play it, then start the next. The old ones stay in the game until their replacements are there, which was Claude's suggestion. Ask, before building:
 
 - how the skeleton plays: its strength, how many there are, and how close you must come
 - what the next enemy is, how it looks and how it fights
