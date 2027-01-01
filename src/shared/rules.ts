@@ -46,8 +46,8 @@ export const RULES = {
 };
 
 export type Face = 'up' | 'down' | 'left' | 'right';
-export type Input = { x: number; y: number; attack: boolean; block: boolean; spin?: boolean };
-export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; phase?: boolean }; // hp, atk and def: added by gear. speed multiplies walking
+export type Input = { x: number; y: number; attack: boolean; block: boolean; spin?: boolean; use?: boolean };
+export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; phase?: boolean; item?: string }; // item: the key of the one in the usable slot. hp, atk and def: added by gear. speed multiplies walking
 export type Player = {
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number; shield: boolean;
@@ -55,6 +55,7 @@ export type Player = {
   blocking: boolean; guard: number; wait: number; broken: boolean; stagger: number;
   mana: number; maxMana: number; spin: boolean; spinHeld: boolean; // spin: the current swing goes all around. Only dungeons give mana, so there is none of this in the arena
   speed: number; endless: boolean; phase: boolean; // from gear, in dungeons only. endless: hits land but take no health. phase: nothing on the map stops or slows you
+  item: string; cool: number; useHeld: boolean; // the usable item, '' for none, and the ticks until it is ready again. See use.ts
 };
 
 export const IDLE: Input = { x: 0, y: 0, attack: false, block: false };
@@ -75,7 +76,7 @@ export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; at
   ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def, mana: 20 + 4 * (l - 1) });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
 
-export function spawn(slot: number, { level, shield, speed = 1, endless = false, phase = false, ...gear }: Loadout): Player {
+export function spawn(slot: number, { level, shield, speed = 1, endless = false, phase = false, item = '', ...gear }: Loadout): Player {
   const s = stats(level, gear);
   return {
     x: slot ? 184 : 56, y: 92, vx: 0, vy: 0, face: slot ? 'left' : 'right',
@@ -84,6 +85,7 @@ export function spawn(slot: number, { level, shield, speed = 1, endless = false,
     blocking: false, guard: RULES.guard, wait: 0, broken: false, stagger: 0,
     mana: 0, maxMana: 0, spin: false, spinHeld: false,
     speed, endless, phase,
+    item, cool: 0, useHeld: false,
   };
 }
 

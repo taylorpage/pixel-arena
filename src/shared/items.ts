@@ -3,9 +3,9 @@
 import type { Loadout } from './rules.js';
 
 // Places on the body. Adding one also needs a migration, because the database checks these names.
-export const SLOTS = ['head', 'chest', 'hands', 'feet', 'weapon', 'shield', 'accessory1', 'accessory2'] as const;
+export const SLOTS = ['head', 'chest', 'hands', 'feet', 'weapon', 'shield', 'accessory1', 'accessory2', 'usable'] as const; // usable: one item that does something when you press a button
 export type Slot = (typeof SLOTS)[number];
-export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory';
+export type ItemType = 'head' | 'chest' | 'hands' | 'feet' | 'weapon' | 'shield' | 'accessory' | 'usable';
 // What gear can do besides adding stats. These work in dungeons only, and add up when several pieces have the same one.
 export const NO_PERKS = {
   leech: 0,  // health back with each sword hit
@@ -24,7 +24,9 @@ export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as c
 export type Rarity = (typeof RARITIES)[number];
 // How strong bonuses are, in percent of the numbers in ITEMS. First guesses.
 export const POWER: Record<Rarity, number> = { common: 100, uncommon: 110, rare: 120, epic: 135, legendary: 150 };
-export type ItemKind = { name: string; type: ItemType; rarity: Rarity; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; phase?: boolean; chest?: false } & Partial<Perks>;
+// What a usable item does, in the arena too. heal: the share of full health it gives back. court: takes you to the courtyard of the castle, from the forest. wait: ticks until it is ready again.
+export type Use = { heal?: number; court?: boolean; wait: number };
+export type ItemKind = { name: string; type: ItemType; rarity: Rarity; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; phase?: boolean; use?: Use; chest?: false } & Partial<Perks>;
 export type Item = { id: string; key: string; rarity: Rarity; slot: Slot | null }; // slot: where it is worn, null in the backpack
 export type RunItem = Item & { found?: boolean }; // found: picked up in the current dungeon, so not saved yet
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
@@ -36,7 +38,7 @@ export type Character = {
 
 export const slotsFor = (type: ItemType): Slot[] => (type === 'accessory' ? ['accessory1', 'accessory2'] : [type]);
 
-// Starter gear adds nothing, so a new character fights exactly as before.
+// Starter gear adds nothing to stats, so a new character fights as before, apart from the potion.
 // rarity: what a new copy gets. The bonuses here are for a common copy, and rarer ones get more: see itemStats.
 // chest: false keeps it out of dungeon chests. How often they hold the others follows from the bonuses: see luckOf.
 // The other numbers are first guesses. For scale, one level is worth 12 health, 2 attack and 2 defense.
@@ -89,6 +91,10 @@ export const ITEMS: Record<string, ItemKind> = {
   'lucky-coin': { name: 'Lucky coin', type: 'accessory', rarity: 'uncommon', crit: 0.1 },
   'heart-locket': { name: 'Heart locket', type: 'accessory', rarity: 'rare', hearts: 10 },
   'phoenix-feather': { name: 'Phoenix feather', type: 'accessory', rarity: 'legendary', revive: 1 },
+  // For the usable slot. Every new character starts with the potion, so chests do not hold it. Rarity does not change what these do.
+  'healing-potion': { name: 'Healing potion', type: 'usable', rarity: 'common', use: { heal: 0.3, wait: 30 * 60 }, chest: false },
+  // For testing the knight and the front of the castle without the walk. Chests never hold it, and it does nothing in the arena.
+  'courtyard-crystal': { name: 'Courtyard crystal', type: 'usable', rarity: 'legendary', use: { court: true, wait: 60 }, chest: false },
   // Nothing gives this any more. It stays for the characters who already have one.
   'master-sword': { name: 'Zelda master sword', type: 'weapon', rarity: 'legendary', atk: 4, slay: 1, chest: false },
   // For the end of the game, and for testing until then. Chests never hold them, and they do nothing in the arena.
@@ -120,12 +126,13 @@ export function itemStats({ key, rarity }: Pick<Item, 'key' | 'rarity'>): ItemKi
 const WORTH: Record<'hp' | 'atk' | 'def' | 'speed' | keyof Perks, number> = {
   hp: 1, atk: 6, def: 6, speed: 60, leech: 5, thorns: 2, crit: 60, xp: 50, heal: 100, hearts: 1, regen: 4, revive: 45, slay: 100,
 };
+const HEAL_WORTH = 25; // for a usable item that gives back full health once a minute
 // How much all the bonuses of a copy are worth together, rarity included. Penalties count against it.
 export function worthOf(item: Pick<Item, 'key' | 'rarity'>) {
   const kind = itemStats(item);
   if (!kind) return 0;
-  const bonuses = { ...kind, speed: (kind.speed ?? 1) - 1 };
-  return Math.max(0, Math.round((Object.keys(WORTH) as (keyof typeof WORTH)[]).reduce((n, k) => n + (bonuses[k] ?? 0) * WORTH[k], 0)));
+  const bonuses = { ...kind, speed: (kind.speed ?? 1) - 1 }, use = kind.use?.heal ? (kind.use.heal * HEAL_WORTH * 3600) / kind.use.wait : 0;
+  return Math.max(0, Math.round((Object.keys(WORTH) as (keyof typeof WORTH)[]).reduce((n, k) => n + (bonuses[k] ?? 0) * WORTH[k], use)));
 }
 // Luck points, from 100 for no bonuses down towards 1: the better the bonuses, the lower the luck. An item with twice the
 // luck of another is found twice as often in chests. A higher LUCK_CURVE makes strong items less rare.
@@ -158,7 +165,7 @@ export function loadoutOf(c: Pick<Character, 'level' | 'items'>): Required<Loado
   const worn = c.items.filter(i => i.slot).flatMap(i => itemStats(i) ?? []);
   const sum = (stat: 'hp' | 'atk' | 'def') => worn.reduce((n, k) => n + (k[stat] ?? 0), 0);
   return { level: c.level, shield: worn.some(k => k.type === 'shield'), hp: sum('hp'), atk: sum('atk'), def: sum('def'),
-    speed: Math.max(1, ...worn.map(k => k.speed ?? 1)), endless: worn.some(k => k.endless), phase: worn.some(k => k.phase) };
+    speed: Math.max(1, ...worn.map(k => k.speed ?? 1)), endless: worn.some(k => k.endless), phase: worn.some(k => k.phase), item: c.items.find(i => i.slot === 'usable')?.key ?? '' };
 }
 
 export function perksOf(items: Item[]): Perks {

@@ -547,3 +547,33 @@ test('a body wider than a tree trunk cannot walk through it', () => {
     }
   }
 });
+test('a usable item works in dungeons, and swapping it does not skip the wait', () => {
+  const { run, p } = wearing('healing-potion'), { heal, wait } = ITEMS['healing-potion'].use!; let seq = 1000;
+  run.monsters = [];
+  const press = () => { run.input({ seq: ++seq, view: 0, ...IDLE, use: true }); run.step(); run.input({ seq: ++seq, view: 0, ...IDLE }); run.step(); return run.snapshot().events.filter(e => e.type === 'use').map(e => e.n); };
+  p.hp = 1; const gain = Math.round(p.max * heal!);
+  assert.deepEqual(press(), [gain]); assert.equal(p.hp, 1 + gain); assert.equal(p.cool, wait - 1);
+  run.pause(true); run.equip('healing-potion', null); assert.equal(p.item, '');
+  run.equip('healing-potion', 'weapon'); assert.equal(p.item, '', 'it only goes in its own slot'); run.pause(false);
+  assert.deepEqual(press(), []);
+  run.pause(true); run.equip('healing-potion', 'usable'); run.pause(false);
+  assert.deepEqual(press(), []); assert.ok(p.cool > 0 && p.cool < wait);
+  p.cool = 1; p.hp = 1; assert.deepEqual(press(), [gain]);
+});
+test('the courtyard crystal takes you from the forest to the courtyard, out of reach of the knight, and does nothing in the castle', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const crystal: Item = { id: 'c', key: 'courtyard-crystal', rarity: 'legendary', slot: 'usable' };
+    const run = new Run('a', 'Bot', [...STARTER, crystal], 0, () => seed, () => 7, newId), { p } = run, guard = run.monsters.at(-1)!;
+    run.monsters = [guard]; let n = 0;
+    const press = () => { run.input({ seq: ++n, view: 0, ...IDLE, use: true }); run.step(); run.input({ seq: ++n, view: 0, ...IDLE }); run.step(); return run.snapshot().events.filter(e => e.type === 'use').map(e => e.n); };
+    assert.deepEqual(press(), [1]);
+    const c = run.dungeon.court!, { map } = run.dungeon;
+    assert.ok(p.x / T > c.x && p.x / T < c.x + c.w && p.y / T > c.y && p.y / T < c.y + c.h, `seed ${seed}: not in the courtyard`);
+    assert.ok([[-5, -5], [5, -5], [-5, 5], [5, 5]].every(([x, y]) => !solid(map, p.x + x, p.y + y)), `seed ${seed}: stuck`);
+    const at = { x: guard.x, y: guard.y }; for (let t = 0; t < 120; t++) run.step();
+    assert.deepEqual({ x: guard.x, y: guard.y }, at, 'the knight has not noticed you'); assert.equal(run.dungeon.castle, false);
+    run.key = true; Object.assign(p, run.dungeon.exit); run.step(); assert.equal(run.dungeon.castle, true);
+    const before = { x: p.x, y: p.y }; p.cool = 0;
+    assert.deepEqual(press(), [0]); assert.deepEqual({ x: p.x, y: p.y }, before);
+  }
+});

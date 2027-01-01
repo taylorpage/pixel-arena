@@ -62,6 +62,14 @@ button.slot.found,button.slot.found:hover{background:#5c2028}button[aria-pressed
 .stats div{background:var(--bg);padding:8px 10px}
 .stats dt{color:var(--soft);font-size:14px}.stats dd{margin:0;font:700 24px/1.1 "Pixelify Sans",ui-monospace,monospace}.stats .extra{min-height:1.5em;font:13px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;color:#9fd6a8}
 .doll{display:grid;grid-template-columns:64px 1fr 64px;gap:10px;margin-top:14px}
+/* The usable item, at the top of the game, because its lower edge is off screen in a small window. */
+.use-item{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:clamp(44px,9%,64px);min-height:0;aspect-ratio:1;padding:0;background:#1b0e20d9;border:3px solid #cdb3c4;color:var(--ink);overflow:hidden}
+.use-item:hover{background:#4b2d50}.use-item.waiting{border-color:#6a4b70;cursor:default}
+.use-item span{position:absolute;inset:0;display:grid;place-items:center}.use-item canvas{width:68%;image-rendering:pixelated}.use-item.waiting canvas{opacity:.55}
+.use-item i{position:absolute;inset:auto 0 0;background:#1b0e20b3}
+.use-item b{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;text-shadow:0 2px var(--deep),2px 0 var(--deep),-2px 0 var(--deep),0 -2px var(--deep)}
+.use-item kbd{position:absolute;left:4px;top:1px;font:700 14px/1.2 "Pixelify Sans",ui-monospace,monospace;text-shadow:1px 1px var(--deep)}
+.middle{display:grid;grid-template-rows:1fr auto;gap:8px}.middle ul{justify-self:center;width:64px}
 .doll ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.doll li{text-align:center}
 .slot-name{display:block;font-size:12px;line-height:1.5;color:var(--soft)}
 button.slot{padding:0;min-height:0;width:100%}button.slot:hover{background:#4b2d50}

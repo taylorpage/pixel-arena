@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import type { FightEvent } from '../shared/fight.js';
 import { FOREST, kindOf, type Beetle } from '../shared/beetle.js';
 import type { Dungeon } from '../shared/dungeon.js';
-import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
+import { itemKind, loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
 import { BLADE, DETAIL, FORESTER, HERO, KNIGHT_ART, RARITY_COLORS, beetleFrames, blade, chest, drop, foresterFrames, heroFrames, itemIcon, knightFrames, room, shield, stairs } from './art.js';
@@ -26,9 +26,9 @@ let shownXp = -1; // in the dungeon's meter
 let inDungeon = false; // what the game page shows: a dungeon, or the arena
 
 /* ---- keyboard and mouse ---- */
-const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', KeyL: 's', KeyE: 's', ShiftLeft: 'b', ShiftRight: 'b', Mouse0: 'a', Mouse2: 'b' };
+const KEYS: Record<string, string> = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', KeyJ: 'a', Space: 'a', KeyK: 'b', KeyL: 's', KeyE: 's', KeyQ: 'i', ShiftLeft: 'b', ShiftRight: 'b', Mouse0: 'a', Mouse1: 'i', Mouse2: 'b' };
 const held = new Set<string>();
-let tapped = false, tappedSpin = false; // so a very quick tap is never missed
+let tapped = false, tappedSpin = false, tappedUse = false; // so a very quick tap is never missed
 addEventListener('keydown', e => {
   if (inDungeon && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !$('game-page').hidden && (e.code === 'KeyI' || (e.code === 'Escape' && menuOpen()))) {
     e.preventDefault(); toggleMenu(); return;
@@ -40,9 +40,10 @@ addEventListener('keydown', e => {
   e.preventDefault(); held.add(e.code);
   if (KEYS[e.code] === 'a' && !e.repeat) tapped = true;
   if (KEYS[e.code] === 's' && !e.repeat) tappedSpin = true;
+  if (KEYS[e.code] === 'i' && !e.repeat) tappedUse = true;
 });
 addEventListener('keyup', e => held.delete(e.code));
-// Left and right click work on the game picture only. Letting go counts anywhere, in case the mouse has moved off it.
+// Left, right and middle click work on the game picture only. Letting go counts anywhere, in case the mouse has moved off it.
 let clickedGame = false;
 addEventListener('mousedown', e => {
   clickedGame = $('game').contains(e.target as Node);
@@ -52,14 +53,15 @@ addEventListener('mousedown', e => {
   (document.activeElement as HTMLElement | null)?.blur(); // a focused slider would keep the keyboard to itself
   held.add(code);
   if (KEYS[code] === 'a') tapped = true;
+  if (KEYS[code] === 'i') tappedUse = true;
 });
 addEventListener('mouseup', e => held.delete(`Mouse${e.button}`));
 addEventListener('contextmenu', e => { if (clickedGame) e.preventDefault(); }); // so blocking does not open the browser's menu
 addEventListener('blur', () => held.clear());
 const on = (k: string) => [...held].some(c => KEYS[c] === k);
 function read(): Input {
-  const i = { x: +on('r') - +on('l'), y: +on('d') - +on('u'), attack: on('a') || tapped, block: on('b'), spin: on('s') || tappedSpin };
-  tapped = tappedSpin = false;
+  const i = { x: +on('r') - +on('l'), y: +on('d') - +on('u'), attack: on('a') || tapped, block: on('b'), spin: on('s') || tappedSpin, use: on('i') || tappedUse };
+  tapped = tappedSpin = tappedUse = false;
   return i;
 }
 
@@ -381,6 +383,14 @@ class Arena extends Phaser.Scene {
     else if (e.type === 'end') beep(300, 0.5, net && e.who === net.slot ? 900 : 60);
     else if (p && e.type === 'hurt') { this.burst(p, 0xff9a8a, `-${e.n}`, 0.008); beep(180, 0.18, 60, 'sawtooth'); }
     else if (p && e.type === 'heal') this.burst(p, 0x8fe08a, `+${e.n}`, 0);
+    else if (p && e.type === 'use' && itemKind(p.item)?.use?.court) {
+      if (e.who === net?.slot) this.burst(p, 0xffe3a0, e.n ? 'COURTYARD' : 'ONLY WORKS IN THE FOREST', 0, 1400);
+      if (e.n) beep(300, 0.5, 1300, 'triangle');
+    }
+    else if (p && e.type === 'use') {
+      if (e.n) { this.burst(p, 0x8fe08a, `+${e.n}`, 0); beep(440, 0.35, 1100, 'triangle'); }
+      else if (e.who === net?.slot) this.burst(p, 0xf6e9dc, 'FULL HEALTH', 0);
+    }
     else if (p && e.type === 'level') { this.burst({ x: p.x, y: p.y - 10 }, 0xf8e26a, `LEVEL ${e.n}`, 0); beep(400, 0.6, 1400, 'triangle'); }
     else if (p && e.type === 'revive') { this.burst(p, 0xffb14a, 'SECOND LIFE', 0.01, 1600); beep(200, 0.8, 1400, 'triangle'); }
     else if (p && e.type === 'block') { this.burst(p, 0xf8e26a, 'BLOCK', 0.004); beep(900, 0.12, 500); }
@@ -438,6 +448,7 @@ function hud() {
     if (worn !== shownGear[i]) { shownGear[i] = worn; $(`worn${i}`).replaceChildren(...wornText(gear, rarity, !!s?.dungeon)); }
     box.querySelector('.guard')!.classList.toggle('broken', !!p?.broken);
   }
+  showUsable(net && s?.phase !== 'over' ? s?.players[net.slot] : null);
   if (!net || !s) return;
   if (s.dungeon) {
     if (menuOpen() && (s.phase === 'over' || s.dungeon.seed !== menuSeed)) closeMenu(); // it ended as the menu opened
@@ -466,6 +477,23 @@ function hud() {
     : [result, s.ready[me] ? 'Waiting for the other player.' : s.ready[1 - me] ? 'The other player wants a rematch.' : '', s.ready[me] ? '' : 'Rematch'];
   show(title, text, button);
 }
+// The button for the usable item, at the top of the game. It fills up again while the item recharges.
+let shownItem = '', shownWait = -1;
+function showUsable(p?: Player | null) {
+  const b = $('use-item'), use = p && itemKind(p.item)?.use;
+  b.hidden = !use;
+  if (!p || !use) return;
+  if (p.item !== shownItem) { shownItem = p.item; shownWait = -1; $('use-icon').replaceChildren(itemIcon(p.item)); b.title = `${itemName(p.item)} (Q or middle click)`; }
+  $('use-fill').style.height = `${(p.cool / use.wait) * 100}%`;
+  const wait = Math.ceil(p.cool / TPS);
+  if (wait === shownWait) return;
+  shownWait = wait;
+  $('use-wait').textContent = wait ? String(wait) : '';
+  b.classList.toggle('waiting', wait > 0);
+  b.setAttribute('aria-label', `Use ${itemName(p.item)}${wait ? ', recharging' : ''}`);
+}
+$('use-item').onmousedown = e => e.preventDefault(); // keeps the keyboard on the game
+$('use-item').onclick = () => { $('use-item').blur(); tappedUse = true; };
 // Gear and gold are lost by leaving before the stairs, so ask first.
 const giveUpLoot = () => {
   const s = net?.snap, d = s?.dungeon;
@@ -500,7 +528,7 @@ function showItems(items: RunItem[]) {
   // The last snapshot can be older than these items, so take hearts from the pair that came together.
   const before = wornItems(net!.snap!.gear[net!.slot] ?? {}, net!.snap!.rarity[net!.slot] ?? {});
   const hearts = p.max - stats(level, loadoutOf({ level, items: before })).hp;
-  if (!menuOpen()) { menu.clear(); $('gear-menu').hidden = false; held.clear(); tapped = tappedSpin = false; }
+  if (!menuOpen()) { menu.clear(); $('gear-menu').hidden = false; held.clear(); tapped = tappedSpin = tappedUse = false; }
   menu.busy = false;
   if (moved) menu.say(`${itemName(moved.key)} ${moved.slot ? 'equipped' : 'taken off'}.`);
   menu.show({ level, items, hearts });
@@ -509,7 +537,7 @@ function showItems(items: RunItem[]) {
 }
 function closeMenu() {
   $('gear-menu').hidden = true;
-  changed = null; held.clear(); tapped = tappedSpin = false;
+  changed = null; held.clear(); tapped = tappedSpin = tappedUse = false;
   net?.pause(false);
 }
 const minimap = new MiniMap($<HTMLCanvasElement>('minimap'));

@@ -90,6 +90,7 @@ function brain(n: NetGame): Input {
   const go = Math.abs(x) > Math.abs(y) ? { x: Math.sign(x), y: 0 } : { x: 0, y: Math.sign(y) };
   const facing = DIRS[m.face][0] === go.x && DIRS[m.face][1] === go.y;
   if (d > 20 || !facing) return { ...idle, ...go };
+  if (m.hp < m.max / 2 && !m.cool && t % 6 < 3) return { ...idle, use: true };
   return Math.floor(t / 50) % 3 === n.slot ? { ...idle, block: true } : { ...idle, attack: t % 6 < 3 };
 }
 
@@ -120,6 +121,7 @@ async function fight(lag: number, jitter: number, loadouts: Loadout[]) {
     winnerLevel: loadouts[nets.findIndex(n => n.slot === nets[0].snap!.winner)]?.level,
     seen, corrections: nets.map(n => `${n.corrections.count} (worst ${n.corrections.worst.toFixed(1)}px)`),
   };
+  assert.ok(seen.use, 'the starting potion should be used in the arena');
   const winner = nets.findIndex(n => n.slot === nets[0].snap!.winner);
   await Promise.all(nets.map(n => n.leave()));
   const after = await records();
@@ -256,7 +258,7 @@ test('quitting a fight is saved as a loss before the connection closes', async (
   const before = await records(), nets = [new NetGame(), new NetGame()];
   for (const [i, n] of nets.entries()) await n.connect(URL, { Cookie: accounts[i].cookie, Origin: CLIENT_ORIGIN });
   while (nets[0].snap?.phase !== 'count') await new Promise(r => setTimeout(r, 20));
-  const starter = { weapon: 'training-sword', shield: 'wooden-shield' };
+  const starter = { weapon: 'training-sword', shield: 'wooden-shield', usable: 'healing-potion' };
   assert.deepEqual(nets[1].snap?.gear, [starter, starter]); // both sides can draw what the other wears
   await nets[0].leave();
   assert.deepEqual(await records(), [[before[0][0], before[0][1] + 1, before[0][2]], [before[1][0] + 1, before[1][1], before[1][2]]]);
@@ -297,11 +299,11 @@ test('items: starter gear, swapping, and only your own', async () => {
     const response = await fetch(`${API}/api/items/${id}/${action}`, {
       method: 'POST', headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ slot }),
     });
-    return { status: response.status, worn: ((await response.json() as { character?: Character }).character?.items ?? []).filter(i => i.slot).map(i => i.key).sort() };
+    return { status: response.status, worn: ((await response.json() as { character?: Character }).character?.items ?? []).filter(i => i.slot && i.slot !== 'usable').map(i => i.key).sort() };
   };
   const load = async () => ((await (await fetch(`${API}/api/me`, { headers: { Cookie: mine.cookie } })).json()) as { account: { character: Character } }).account.character;
   const start = await load(), id = (key: string, c: Character) => c.items.find(i => i.key === key)!.id;
-  assert.deepEqual([start.gold, start.items.map(i => i.key).sort()], [0, ['training-sword', 'wooden-shield']]);
+  assert.deepEqual([start.gold, start.items.map(i => i.key).sort()], [0, ['healing-potion', 'training-sword', 'wooden-shield']]);
 
   for (const key of ['iron-sword', 'steel-sword', 'leather-armor']) await grantItem(database(), mine.characterId, key);
   await assert.rejects(() => grantItem(database(), mine.characterId, 'no-such-item'));
@@ -322,7 +324,7 @@ test('items: starter gear, swapping, and only your own', async () => {
   assert.ok(race.every(r => r.status === 200));
   const end = await load();
   assert.equal(end.items.filter(i => i.slot === 'weapon' && i.key.endsWith('sword')).length, 1);
-  assert.equal(end.items.length, 5);
+  assert.equal(end.items.length, 6);
 
   // Two accessories at once: free slots fill first, and a chosen slot is swapped.
   for (const key of ['power-ring', 'guard-amulet', 'health-charm', 'iron-helm']) await grantItem(database(), mine.characterId, key);
@@ -334,6 +336,22 @@ test('items: starter gear, swapping, and only your own', async () => {
   assert.equal((await put('iron-helm')).status, 200);
   const slots = Object.fromEntries((await load()).items.filter(i => i.slot).map(i => [i.slot, i.key]));
   assert.deepEqual([slots.accessory1, slots.accessory2, slots.head, slots.feet], ['power-ring', 'health-charm', 'iron-helm', undefined]);
+
+  // The usable slot, saved and then used over the network.
+  const last = await load(), potion = id('healing-potion', last);
+  assert.equal((await change(potion, 'equip', undefined, undefined, 'weapon')).status, 400);
+  const where = async () => (await load()).items.find(i => i.id === potion)!.slot;
+  assert.equal(await where(), 'usable', 'new characters start with it on');
+  await change(potion, 'unequip'); assert.equal(await where(), null);
+  await change(potion, 'equip');
+  assert.equal((await load()).items.find(i => i.id === potion)!.slot, 'usable');
+  const n = new NetGame(), used: (number | undefined)[] = [];
+  n.onEvent = e => { if (e.type === 'use') used.push(e.n); };
+  await n.connect(URL, { Cookie: mine.cookie, Origin: CLIENT_ORIGIN }, 'dungeon');
+  const loop = setInterval(() => n.update(() => ({ x: 0, y: 0, attack: false, block: false, use: true })), 16);
+  for (let t = 0; t < 100 && !used.length; t++) await new Promise(r => setTimeout(r, 50));
+  clearInterval(loop); await n.leave();
+  assert.deepEqual(used, [0], 'at full health there is nothing to heal'); assert.equal(n.snap!.players[0]!.item, 'healing-potion');
 });
 
 // Its own server, because it has to be stopped.

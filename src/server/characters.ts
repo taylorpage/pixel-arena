@@ -71,6 +71,7 @@ export function createCharacter(accountId: string, name: string, shield: boolean
     const { rows: [row] } = await db.query<{ id: string }>(
       'INSERT INTO characters (account_id, name) VALUES ($1, $2) RETURNING id', [accountId, name]);
     await grantItem(db, row.id, 'training-sword', true);
+    await grantItem(db, row.id, 'healing-potion', true);
     if (shield) await grantItem(db, row.id, 'wooden-shield', true);
     return await loadCharacter(accountId, db) as Character;
   });

@@ -5,6 +5,7 @@ import { brush, makeCastle, makeDungeon, seeded, type Dungeon } from './dungeon.
 import type { Drop, FightEvent, Snapshot } from './fight.js';
 import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
 import { RULES, T, TPS, freeSpot, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
+import { useItem } from './use.js';
 
 // A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
 // gear: the share that hold gear. Every dungeon has at least one. Distances are in pixels.
@@ -13,8 +14,9 @@ export const CHEST = { hp: 10, reach: 12, gear: 0.5 };
 // heart and coin: how often. wide: half a bush. Distances are in pixels.
 export const BUSH = { heart: 0.025, coin: 0.035, heal: 0.1, wide: 7, reach: 12 };
 // The castle's door stays shut without the key, which the knight in front of it drops. post: how far from the door he stands.
+// arrive: how far from the door a courtyard crystal puts you, which is just out of the knight's sight.
 // quiet: no other monster starts closer to the door, so that he fights alone. In pixels.
-export const GATE = { reach: 10, post: 5 * T, quiet: 16 * T };
+export const GATE = { reach: 10, post: 5 * T, quiet: 16 * T, arrive: 18 * T };
 export const REVIVE = { hp: 0.5, safe: 90 }; // the share of full health you get up with, and ticks without damage
 
 export class Run {
@@ -70,10 +72,10 @@ export class Run {
     const now = this.stats();
     p.max += now.hp - before.hp; // keeps what hearts have added
     p.hp = Math.min(p.hp, p.max); p.atk = now.atk; p.def = now.def;
-    const { shield, speed, endless, phase } = this.loadout();
+    const { shield, speed, endless, phase, item } = this.loadout();
     if (p.phase && !phase) Object.assign(p, freeSpot(this.dungeon.map, p)); // not left inside a wall
-    Object.assign(p, { shield, speed, endless, phase }); p.blocking &&= shield;
-    this.perks = perksOf(items);
+    Object.assign(p, { shield, speed, endless, phase, item }); p.blocking &&= shield;
+    this.perks = perksOf(items); // p.cool stays, or swapping items would skip the wait
   }
 
   step() {
@@ -82,6 +84,8 @@ export class Run {
     const { p, dungeon: { map, exit, chests, bushes } } = this;
     for (const input of this.controls.take()) {
       if (stepPlayer(p, input, !this.over, map, this.thick)) { this.struck.clear(); this.emit('swing', 0); }
+      const used = useItem(p, input, !this.over, this.dungeon.castle ? null : { x: exit.x, y: exit.y + GATE.arrive });
+      if (used !== null) this.emit('use', 0, used);
       if (this.over || !swinging(p)) continue;
       this.monsters.forEach((b, i) => {
         if (b.hp <= 0 || this.struck.has(b)) return;

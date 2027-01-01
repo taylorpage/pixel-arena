@@ -57,6 +57,7 @@ Nobody types in the luck. `luckOf` in `items.ts` works it out from the copy's bo
 | 1 extra health from each heart | 1 |
 | 1 health every 10 seconds | 4 |
 | 10% more speed | 6 |
+| A usable item that gives back full health once a minute | 25 |
 | A second life | 45 |
 | One-hit kills | 100 |
 
@@ -64,9 +65,22 @@ Example: a Steel sword gives +5 attack, worth 30, so its luck is 500 / 35 = 14.
 
 - Health, attack and defense follow from what a level adds: 12 health, 2 attack or 2 defense. The other numbers (`WORTH`) and the curve are first guesses.
 - Item details show the luck, on the main page and in the dungeon's gear menu.
-- The two starter pieces, the two testing items and the Zelda master sword have `chest: false`, so chests never hold them. The sword came from a boss who was removed, so nothing gives it now.
+- The three starter items (training sword, wooden shield and healing potion), the three testing items and the Zelda master sword have `chest: false`, so chests never hold them. The sword came from a boss who was removed, so nothing gives it now.
 - Luck is not saved in the database, because it follows from the item.
 - **This is not the luck stat of a character** (`stat_luck`), which has no effect yet.
+
+## Usable items
+
+One slot, `usable`, holds an item that does something when you press a button. It is swapped like other gear, and it works in dungeons and in the arena.
+
+- Q or the middle mouse button uses it, or a click on its picture at the top of the game.
+- It is not used up. It recharges, and the wait goes on when you swap items, so carrying two is no way around it. It is ready again at the start of each fight and each dungeon.
+- At full health a potion is not spent. You cannot use an item while staggered.
+- The server decides what it does. The browser does not predict it.
+
+Every new character starts with a healing potion in this slot, so it never has to be found. Its numbers are first guesses.
+
+The **courtyard crystal** is for testing. It takes you from anywhere in the forest to the courtyard, just out of the knight's sight (`GATE.arrive` in `run.ts`). It does nothing inside the castle or in the arena. Hand it out with `npm run give`.
 
 ## How items are saved
 
@@ -111,6 +125,7 @@ To add a rarity: add it to `RARITIES` and `POWER` in `items.ts` and to `RARITY_C
 
 - **An item:** add it to `ITEMS` with a `rarity`. Its luck, which decides how often chests hold it, follows from its bonuses. Add `chest: false` if they never should. Give it art in `ICONS` in `src/client/art.ts`; its colors there are also used on the character. The `metal` pattern there lists the key beginnings drawn as metal plates, such as `iron-`; all others look like leather. Add its row to the table below. No migration needed.
 - **An effect:** add it to `NO_PERKS` in `items.ts`, say what it is worth in `WORTH` so that it counts for [luck](#luck), and to `GROWS` if rarity should make it stronger. Describe it in `PERKS` and `SHORT` in `src/client/gear.ts`, and make it work in `run.ts`. Only the server uses effects, so they need no prediction. The exception is speed, which is part of the player.
+- **A usable item:** an item with `type: 'usable'` and `use`, which says what it does. `useItem` in `src/shared/use.ts` carries it out, in the arena and in dungeons. For one that does something other than heal, add to `Use` in `items.ts`, to `useItem`, and to `bonus` in `gear.ts`, and say what it is worth in `worthOf`. Rarity does not change what usable items do. See [Usable items](#usable-items).
 - **An equipment slot:** add it to `SLOTS` in `items.ts`, name it in `gear.ts`, and write a migration, because the database checks slot names.
 
 ## Every item
@@ -141,6 +156,8 @@ Bonuses include the item's rarity. Luck says how easily chests give the item: se
 | Running boots | `running-boots` | uncommon | In dungeons: 1.25 times the speed | 25 |
 | Mossy boots | `moss-boots` | uncommon | +3 health. In dungeons: 2 health every 10 seconds | 31 |
 | Lucky coin | `lucky-coin` | uncommon | In dungeons: 11% chance of double damage | 42 |
+| Healing potion | `healing-potion` | common | When used: gives back 30% of your full health, then recharges for 30 seconds | never |
+| Courtyard crystal | `courtyard-crystal` | legendary | When used: takes you from the forest to the castle's courtyard, then recharges for 1 second | never |
 | Ring of power | `power-ring` | rare | +2 attack | 29 |
 | Guard amulet | `guard-amulet` | rare | +2 defense | 29 |
 | Golden sword | `golden-sword` | rare | +2 attack. In dungeons: 30% more XP | 16 |

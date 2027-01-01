@@ -14,7 +14,7 @@ export class Controls {
   receive(m: any) {
     if (!m || !Number.isSafeInteger(m.seq) || m.seq <= this.lastSeq) return;
     this.lastSeq = m.seq;
-    this.queue.push({ seq: m.seq, view: num(m.view), x: unit(m.x), y: unit(m.y), attack: m.attack === true, block: m.block === true, spin: m.spin === true });
+    this.queue.push({ seq: m.seq, view: num(m.view), x: unit(m.x), y: unit(m.y), attack: m.attack === true, block: m.block === true, spin: m.spin === true, use: m.use === true });
     if (this.queue.length > 30) this.queue.shift();
   }
 

@@ -97,3 +97,22 @@ test('leaving a fight loses it', () => {
   const f = started(); f.leave('a'); assert.equal(f.phase, 'over'); assert.equal(f.winner, 1);
   assert.equal(f.join('c', { level: 2, shield: true }, 'C'), 0); assert.equal(f.phase, 'count');
 });
+const POTION = { id: 'p', key: 'healing-potion', rarity: 'common' as const, slot: 'usable' as const };
+test('a usable item works in the arena: one press heals once, then it has to recharge', () => {
+  const f = new Fight(), { heal, wait } = ITEMS['healing-potion'].use!; let seq = 0;
+  f.join('a', loadoutOf({ level: 1, items: [POTION] }), 'A'); f.join('b', { level: 1, shield: true }, 'B');
+  const step = (use: boolean) => { f.input('a', { seq: ++seq, view: f.tick, ...IDLE, use }); f.input('b', { seq, view: f.tick, ...IDLE, use }); f.step(); return f.snapshot().events.filter(e => e.type === 'use').map(e => [e.who, e.n]); };
+  const { p } = f.slots[0]!, foe = f.slots[1]!.p;
+  step(true); assert.equal(p.cool, 0, 'not during the countdown'); step(false);
+  while (f.phase === 'count') step(false);
+  const me = f.slots[0]!.p, gain = Math.round(me.max * heal!);
+  assert.deepEqual(step(true), [[0, 0]]); assert.equal(me.cool, 0, 'nothing is wasted at full health'); step(false);
+  me.hp = 10; foe.hp = 10; me.stagger = 5;
+  assert.deepEqual(step(true), [], 'not while staggered'); me.stagger = 0; step(false);
+  assert.deepEqual(step(true), [[0, gain]]); assert.equal(me.hp, 10 + gain); assert.equal(foe.hp, 10, 'nobody heals without an item');
+  for (let t = 0; t < wait - 1; t++) assert.deepEqual(step(t % 2 === 1), []);
+  step(false); assert.equal(me.cool, 0);
+  me.hp = me.max - 3; assert.deepEqual(step(true), [[0, 3]], 'never past full');
+  for (let t = 0; t < wait + 60; t++) step(true);
+  assert.equal(me.hp, me.max); assert.equal(me.cool, 0, 'holding the button does not repeat it');
+});

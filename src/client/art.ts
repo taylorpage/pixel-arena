@@ -371,6 +371,10 @@ const LOCKET = [
   '.kk......kk.', '.kgk....kgk.', '..kgk..kgk..', '..kkkggkkk..', '.krrrkkrrrk.', 'krwwrrrrrrrk',
   'krwrrrrrrrrk', 'krrrrrrrrrrk', '.krrrrrrrrk.', '..krrrrrrk..', '...krrrrk...', '....kkkk....',
 ];
+const POTION = [
+  '....kkkk....', '....kcck....', '...kkkkkk...', '....kbbk....', '....kbbk....', '...kbbbbk...',
+  '..kwrrrrrk..', '.kwwrrrrggk.', '.kwrrrrrggk.', '.krrrrrgggk.', '..kggggggk..', '...kkkkkk...',
+];
 // w: light edge, g: main color, r: trim
 const ICONS: Record<string, [string[], Record<string, string>]> = {
   'training-sword': [SWORD, { w: '#d9a877', g: '#a8703f' }],
@@ -421,6 +425,8 @@ const ICONS: Record<string, [string[], Record<string, string>]> = {
   'lucky-coin': [COIN, { w: '#fff0a0', g: '#e8b83c', r: '#a87428' }],
   'heart-locket': [LOCKET, { w: '#ffd0d8', g: '#f0c84e', r: '#e04868' }],
   'phoenix-feather': [FEATHER, { w: '#ffe08a', g: '#f08030', r: '#c8302c' }],
+  'healing-potion': [POTION, { w: '#ffb0b8', g: '#a01f3a', r: '#e2405a', b: '#cfe4ea', c: '#a8703f' }], // b: glass, c: cork
+  'courtyard-crystal': [CRYSTAL, { w: '#fff6c8', g: '#f0c84e', r: '#b0702a' }],
   'leather-armor': [ARMOR, { w: '#c98a58', g: '#8f5633', r: '#5a3b4f' }],
   'iron-armor': [ARMOR, { w: '#cfd6d8', g: '#8d9aa3' }],
 };

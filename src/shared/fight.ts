@@ -2,13 +2,14 @@
 import type { Beetle } from './beetle.js';
 import { Controls } from './controls.js';
 import type { Gear, GearRarity, Rarity } from './items.js';
+import { useItem } from './use.js';
 import { MAX_LEVEL, RULES, applyHit, reaches, spawn, stepPlayer, swinging, type Loadout, type Player } from './rules.js';
 
 export type Phase = 'wait' | 'count' | 'fight' | 'over';
 // The second row happens to monsters only. Those have a place instead of a player, so who is -1.
 export type FightEvent = {
   type: 'swing' | 'block' | 'break' | 'hurt' | 'start' | 'end'
-    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive' | 'slam' | 'cut' | 'coin' | 'key' | 'locked';
+    | 'hit' | 'crack' | 'ready' | 'charge' | 'wall' | 'dead' | 'heal' | 'chest' | 'level' | 'loot' | 'crit' | 'revive' | 'slam' | 'cut' | 'coin' | 'key' | 'locked' | 'use'; // use: a usable item, with n as what it gave
   who: number; tick: number; n?: number; x?: number; y?: number; item?: string; rarity?: Rarity;
 };
 export type Drop = { x: number; y: number; kind: 'heart' | 'coin' | 'key' }; // on the ground, until the player walks over it
@@ -36,7 +37,7 @@ export class Fight {
     const i = this.slots.indexOf(null);
     if (i < 0) return -1;
     // Leaves out speed, endless health and walking through walls, which work in dungeons only: a fight against them could never be won.
-    const loadout = { level: Math.max(1, Math.min(MAX_LEVEL, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def) };
+    const loadout = { level: Math.max(1, Math.min(MAX_LEVEL, Math.round(num(want?.level)) || 1)), shield: want?.shield !== false, hp: num(want?.hp), atk: num(want?.atk), def: num(want?.def), item: want?.item };
     this.slots[i] = { id, name, loadout, gear, rarity, p: spawn(i, loadout), ready: false, controls: new Controls() };
     if (this.slots.every(Boolean)) this.begin();
     return i;
@@ -71,6 +72,8 @@ export class Fight {
       if (!s) return;
       for (const input of s.controls.take()) {
         if (stepPlayer(s.p, input, live)) this.emit('swing', i);
+        const used = useItem(s.p, input, live);
+        if (used !== null) this.emit('use', i, used);
         const foe = this.slots[1 - i];
         if (live && foe && swinging(s.p) && !s.p.hit && !foe.p.safe && !hits.includes(i)) {
           const at = this.seen(1 - i, s.controls.view) ?? foe.p;

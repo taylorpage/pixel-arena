@@ -1,17 +1,17 @@
 // What a character wears and carries, with a comparison before every change.
 // The main page and the dungeon's gear menu each have one.
 import { gearOf, gearRarity, itemKind, itemStats, loadoutOf, luckOf, moveItem, perksOf, SLOTS, slotsFor, wornItems, type Gear, type GearRarity, type ItemKind, type ItemType, type Perks, type Rarity, type RunItem, type Slot } from '../shared/items.js';
-import { stats } from '../shared/rules.js';
+import { TPS, stats } from '../shared/rules.js';
 import { itemIcon, portrait, RARITY_COLORS } from './art.js';
 
 const MIN_CELLS = 12, ROW = 6; // the backpack has no limit; it only never looks smaller than this
 const SLOT_NAMES: Record<Slot, string> = {
   head: 'Head', chest: 'Chest', hands: 'Hands', feet: 'Feet',
-  weapon: 'Weapon', shield: 'Shield', accessory1: 'Accessory', accessory2: 'Accessory',
+  weapon: 'Weapon', shield: 'Shield', accessory1: 'Accessory', accessory2: 'Accessory', usable: 'Item',
 };
 const TYPE_NAMES: Record<ItemType, string> = {
   head: 'Helmet', chest: 'Chest piece', hands: 'Gloves', feet: 'Boots',
-  weapon: 'Weapon', shield: 'Shield', accessory: 'Accessory',
+  weapon: 'Weapon', shield: 'Shield', accessory: 'Accessory', usable: 'Usable item',
 };
 const STATS = [['Health', 'hp'], ['Attack', 'atk'], ['Defense', 'def']] as const;
 
@@ -44,7 +44,8 @@ const perk = (of: Effects, [key, text]: (typeof PERKS)[number]) => { const n = N
 export const bonus = (k: ItemKind) => {
   const added = STATS.filter(([, s]) => k[s]).map(([label, s]) => `${signed(k[s]!)} ${label.toLowerCase()}`).join(', ');
   const special = PERKS.map(p => perk(k, p)).filter(Boolean).join(', ');
-  return [added, special && `In dungeons: ${special}`].filter(Boolean).join('. ') || 'No bonus';
+  const used = k.use && `When used: ${k.use.court ? "takes you from the forest to the castle's courtyard" : `gives back ${percent(k.use.heal ?? 0)} of your full health`}, then recharges for ${k.use.wait / TPS} second${k.use.wait === TPS ? '' : 's'}`;
+  return [added, used, special && `In dungeons: ${special}`].filter(Boolean).join('. ') || 'No bonus';
 };
 export const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
 
@@ -103,7 +104,7 @@ export class GearView {
       const extra = now[k] - base[k];
       return el('div', '', el('dt', '', label), el('dd', '', String(now[k])), el('dd', 'extra', extra ? `${signed(extra)} from gear` : ''));
     }), el('div', '', el('dt', '', 'Mana'), el('dd', '', String(now.mana)), el('dd', 'extra', '')));
-    for (const [list, slots] of [['armor', SLOTS.slice(0, 4)], ['hands', SLOTS.slice(4)]] as const) {
+    for (const [list, slots] of [['armor', SLOTS.slice(0, 4)], ['hands', SLOTS.slice(4, 8)], ['usable', SLOTS.slice(8)]] as const) {
       this.part(list).replaceChildren(...slots.map(slot => {
         const item = this.wornIn(slot);
         const cell = item ? this.button(item, `${SLOT_NAMES[slot]}: ${itemName(item.key)}`) : el('span', 'slot');
@@ -121,7 +122,7 @@ export class GearView {
 
   private part(name: string) { return document.getElementById(`${this.prefix}-${name}`) as HTMLElement; }
   private find(id: string) {
-    return ['armor', 'hands', 'backpack'].map(p => this.part(p).querySelector<HTMLElement>(`[data-item="${id}"]`)).find(Boolean);
+    return ['armor', 'hands', 'usable', 'backpack'].map(p => this.part(p).querySelector<HTMLElement>(`[data-item="${id}"]`)).find(Boolean);
   }
   private wornIn(slot: Slot) { return this.owner.items.find(i => i.slot === slot); }
   private stats(items: RunItem[]) {
@@ -153,6 +154,8 @@ export class GearView {
       const old = perk(had, p), next = perk(has, p);
       if (old !== next) changes.push(!old ? `You gain ${next}` : !next ? `You lose ${old}` : `You get ${next}, not ${old}`);
     }
+    const carried = (all: RunItem[]) => all.find(i => i.slot === 'usable')?.key, old = carried(items), next = carried(moved);
+    if (old !== next) changes.push(!next ? `You can no longer use ${itemName(old!)}` : `Q or the middle mouse button will use ${itemName(next)}${old ? `, not ${itemName(old)}` : ''}`);
     if (item.slot === 'shield' && !to) changes.push('You will not be able to block');
     return changes.length ? changes.join('. ') : 'Your stats stay the same.';
   }
