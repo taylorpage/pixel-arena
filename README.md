@@ -11,11 +11,11 @@ Last updated 27 December 2026.
 - Accounts, one character each, levels, gear and a backpack, all saved
 - The arena: online 1v1 in real time
 - Two kinds of random dungeon, chosen on the main page:
-  - The pine forest, with seven kinds of monsters, horned beetles, and Sid by the stairs
+  - The pine forest, with seven kinds of monsters, horned beetles, and Sid, a fat man in a robe whose farts leave clouds that hurt
   - The volcano, with lava that burns, seven monsters of its own, beetles, and Fenrir, a wolf who squats lava boulders and throws them
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Built last:** the volcano, then Fenrir. Neither has been judged by playing yet: how much the lava burns, how hard Fenrir is, and whether he should drop something of his own.
+**Built last:** the volcano, then Fenrir, then Sid's robe and gas. None has been judged by playing yet: how much the lava and the gas hurt, how hard Fenrir is, and whether he should drop something of his own.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 

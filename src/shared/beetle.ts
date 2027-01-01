@@ -17,6 +17,7 @@ export const BEETLE = {
   angry: 1,             // times the length of warnings below half health, for bosses
   slam: 0, slamTicks: 0, // only some monsters slam the ground: how far it reaches, and the warning before it
   lift: 0, liftFrom: 0, blast: 0, flight: 0, // only the wolf throws boulders: see WOLF
+  gas: 0, gasTicks: 0,  // only Sid leaves gas behind: see BOSS
   atk: 1,               // times the usual attack for its level
   shell: 0.4,           // share of damage that gets through unless it is stunned
   xp: 4,                // times its level. Every level then takes about 25 beetles of your own level
@@ -47,14 +48,16 @@ export const likeOf = (kind: SmallKind): ForestKind => (LIKE as Partial<Record<S
 export const VOLCANO = Object.fromEntries(Object.entries(LIKE).map(([kind, like]) => [kind, { ...FOREST[like], name: kind }])) as Record<VolcanoKind, (typeof FOREST)[ForestKind]>;
 const KINDS: Record<SmallKind, (typeof FOREST)[ForestKind]> = { ...FOREST, ...VOLCANO };
 
-// Sid, the boss: a huge man with long black hair and a beard. He fights like a beetle without a shell, but he also slams the
-// ground around him, and below half health he gets angry: faster, with shorter warnings.
+// Sid, the boss of the forest: a huge, fat man in a robe, with long black hair and a beard. He fights like a beetle without a shell,
+// and he farts. A big one hits everything around him, and one more sets off each charge. The gas stays behind him for a while and
+// hurts whoever stands in it. Below half health he gets angry: faster, with shorter warnings, and he leaves gas all along his charge.
 export const BOSS = {
   ...BEETLE, name: 'SID', drop: 'master-sword',
   hw: 12, hh: 9, walk: 0.7, sight: 190, chargeFrom: 160,
   firstWait: 110,       // standing still once he sees you, so you can take him in
   charge: 3.3, chargeTicks: 50, shell: 0.7,
   slam: 48, slamTicks: 48, // how far it reaches, and the warning before it
+  gas: 0.05, gasTicks: 150, // the share of full health it takes, about twice a second, and how long it stays
   hp: 3.5,              // times a beetle's
   angry: 0.7,           // times the length of warnings
   xp: 40, heal: 1,
@@ -63,7 +66,7 @@ export const BOSS = {
 // Fenrir, the boss of the volcano: a huge wolf who trains with a boulder of lava. From a distance he squats it twice and throws it at
 // where you stand, and a circle shows where it will land. Close by he slams it down, and sometimes he charges. Angry, he throws three.
 export const WOLF = {
-  ...BOSS, name: 'FENRIR',
+  ...BOSS, name: 'FENRIR', gas: 0,
   lift: 72,             // how long he squats before a throw
   liftFrom: 60,         // he throws at players further away than this
   blast: 26,            // how far from the middle of its circle a boulder hits
@@ -73,14 +76,16 @@ export const BOSSES = { sid: BOSS, wolf: WOLF };
 export type BossKind = keyof typeof BOSSES;
 
 export type Rock = { x: number; y: number; tx: number; ty: number; t: number }; // thrown from x, y. It lands on tx, ty when t is 0
+export type Gas = { x: number; y: number; r: number; t: number }; // t: ticks left
 export type Beetle = {
+  gas?: Gas[];
   rocks?: Rock[]; // in the air
   boss?: BossKind; kind?: SmallKind; // neither: a horned beetle
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number;
   mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam' | 'lift'; t: number; dx: number; dy: number; flash: number;
 };
-export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number; at?: { x: number; y: number } }; // at: where, if not at the monster
+export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number; at?: { x: number; y: number }; gas?: boolean }; // at: where, if not at the monster
 
 // 10 health for each XP at level 1, and 3 more with each level. xp: what it gives at level 1.
 export const healthFor = (xp: number, level: number) => xp * (10 + 3 * (level - 1));
@@ -112,6 +117,17 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
   const B = kindOf(b), mad = angry(b), hurry = mad ? B.angry : 1, pace = mad ? 1.25 : 1, go = (dx: number, dy: number) => move(b, dx, dy, map, B.hw, B.hh);
   if (b.hp <= 0) return null;
   if (b.flash) b.flash--;
+  // Behind him, or right where he is.
+  const fart = (r: number, behind = 0) => { if (B.gas) { const [fx, fy] = DIRS[b.face]; b.gas = [...(b.gas ?? []), { x: b.x - fx * behind, y: b.y - fy * behind, r, t: B.gasTicks }].slice(-8); } };
+  if (b.gas?.length) {
+    b.gas = b.gas.map(g => ({ ...g, t: g.t - 1 })).filter(g => g.t > 0);
+    if (!p.safe && p.hp > 0 && b.gas.some(g => Math.hypot(p.x - g.x, p.y - g.y) < g.r)) { // no shield helps against this
+      const n = Math.max(1, Math.round(p.max * B.gas));
+      if (!p.endless) p.hp = Math.max(0, p.hp - n);
+      p.safe = RULES.hurtSafe;
+      return { type: 'hurt', n, gas: true };
+    }
+  }
   if (b.rocks?.length) { // new ones each tick, because snapshots hold on to the old
     const all = b.rocks.map(r => ({ ...r, t: r.t - 1 })), down = all.find(r => r.t <= 0);
     b.rocks = all.filter(r => r !== down);
@@ -147,6 +163,7 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
   if (b.mode === 'slam') {
     if (b.t) return null;
     b.dx = x / d; b.dy = y / d; b.mode = 'rest'; b.t = B.rest;
+    b.face = faceOf(x, y); fart(26, 32);
     return !p.safe && d < B.slam ? strike(b, p) : { type: 'slam' };
   }
   if (b.mode === 'lift') {
@@ -159,8 +176,9 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
   }
   if (b.mode === 'ready') {
     if (b.t > B.lock) { b.dx = x / d; b.dy = y / d; b.face = faceOf(x, y); }
-    if (!b.t) { b.mode = 'charge'; b.t = B.chargeTicks; return { type: 'charge' }; }
+    if (!b.t) { b.mode = 'charge'; b.t = B.chargeTicks; fart(20, 14); return { type: 'charge' }; }
   } else if (b.mode === 'charge') {
+    if (mad && b.t % 12 === 0) fart(15, 10);
     const wall = go(b.dx * B.charge * pace, b.dy * B.charge * pace);
     if (!p.safe && Math.abs(b.x - p.x) < B.hw + HW + 2 && Math.abs(b.y - p.y) < B.hh + HH + 2) return strike(b, p);
     if (wall) { b.mode = 'stun'; b.t = B.stunWall; return { type: 'wall' }; }

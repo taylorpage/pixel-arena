@@ -43,7 +43,7 @@ One developer, a professional software engineer. As much JavaScript as possible.
 | Forest monsters | Most of the monsters. Beetles are few: one in each fourth room. About 35 forest monsters and two or three beetles in a dungeon: the developer asked for twice the monsters, did not want to keep meeting beetles, then doubled the forest monsters again, and then the number of kinds: eight with the beetle, not counting Sid. Health follows from the XP a monster gives: 10 for each XP at level 1, and 3 more with each level. They must not be too hard at level 1 |
 | Equipment | Weapon, shield, helmet, chest piece, gloves, boots and two accessories |
 | Item rarity | Common grey, uncommon green, rare blue, epic purple, legendary orange. Saved with each copy. Rarer means better bonuses. Fixed for each item for now; the developer expects that to change. See [ITEMS.md](./ITEMS.md) |
-| Sid, the boss | A huge man with black hair and a beard, waiting by the stairs at the end of every dungeon. Beating him gives the Zelda master sword, which beats any monster with one hit |
+| Sid, the boss | A huge, fat man in a robe, with black hair and a beard, who farts. The robe, the weight and the farting were asked for by the developer. He is waiting by the stairs at the end of every dungeon. Beating him gives the Zelda master sword, which beats any monster with one hit |
 | Fenrir, the volcano's boss | Asked for by the developer: a wolf that squats giant boulders of lava. Claude read "squats" as lifting, and chose the name, the throwing and the numbers. He has Sid's health, XP and drop |
 | Item luck | Every item has luck points. The more its bonuses are worth, the lower its luck and the harder it is to find in chests. Worked out, never typed in. See [ITEMS.md](./ITEMS.md#luck) |
 | Blocking | Slows you, locks the way you face, and stops front hits only |
@@ -271,7 +271,9 @@ This is the proposed plan, not agreed yet. The developer chose to start with gen
 
 **Sid, the boss** (`BOSS` and `boss` in `beetle.ts`)
 
-- He stands just behind the stairs, alone in that room, and does nothing until he sees you. After about two seconds more he charges like a beetle or slams the ground around him. A red circle shows how far the slam reaches. A raised shield facing him stops both.
+- He stands just behind the stairs, alone in that room, and does nothing until he sees you. After about two seconds more he charges like a beetle or lets out a big fart that hits everything around him. In the code it is still `slam`. A red circle shows how far it reaches. A raised shield facing him stops both.
+- Each fart leaves a cloud behind him, on the side away from you, and so does the start of each charge. Below half health he leaves them all along his charge. A cloud stays 2.5 seconds and takes 5% of full health about twice a second. No shield helps, but in front of him you are out of it. They are `gas` on the monster. The numbers are first guesses.
+- While he waits he lets out small ones, for show only. The sound is `fart` in `main.ts`.
 - Below half health he turns red, moves faster and warns for a shorter time.
 - He has 3.5 times a beetle's health and gives 40 XP times his level and all your health back. These numbers are first guesses.
 - He drops the Zelda master sword if you do not have one yet. As with other finds, it is kept only by taking the stairs. The stairs are open while he lives, so you can leave without beating him, also by accident during the fight.
@@ -324,14 +326,16 @@ These pages are private to the developer's Claude account, so a coding tool may 
 
 ## Next session
 
-**Built last: the volcano and its boss Fenrir,** asked for on 27 December 2026. The developer has not said yet how they play. A level 1 bot in starter gear, which walks out of the circles, won 29 of 30, and 30 of 30 in the forest. Ask:
+**Built last: a fatter Sid in a robe, who farts,** asked for on 27 December 2026. Not played yet. Ask whether the clouds hurt enough, whether they last too long, and whether the sound is right. The bot still won 30 of 30 in the forest.
+
+**Built before that: the volcano and its boss Fenrir,** asked for on 27 December 2026. The developer has not said yet how they play. A level 1 bot in starter gear, which walks out of the circles, won 29 of 30, and 30 of 30 in the forest. Ask:
 
 - whether lava should burn more, less or not at all, and whether monsters should burn too
 - whether the volcano should be harder than the forest, give better loot, or need a certain level. It is the same for now
 - whether Fenrir should drop something of his own. He drops the master sword, like Sid
 - whether its beetles should have their own look
 
-**Built before that: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
+**Built before the volcano: the mini map,** asked for by the developer on 27 December 2026. Claude chose its size, colors and marks, that it hides unseen places, and that the large map does not pause. Ask what they think of these.
 
 **Next step: points at level-up.** Suggested by Claude and not yet confirmed, so ask first. Players will put points from levelling up into health, attack, luck and mana, and see them on the main page. Built so far: only the columns `stat_health`, `stat_attack`, `stat_luck` (migration 007) and `stat_mana` (008) on `characters`. They hold the points put in, not totals, and start at 0. No code reads or changes them yet.
 

@@ -541,3 +541,17 @@ test('the wolf throws three boulders when he is angry, one after another', () =>
   for (let t = 0; t < 90; t++) { const e = stepBeetle(b, p, MAP, t, () => 0); if (e?.at) landed.push(t); }
   assert.deepEqual(landed, [0, 9, 18].map(n => n + WOLF.flight));
 });
+test('Sid leaves gas behind him, which hurts through a shield but not in front of him, and clears', () => {
+  const p = { ...spawn(0, { level: 1, shield: true }), x: 70, y: 92, face: 'right' as const, blocking: true }, b = boss(100, 92, 1);
+  Object.assign(b, { mode: 'slam', t: 1 });
+  assert.equal(stepBeetle(b, p, MAP, 0, () => 0)!.type, 'block');
+  const [g] = b.gas!; assert.ok(g.x > b.x && Math.hypot(g.x - p.x, g.y - p.y) > g.r, 'it is on his other side');
+  Object.assign(b, { mode: 'stun', t: 999, vx: 0, vy: 0 });
+  assert.equal(stepBeetle(b, p, MAP, 1, () => 0), null);
+  Object.assign(p, { x: g.x, y: g.y, face: 'left' });
+  assert.deepEqual(stepBeetle(b, p, MAP, 2, () => 0), { type: 'hurt', n: 2, gas: true }); assert.equal(p.hp, 38);
+  assert.equal(stepBeetle(b, p, MAP, 3, () => 0), null, 'not again at once');
+  p.x = 30; for (let t = 0; t < BOSS.gasTicks; t++) stepBeetle(b, p, MAP, t, () => 0);
+  assert.equal(b.gas!.length, 0);
+  const w = boss(100, 92, 1, 'wolf'); Object.assign(w, { mode: 'slam', t: 1 }); stepBeetle(w, p, MAP, 0, () => 0); assert.equal(w.gas, undefined);
+});

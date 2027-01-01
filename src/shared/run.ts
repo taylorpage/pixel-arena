@@ -122,7 +122,7 @@ export class Run {
       if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall' || e.type === 'slam') this.emit(e.type, -1, undefined, e.at ?? b);
       else this.emit(e.type, 0, e.n);
       const { thorns } = this.perks;
-      if (!thorns || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
+      if (!thorns || e.gas || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
       b.hp = Math.max(0, b.hp - thorns); b.flash = 8;
       this.emit('hit', -1, thorns, b);
       if (b.hp <= 0) this.reward(b);

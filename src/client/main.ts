@@ -5,7 +5,7 @@ import type { Biome, Dungeon } from '../shared/dungeon.js';
 import { loadoutOf, wornItems, type Gear, type Rarity, type RunItem } from '../shared/items.js';
 import { DIRS, H, RULES, T, TPS, W, stats, type Input, type Player } from '../shared/rules.js';
 import { setStage, setupAccountUi } from './account.js';
-import { BLADE, DETAIL, FORESTER, GIANT, HERO, RARITY_COLORS, beetleFrames, blade, bossFrames, chest, drop, foresterFrames, heroFrames, itemIcon, room, shield, stairs } from './art.js';
+import { BLADE, DETAIL, FORESTER, GIANT, HERO, RARITY_COLORS, SID, beetleFrames, blade, bossFrames, chest, drop, foresterFrames, heroFrames, itemIcon, room, shield, stairs } from './art.js';
 import { MIST, PIECE, SIZES, TRUNK, fireflies, forest, growForest } from './forest.js';
 import { GearView, itemName, wornText } from './gear.js';
 import { refreshHome, renderHome, renderXp } from './home.js';
@@ -75,6 +75,18 @@ function beep(from: number, time: number, to = from, type: OscillatorType = 'squ
   o.connect(v).connect(audio.destination); o.start(t); o.stop(t + time);
 }
 
+// A low buzz that flutters and sinks. size: from 0 to 1.
+function fart(size: number) {
+  if (!audio) return;
+  const o = audio.createOscillator(), flap = audio.createOscillator(), depth = audio.createGain(), v = audio.createGain(), low = audio.createBiquadFilter(), t = audio.currentTime, time = 0.2 + size * 0.7;
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(150 - size * 60, t); o.frequency.linearRampToValueAtTime(115 - size * 60, t + time * 0.7); o.frequency.linearRampToValueAtTime(150 - size * 50, t + time);
+  flap.type = 'square'; flap.frequency.setValueAtTime(34, t); flap.frequency.linearRampToValueAtTime(17, t + time); depth.gain.value = 26;
+  low.type = 'lowpass'; low.frequency.value = 700;
+  v.gain.setValueAtTime(0.05 + size * 0.06, t); v.gain.setValueAtTime(0.05 + size * 0.06, t + time * 0.8); v.gain.exponentialRampToValueAtTime(0.001, t + time);
+  flap.connect(depth).connect(o.frequency); o.connect(low).connect(v).connect(audio.destination);
+  for (const x of [o, flap]) { x.start(t); x.stop(t + time); }
+}
+
 /* ---- the arena and dungeons ---- */
 const snap = (v: number) => Math.round(v * DETAIL) / DETAIL; // to the nearest pixel of the art
 class Arena extends Phaser.Scene {
@@ -87,6 +99,7 @@ class Arena extends Phaser.Scene {
   woods: ReturnType<typeof forest> | ReturnType<typeof volcano> | null = null; lava: Phaser.GameObjects.TileSprite[] = []; pieces = new Map<string, Phaser.GameObjects.Image[]>(); // the parts of the forest near the player
   mist: Phaser.GameObjects.TileSprite[] = [];
   under!: Phaser.GameObjects.Graphics; over!: Phaser.GameObjects.Graphics;
+  smelt = ''; toot = 0; // Sid's newest gas, and his last small one
   rocks: Phaser.GameObjects.Image[] = [];
   banner!: Phaser.GameObjects.Text; giant!: Phaser.GameObjects.Image; title!: Phaser.GameObjects.Text; met = 0; // when the boss first saw the player
   backdrop!: Phaser.GameObjects.Image; exit!: Phaser.GameObjects.Image;
@@ -141,7 +154,7 @@ class Arena extends Phaser.Scene {
 
   // Shows a dungeon, or the arena when there is none.
   place(d: Dungeon | null) {
-    this.shown = d; this.met = 0;
+    this.shown = d; this.met = 0; this.smelt = '';
     this.backdrop.setVisible(!d);
     for (const key of [...this.pieces.keys()]) this.fell(key);
     this.growing.clear();
@@ -328,12 +341,13 @@ class Arena extends Phaser.Scene {
     const warn = b.mode === 'ready' || b.mode === 'slam', shake = warn && !calm.matches ? (Math.floor(time / 33) % 2 ? 1 : -1) : 0;
     const x = snap(b.x) + shake, y = snap(b.y), mad = angry(b);
     // The wolf squats his boulder: at his ease until he sees you, and twice before each throw.
-    const wolf = b.boss === 'wolf', B = kindOf(b), reps = waiting(b) ? time / 500 : b.mode === 'lift' ? (1 - b.t / (B.lift * (mad ? kindOf(b).angry : 1))) * 4 + 1 : 0;
+    const wolf = b.boss === 'wolf', at = wolf ? GIANT : SID, B = kindOf(b), reps = waiting(b) ? time / 500 : b.mode === 'lift' ? (1 - b.t / (B.lift * (mad ? kindOf(b).angry : 1))) * 4 + 1 : 0;
     const squats = wolf && (waiting(b) || b.mode === 'lift'), low = squats && Math.floor(reps) % 2 === 1 && !(calm.matches && waiting(b));
     const pose = squats ? (low ? 'low' : 'up') : b.mode === 'slam' ? 'up' : b.mode === 'walk' || b.mode === 'charge' ? Math.floor(time / (b.mode === 'charge' ? 70 : 160)) % 4 : 0;
-    this.giant.setTexture(`boss-${b.boss}-${b.face === 'up' ? 'back' : 'front'}-${pose}${b.flash > 3 ? '-white' : ''}`).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
+    this.giant.setTexture(`boss-${b.boss}-${b.face === 'up' ? 'back' : 'front'}-${pose}${b.flash > 3 ? '-white' : ''}`).setOrigin(at.x / at.w, at.y / at.h).setPosition(x, y).setVisible(true).setDepth(10 + y / 10);
+    if (wolf) this.stench([], time); else this.gas(b, time);
     if (mad) this.giant.setTint(0xffa090); else this.giant.clearTint();
-    this.under.fillStyle(0x1b0e20, 0.35).fillEllipse(x, y + 4, 34, 11);
+    this.under.fillStyle(0x1b0e20, 0.35).fillEllipse(x, y + 4, wolf ? 34 : 46, wolf ? 11 : 13);
     if (wolf && (squats || b.mode === 'slam')) this.rocks[0].setPosition(x, y - (low ? 42.5 : 48)).setRotation(0).setVisible(true).setDepth(10 + y / 10 + 0.01);
     b.rocks?.forEach((r, i) => { // in the air: up, over and down onto its circle
       const u = Math.max(0, Math.min(1, 1 - r.t / B.flight)), rx = r.x + (r.tx - r.x) * u, ry = r.y + (r.ty - r.y) * u, high = 48 * (1 - u) + Math.sin(Math.PI * u) * 46;
@@ -350,6 +364,32 @@ class Arena extends Phaser.Scene {
     const { scrollX, scrollY } = this.cameras.main, left = scrollX + 40, top = scrollY + H - 10;
     this.over.fillStyle(0x1d1024).fillRect(left - 1, top - 1, W - 78, 6).fillStyle(0x4b2d50).fillRect(left, top, W - 80, 4).fillStyle(mad ? 0xff8d3f : 0xe2503f).fillRect(left, top, Math.ceil(((W - 80) * b.hp) / b.max), 4);
     this.title.setVisible(time - this.met >= 2200); // until then it is in big letters
+  }
+
+  gas(b: Beetle, time: number) {
+    const all = b.gas ?? [], last = all.at(-1), key = last ? `${last.x},${last.y}` : '';
+    if (last && key !== this.smelt && last.t > kindOf(b).gasTicks - 20) { // a new one
+      const big = last.r > 24;
+      fart(big ? 1 : last.r / 40);
+      if (last.r > 16) this.burst({ x: last.x, y: last.y }, 0xd3e05a, big ? 'PFFFRRRT!' : 'PFFT', big ? 0.012 : 0);
+    }
+    if (last) this.smelt = key;
+    // Now and then a small one, for show, while he waits.
+    const near = net?.mine ? Math.hypot(b.x - net.mine.x, b.y - net.mine.y) : 999, n = Math.floor(time / 3200);
+    if (waiting(b) && near < 170 && n !== this.toot) { this.toot = n; fart(0.12); this.burst({ x: b.x + 14, y: b.y }, 0xd3e05a, 'pft', 0); }
+    this.stench(all, time);
+  }
+  // Clouds that wobble and thin out. The ring shows where they hurt.
+  stench(all: { x: number; y: number; r: number; t: number }[], time: number) {
+    const t = calm.matches ? 0 : time / 1000;
+    for (const g of all) {
+      const thin = Math.min(1, g.t / 40);
+      this.under.fillStyle(0xb9c936, 0.3 * thin).fillCircle(g.x, g.y, g.r).lineStyle(1, 0xe6f08a, 0.7 * thin).strokeCircle(g.x, g.y, g.r);
+      for (let k = 0; k < 7; k++) {
+        const a = k * 0.9 + t * (k % 2 ? 0.5 : -0.4) + g.x, d = g.r * (k ? 0.55 : 0), size = g.r * (0.34 + 0.07 * Math.sin(t * 2 + k)), x = snap(g.x + Math.cos(a) * d), y = snap(g.y + Math.sin(a) * d * 0.9);
+        this.over.fillStyle(k % 3 ? 0xc6d64a : 0x94a62c, 0.3 * thin).fillCircle(x, y, size).fillStyle(0xeef5a8, 0.22 * thin).fillCircle(x - size * 0.25, y - size * 0.3, size * 0.5);
+      }
+    }
   }
 
   dizzy(x: number, y: number, time: number) {
@@ -439,6 +479,7 @@ class Arena extends Phaser.Scene {
     else if (type === 'cut') { this.burst(at, bits, '', 0); beep(700, 0.07, 250, 'triangle'); }
     else if (type === 'coin') { this.burst(at, 0xf0c84e, `+${n} GOLD`, 0); beep(990, 0.18, 1320); }
     else if (type === 'wall') { this.burst(at, bits, '', 0.004); beep(80, 0.15, 50); }
+    else if (type === 'slam' && net?.monsters.some(b => b.boss === 'sid' && Math.hypot(b.x - at.x, b.y - at.y) < 6)) return; // gas() shows his
     else if (type === 'slam') { this.burst(at, this.shown?.biome === 'volcano' ? 0xf98f2a : 0xd9b080, 'BOOM', 0.015); beep(90, 0.4, 35, 'sawtooth'); }
     else if (type === 'ready') beep(110, 0.2, 160);
     else if (type === 'charge') beep(160, 0.3, 70, 'sawtooth');
