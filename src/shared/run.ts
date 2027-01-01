@@ -1,5 +1,5 @@
 // One player's trip through a dungeon, as the server sees it. No network code, so tests can run it directly.
-import { BEETLE, BOSS, FOREST, beetle, boss, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
+import { BEETLE, FOREST, beetle, forester, hitBeetle, kindOf, stepBeetle, type Beetle, type ForestKind } from './beetle.js';
 import { Controls } from './controls.js';
 import { brush, makeDungeon, seeded, type Dungeon, type Room } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
@@ -44,7 +44,7 @@ export class Run {
   // nextSeed, which the browser knows, or a player could work out what every chest holds.
   // owned is what the character has saved. newId names each item found, and it is saved under that name.
   constructor(private id: string, private name: string, private owned: Item[], private xp: number,
-    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string, private withBoss = false) { this.begin(); }
+    private nextSeed: () => number, private lootSeed: () => number, private newId: () => string) { this.begin(); }
 
   get loot() { return this.items.filter(i => i.found).map(i => i.key); }
 
@@ -120,7 +120,7 @@ export class Run {
       if (e.type === 'ready' || e.type === 'charge' || e.type === 'wall' || e.type === 'slam') this.emit(e.type, -1, undefined, b);
       else this.emit(e.type, 0, e.n);
       const { thorns } = this.perks;
-      if (!thorns || e.gas || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
+      if (!thorns || p.hp <= 0 || (e.type !== 'hurt' && e.type !== 'block')) continue;
       b.hp = Math.max(0, b.hp - thorns); b.flash = 8;
       this.emit('hit', -1, thorns, b);
       if (b.hp <= 0) this.reward(b);
@@ -155,10 +155,10 @@ export class Run {
     this.p = { ...spawn(0, loadoutOf({ level, items: this.items })), ...this.dungeon.start, face: 'down' };
     this.p.mana = this.p.maxMana = stats(level).mana;
     // One monster in every room except the first, at least a tile away from the walls: a beetle in each fourth room, never the
-    // nearest, and a forest monster in the others. Sid has the room with the stairs to himself.
+    // nearest, and a forest monster in the others.
     const { exit } = this.dungeon, last = (r: Room) => exit.x >= r.x * T && exit.x < (r.x + r.w) * T && exit.y >= r.y * T && exit.y < (r.y + r.h) * T;
     const within = (from: number, size: number) => (from + 1.5 + Math.floor(this.random() * (size - 2))) * T;
-    const places = this.dungeon.rooms.slice(1).filter(r => !this.withBoss || !last(r)).map(r => {
+    const places = this.dungeon.rooms.slice(1).map(r => {
       for (;;) {
         const x = within(r.x, r.w), y = within(r.y, r.h);
         if (this.dungeon.map[Math.floor(y / T)][Math.floor(x / T)] === '.') return { x, y };
@@ -169,7 +169,6 @@ export class Run {
     // Many more roam the rest of the forest, about three for each room. The kinds take turns, so every dungeon has all of them.
     const kinds = Object.keys(FOREST) as ForestKind[], small = [...places.filter((_, i) => !guarded(i)), ...this.roam(places, 3 * places.length - this.monsters.length, last)];
     this.monsters.push(...small.map(({ x, y }, i) => forester(kinds[i % kinds.length], x, y, level)));
-    if (this.withBoss) this.monsters.push(boss(exit.x, exit.y - 32, level)); // just behind the stairs, where nothing else ever stands
     this.opened = this.dungeon.chests.map(() => false);
     const roll = this.luck = seeded(this.lootSeed()), sure = Math.floor(roll() * this.opened.length);
     this.contents = this.opened.map((_, i) => (roll() < CHEST.gear || i === sure ? pickLoot(roll()) : null));
@@ -200,9 +199,8 @@ export class Run {
     this.heal(Math.round(this.p.max * (kind.heal + this.perks.heal * Math.min(1, kind.xp / BEETLE.xp))) + extra);
     if (levelFor(this.xp) > before) this.emit('level', 0, levelFor(this.xp));
     this.onXp(n);
-    if (b.boss && !this.items.some(i => i.key === BOSS.drop)) this.find(BOSS.drop, { x: b.x, y: b.y - 20 }); // one is enough
   }
-  // Gear from a chest or the boss. Like all of it, kept only by taking the stairs.
+  // Gear from a chest. Like all of it, kept only by taking the stairs.
   private find(key: string, at: { x: number; y: number }) {
     const rarity = newRarity(key);
     this.items.push({ id: this.newId(), key, rarity, slot: null, found: true });

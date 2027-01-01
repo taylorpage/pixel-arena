@@ -106,7 +106,7 @@ class DungeonRoom extends PlayRoom {
   onJoin(client: Client, _options: unknown, character: Character) {
     this.claim(client, character);
     this.run = new Run(client.sessionId, character.name, character.items, character.xp,
-      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32), randomUUID, process.env.BOSS !== 'off');
+      () => 1 + Math.floor(Math.random() * 999_999), () => randomInt(2 ** 32), randomUUID);
     this.run.onXp = amount => {
       this.saving = this.saving.then(() => addXp(character.id, amount)).catch(error => console.error('Could not save XP.', error));
     };

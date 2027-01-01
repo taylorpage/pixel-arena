@@ -89,7 +89,7 @@ export const ITEMS: Record<string, ItemKind> = {
   'lucky-coin': { name: 'Lucky coin', type: 'accessory', rarity: 'uncommon', crit: 0.1 },
   'heart-locket': { name: 'Heart locket', type: 'accessory', rarity: 'rare', hearts: 10 },
   'phoenix-feather': { name: 'Phoenix feather', type: 'accessory', rarity: 'legendary', revive: 1 },
-  // Only from Sid, the boss: see BOSS in beetle.ts.
+  // Nothing gives this any more. It stays for the characters who already have one.
   'master-sword': { name: 'Zelda master sword', type: 'weapon', rarity: 'legendary', atk: 4, slay: 1, chest: false },
   // For the end of the game, and for testing until then. Chests never hold them, and they do nothing in the arena.
   'life-crystal': { name: 'Crystal of life', type: 'accessory', rarity: 'legendary', endless: true, chest: false },

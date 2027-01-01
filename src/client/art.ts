@@ -238,68 +238,6 @@ export function foresterFrames(): [string, HTMLCanvasElement][] {
   }));
 }
 
-// x, y: the point that stands on his position.
-export const SID = { w: 108, h: 90, x: 54, y: 78 };
-// Sid, the boss: a very fat man in a plush robe and slippers, with black hair and a beard. up: he squeezes, before a fart.
-export function bossFrames(): [string, HTMLCanvasElement][] {
-  const hair = '#17121f', shine = '#40395a', robe = '#8a2f52', plush = '#efe2cf', slipper = '#e79ab0';
-  const draw = (back: boolean, step: number, up: boolean) => {
-    const { R, M, finish } = pen(SID.w, SID.h), o = up ? 5 : 0, C = SID.x, skin = up ? '#e0785c' : '#d99a72', dark = shade(skin, -0.25);
-    // Slippers
-    for (const [x, lift] of [[27, step > 0 ? 3 : 0], [59, step < 0 ? 3 : 0]]) { R(slipper, x, 81 - lift, 22, 7); R(shade(slipper, 0.35), x + 1, 81 - lift, 18, 2); R(shade(slipper, -0.3), x, 86 - lift, 22, 2); R(plush, x + 7, 79 - lift, 8, 4); }
-    // Sleeves that slope from his shoulders. The hands come later, in front of his belly.
-    const arms = !up || back;
-    for (const side of [0, 1]) { const s = o + step * (side ? 2 : -2), c = side ? shade(robe, -0.25) : shade(robe, 0.05);
-      for (let k = 0; k < (arms ? 27 : 19); k++) { const x = Math.round(17 - (arms ? 14 * Math.sin((k / 27) * 1.5) : 8 * Math.sin((k / 18) * Math.PI))), w = 17; R(c, side ? SID.w - x - w : x, 38 + k + s, w); R(shade(c, 0.25), side ? SID.w - x - 5 : x + 2, 38 + k + s, 3); }
-    }
-    // The robe over his round belly, tight below it
-    const wide = (k: number) => 2 * Math.round(23 + 17 * Math.sin(Math.PI * Math.min(1, k / 47) ** 1.15) + (up ? 2 : 0));
-    for (let k = 0; k < 48 - o; k++) {
-      const w = wide(k), a = C - w / 2, y = 35 + o + k;
-      R(robe, a, y, w); R(shade(robe, 0.22), a + 2, y, 6); R(shade(robe, -0.38), a + w - 12, y, 12); R(shade(robe, -0.2), a + w - 18, y, 6);
-    }
-    for (const [x, y, n] of [[24, 66, 14], [36, 68, 13], [70, 67, 14], [82, 64, 13]]) R(shade(robe, -0.3), x, y + o, 1, n - o); // folds
-    for (let k = 0; k < 4; k++) { const w = wide(47 - o - k); R(k === 3 ? shade(plush, -0.2) : plush, C - w / 2, 82 - k, w); } // the hem
-    if (back) {
-      R(shade(robe, -0.3), C - 1, 60 + o, 2, 18 - o); M(shade(robe, 0.14), 32, 62 + o, 16, 9); // his behind
-      if (up) for (const [x, y] of [[40, 70], [52, 74], [62, 69]]) R('#d3e05a', x, y, 5, 4);
-    } else {
-      for (let k = 0; k < 20; k++) { const w = 26 - k; R(skin, C - (w >> 1), 36 + o + k, w); M(plush, C - (w >> 1) - 5, 36 + o + k, 6); } // an open collar
-      for (const [x, y] of [[48, 48], [53, 50], [58, 47], [51, 53], [56, 53]]) R('#5a3b34', x, y + o, 2, 1);
-      M(plush, C - 3, 64 + o, 3, 16 - o); R(shade(plush, -0.3), C, 64 + o, 1, 16 - o);
-      for (let k = 0; k < 8; k++) R(shade(robe, 0.32), 22 + (k >> 1), 58 + o - k, 7, 1); // light on his belly
-      for (let k = 0; k < 5; k++) M(shade(robe, -0.45), 24 + k * 6, 72 + o + k, 6, 1); // the shadow under it
-    }
-    for (let x = -39; x < 39; x++) { const y = 62 + o - Math.round((x / 39) ** 2 * 6) ; if (Math.abs(x + 0.5) < wide(y - 35 - o) / 2) { R(shade(plush, x > 24 ? -0.4 : -0.15), C + x, y, 1, 4); R(x > 24 ? shade(plush, -0.25) : plush, C + x, y, 1, 2); } } // its cord bends around him
-    if (!back) { M(plush, C - 9, 60 + o, 8, 7); R(shade(plush, -0.35), C - 3, 61 + o, 6, 5); R(plush, C - 7, 67 + o, 3, 11 - o); R(plush, C + 5, 67 + o, 3, 8 - o); }
-    if (!arms) { M(robe, 12, 55, 18, 13); M(shade(robe, 0.2), 13, 56, 12, 2); M(plush, 27, 54, 6, 15); M(skin, 33, 56, 11, 11); M(dark, 33, 64, 11, 3); for (const y of [58, 61]) M(dark, 39, y, 5, 1); } // hands pressed on it
-    else for (const side of [0, 1]) { const s = o + step * (side ? 2 : -2), X = (x: number, w: number) => (side ? SID.w - x - w : x);
-      R(plush, X(2, 18), 63 + s, 18, 5); R(shade(plush, -0.25), X(2, 18), 67 + s, 18, 1); R(skin, X(4, 14), 68 + s, 14, 8); R(dark, X(4, 14), 74 + s, 14, 2); for (const k of [4, 8, 11]) R(dark, X(4, 14) + k, 70 + s, 1, 4); }
-    M(plush, 27, 34 + o, 17, 7); M(shade(plush, 0.4), 29, 34 + o, 12, 2); // a thick collar
-    // Head
-    const h = o - 1, H = (c: string, x: number, y: number, w: number, n = 1) => R(c, x + 16, y + h, w, n), N = (c: string, x: number, y: number, w: number, n = 1) => M(c, x + 16, y + h, w, n);
-    if (back) {
-      H(hair, 21, 5, 34, 4); H(hair, 16, 8, 44, 42); for (const [x, n] of [[16, 5], [23, 9], [32, 7], [40, 10], [48, 6], [55, 3]]) H(hair, x, 49, 5, n);
-      for (const x of [21, 30, 38, 46, 54]) H(shine, x, 14 + (x % 5) * 2, 1, 30); H(shine, 25, 8, 15, 2);
-      return finish();
-    }
-    H(skin, 21, 13, 34, 24); H(shade(skin, 0.2), 27, 15, 20, 2); N(shade(skin, 0.12), 22, 25, 7, 7); N(up ? '#d8483c' : '#e08a78', 23, 26, 5, 4); // round cheeks
-    H(hair, 21, 4, 34, 5); H(hair, 17, 7, 42, 7); N(hair, 13, 11, 9, 42); N(hair, 15, 52, 6, 6); N(hair, 21, 13, 6, 4); // long hair, past the shoulders
-    N(shine, 16, 16, 1, 32); N(shine, 19, 24, 1, 22); H(shine, 24, 6, 14, 2);
-    N(hair, 27, 18, 8, 3);
-    if (up) { N(K, 28, 23, 7, 1); N(K, 29, 22, 2, 1); N(K, 29, 24, 2, 1); N('#8fd0f0', 25, 17, 2, 4); } else { N('#ffffff', 28, 22, 6, 3); N(K, 31, 22, 3, 3); } // eyes, squeezed shut before a fart
-    H(dark, 35, 24, 6, 5); H(shade(skin, 0.2), 35, 23, 3, 5);
-    N(hair, 24, 31, 5, 4); H(hair, 27, 30, 22, 4); H(hair, 25, 33, 26, 9); H(hair, 28, 42, 20, 5); H(hair, 32, 47, 12, 4); // beard
-    H('#8a3f3a', 34, 34, 8, 2); if (up) { H('#ffffff', 34, 34, 8, 2); H(K, 37, 34, 1, 2); }
-    for (const [x, y, n] of [[29, 36, 8], [34, 39, 9], [42, 38, 9], [47, 35, 7]]) H(shine, x, y, 1, n);
-    return finish();
-  };
-  return [false, true].flatMap(back => ([['0', 0, false], ['1', 1, false], ['2', 0, false], ['3', -1, false], ['up', 0, true]] as const).flatMap(([name, step, up]) => {
-    const c = draw(back, step, up), key = `${back ? 'back' : 'front'}-${name}`;
-    return [[key, c], [`${key}-white`, white(c)]] as [string, HTMLCanvasElement][];
-  }));
-}
-
 const SWORD = [
   '.........kkk', '........kwwk', '.......kwwgk', '......kwwgk.', '.....kwwgk..', '....kwwgk...',
   '.kkkwwgk....', '.kykwgk.....', '..kykk......', '.khkyk......', 'khk.kk......', 'kk..........',

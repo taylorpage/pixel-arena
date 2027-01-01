@@ -64,7 +64,7 @@ Example: a Steel sword gives +5 attack, worth 30, so its luck is 500 / 35 = 14.
 
 - Health, attack and defense follow from what a level adds: 12 health, 2 attack or 2 defense. The other numbers (`WORTH`) and the curve are first guesses.
 - Item details show the luck, on the main page and in the dungeon's gear menu.
-- The two starter pieces, the two testing items and the Zelda master sword have `chest: false`, so chests never hold them. The sword comes only from beating Sid, the boss.
+- The two starter pieces, the two testing items and the Zelda master sword have `chest: false`, so chests never hold them. The sword came from a boss who was removed, so nothing gives it now.
 - Luck is not saved in the database, because it follows from the item.
 - **This is not the luck stat of a character** (`stat_luck`), which has no effect yet.
 

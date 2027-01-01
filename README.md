@@ -10,10 +10,10 @@ Last updated 27 December 2026.
 
 - Accounts, one character each, levels, gear and a backpack, all saved
 - The arena: online 1v1 in real time
-- Random dungeons in a pine forest, with seven kinds of monsters, horned beetles, and Sid, a fat man in a robe whose farts leave clouds that hurt
+- Random dungeons in a pine forest, with seven kinds of monsters and horned beetles
 - Chests, plants to cut, mana and a spin attack, a mini map (M) and a gear menu (I)
 
-**Built last:** Sid's robe and gas. Not judged by playing yet: how much the gas hurts. A volcano with its own boss was built before that and then removed, because the developer did not like it.
+**Last change:** the volcano and both bosses, Fenrir and Sid, were removed, because the developer did not like them.
 
 **Suggested next:** points to spend on health, attack, luck and mana at each level. The database columns exist, but nothing uses them yet.
 
@@ -45,7 +45,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/shared/fight.ts` | The whole match as the server sees it: rounds, hits, lag compensation |
 | `src/client/gear.ts` | Slots, backpack and stats, on the main page and in the dungeon's gear menu |
 | `src/shared/run.ts` | A trip through a dungeon as the server sees it: monsters, hits, XP, bushes, gold |
-| `src/shared/beetle.ts` | Every monster and both bosses: behaviour, stats and tuning numbers |
+| `src/shared/beetle.ts` | Every monster: behaviour, stats and tuning numbers |
 | `src/shared/dungeon.ts` | Random rooms, hallways, trees and bushes from a seed |
 | `src/shared/controls.ts` | Checks and queues a player's inputs, and stops speed hacks |
 | `src/server/index.ts` | Colyseus rooms (arena and dungeon) and account API |
@@ -56,7 +56,7 @@ The **Fake lag** slider works during a fight, and each window has its own.
 | `src/client/account.ts` | Sign-up/sign-in pages and character creation |
 | `src/client/home.ts` | Main page: character, stats and items |
 | `src/client/main.ts` | Phaser drawing, keyboard, mouse, sound and the game page |
-| `src/client/art.ts` | The hero, gear, forest monsters and Sid |
+| `src/client/art.ts` | The hero, gear and forest monsters |
 | `src/client/forest.ts` | How the pine forest looks |
 | `src/client/minimap.ts` | The dungeon's map |
 

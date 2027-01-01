@@ -151,7 +151,7 @@ function soften(tiles: string[][], rooms: Room[], ruins: Room[], seed: number) {
 }
 
 // Trees, and more stumps and boulders, all over the rooms and hallways. Between any two, and beside a wall, there is a free tile or more,
-// so there is always a way around. Near the stairs there are two, because Sid is too wide for one.
+// so there is always a way around. Near the stairs there are two.
 function obstruct(tiles: string[][], clear: Point[], exit: Point, seed: number) {
   const random = seeded(seed ^ 0x5a17c3e9), floor = tiles.flatMap((row, y) => row.flatMap((ch, x) => (ch === '.' ? [[x, y]] : [])));
   const near = (x: number, y: number, n: number, bad: (ch: string) => boolean) => {

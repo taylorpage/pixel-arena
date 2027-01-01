@@ -15,7 +15,6 @@ export const BEETLE = {
   charge: 3.1, chargeTicks: 40,
   stunBlock: 70, stunWall: 45, rest: 32,
   slam: 0, slamTicks: 0, // only some monsters slam the ground: how far it reaches, and the warning before it
-  gas: 0, gasTicks: 0,  // only Sid leaves gas behind: see BOSS
   atk: 1,               // times the usual attack for its level
   shell: 0.4,           // share of damage that gets through unless it is stunned
   xp: 4,                // times its level. Every level then takes about 25 beetles of your own level
@@ -37,34 +36,17 @@ export const FOREST = {
 };
 export type ForestKind = keyof typeof FOREST;
 
-// Sid, the boss: a huge, fat man in a robe, with long black hair and a beard. He fights like a beetle without a shell,
-// and he farts. A big one hits everything around him, and one more sets off each charge. The gas stays behind him for a while and
-// hurts whoever stands in it. Below half health he gets angry: faster, with shorter warnings, and he leaves gas all along his charge.
-export const BOSS = {
-  ...BEETLE, name: 'SID', drop: 'master-sword',
-  hw: 12, hh: 9, walk: 0.7, sight: 190, chargeFrom: 160,
-  firstWait: 110,       // standing still once he sees you, so you can take him in
-  charge: 3.3, chargeTicks: 50, shell: 0.7,
-  slam: 48, slamTicks: 48, // how far it reaches, and the warning before it
-  gas: 0.05, gasTicks: 150, // the share of full health it takes, about twice a second, and how long it stays
-  hp: 3.5,              // times a beetle's
-  angry: 0.7,           // times the length of warnings
-  xp: 40, heal: 1,
-};
-
-export type Gas = { x: number; y: number; r: number; t: number }; // t: ticks left
 export type Beetle = {
-  gas?: Gas[];
-  boss?: boolean; kind?: ForestKind; // neither: a horned beetle
+  kind?: ForestKind; // none: a horned beetle
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number;
   mode: 'walk' | 'ready' | 'charge' | 'stun' | 'rest' | 'slam'; t: number; dx: number; dy: number; flash: number;
 };
-export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number; gas?: boolean };
+export type BeetleEvent = { type: 'ready' | 'charge' | 'wall' | 'slam' | 'block' | 'break' | 'hurt'; n?: number };
 
 // 10 health for each XP at level 1, and 3 more with each level. xp: what it gives at level 1.
 export const healthFor = (xp: number, level: number) => xp * (10 + 3 * (level - 1));
-export const kindOf = (b: Beetle) => (b.boss ? BOSS : b.kind ? FOREST[b.kind] : BEETLE);
+export const kindOf = (b: Beetle) => (b.kind ? FOREST[b.kind] : BEETLE);
 
 export function beetle(x: number, y: number, level: number): Beetle {
   const hp = healthFor(BEETLE.xp, level);
@@ -79,30 +61,11 @@ export function forester(kind: ForestKind, x: number, y: number, level: number):
   return { ...b, kind, hp, max: hp, atk: Math.round(b.atk * K.atk), t: K.firstWait };
 }
 
-export function boss(x: number, y: number, level: number): Beetle {
-  const b = beetle(x, y, level), hp = Math.round(b.hp * BOSS.hp);
-  return { ...b, boss: true, hp, max: hp, atk: b.atk + 2, mode: 'rest', t: BOSS.firstWait };
-}
-// He has not seen the player yet. Only his first rest is this long.
-export const waiting = (b: Beetle) => !!b.boss && b.mode === 'rest' && b.t === BOSS.firstWait;
-export const angry = (b: Beetle) => !!b.boss && b.hp < b.max / 2;
-
 // One tick of one monster, which may hit the player.
 export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: number, random: () => number): BeetleEvent | null {
-  const B = kindOf(b), mad = angry(b), hurry = mad ? BOSS.angry : 1, pace = mad ? 1.25 : 1, go = (dx: number, dy: number) => move(b, dx, dy, map, B.hw, B.hh);
+  const B = kindOf(b), go = (dx: number, dy: number) => move(b, dx, dy, map, B.hw, B.hh);
   if (b.hp <= 0) return null;
   if (b.flash) b.flash--;
-  // Behind him, or right where he is.
-  const fart = (r: number, behind = 0) => { if (B.gas) { const [fx, fy] = DIRS[b.face]; b.gas = [...(b.gas ?? []), { x: b.x - fx * behind, y: b.y - fy * behind, r, t: B.gasTicks }].slice(-8); } };
-  if (b.gas?.length) {
-    b.gas = b.gas.map(g => ({ ...g, t: g.t - 1 })).filter(g => g.t > 0);
-    if (!p.safe && p.hp > 0 && b.gas.some(g => Math.hypot(p.x - g.x, p.y - g.y) < g.r)) { // no shield helps against this
-      const n = Math.max(1, Math.round(p.max * B.gas));
-      if (!p.endless) p.hp = Math.max(0, p.hp - n);
-      p.safe = RULES.hurtSafe;
-      return { type: 'hurt', n, gas: true };
-    }
-  }
   if (b.vx || b.vy) {
     go(b.vx, b.vy);
     b.vx *= 0.82; b.vy *= 0.82;
@@ -116,27 +79,25 @@ export function stepBeetle(b: Beetle, p: Player, map: readonly string[], tick: n
     b.face = faceOf(x, y);
     if (d > 26) {
       const side = Math.sin(tick / (B.weave > 1 ? 14 : 40)) * B.weave; // it weaves a little
-      go((x / d - (y / d) * side) * B.walk * pace, (y / d + (x / d) * side) * B.walk * pace);
+      go((x / d - (y / d) * side) * B.walk, (y / d + (x / d) * side) * B.walk);
     }
-    if (!b.t && d < B.slam) { b.mode = 'slam'; b.t = Math.round(B.slamTicks * hurry); return { type: 'ready' }; }
-    if (!b.t && d < B.chargeFrom) { b.mode = 'ready'; b.t = Math.round(B.telegraph * hurry); return { type: 'ready' }; }
+    if (!b.t && d < B.slam) { b.mode = 'slam'; b.t = B.slamTicks; return { type: 'ready' }; }
+    if (!b.t && d < B.chargeFrom) { b.mode = 'ready'; b.t = B.telegraph; return { type: 'ready' }; }
     return null;
   }
 
-  if (waiting(b) && (d > B.sight || !sees(map, b, p))) return null;
   if (b.t) b.t--;
   if (b.mode === 'slam') {
     if (b.t) return null;
     b.dx = x / d; b.dy = y / d; b.mode = 'rest'; b.t = B.rest;
-    b.face = faceOf(x, y); fart(26, 32);
+    b.face = faceOf(x, y);
     return !p.safe && d < B.slam ? strike(b, p) : { type: 'slam' };
   }
   if (b.mode === 'ready') {
     if (b.t > B.lock) { b.dx = x / d; b.dy = y / d; b.face = faceOf(x, y); }
-    if (!b.t) { b.mode = 'charge'; b.t = B.chargeTicks; fart(20, 14); return { type: 'charge' }; }
+    if (!b.t) { b.mode = 'charge'; b.t = B.chargeTicks; return { type: 'charge' }; }
   } else if (b.mode === 'charge') {
-    if (mad && b.t % 12 === 0) fart(15, 10);
-    const wall = go(b.dx * B.charge * pace, b.dy * B.charge * pace);
+    const wall = go(b.dx * B.charge, b.dy * B.charge);
     if (!p.safe && Math.abs(b.x - p.x) < B.hw + HW + 2 && Math.abs(b.y - p.y) < B.hh + HH + 2) return strike(b, p);
     if (wall) { b.mode = 'stun'; b.t = B.stunWall; return { type: 'wall' }; }
     if (!b.t) { b.mode = 'rest'; b.t = B.rest; }
@@ -167,7 +128,7 @@ function strike(b: Beetle, p: Player): BeetleEvent {
 // The player's sword lands on it. big: it was stunned, so the shell did not help. times: 2 for a critical hit.
 // A spin attack goes through the shell and pushes outward. slay: one hit takes all the health it has left.
 export function hitBeetle(b: Beetle, p: Player, times = 1, slay = false) {
-  const big = b.mode === 'stun', away = Math.hypot(b.x - p.x, b.y - p.y) || 1, [dx, dy] = p.spin ? [(b.x - p.x) / away, (b.y - p.y) / away] : DIRS[p.face], push = b.boss ? 0.4 : big ? 0.5 : 2.2;
+  const big = b.mode === 'stun', away = Math.hypot(b.x - p.x, b.y - p.y) || 1, [dx, dy] = p.spin ? [(b.x - p.x) / away, (b.y - p.y) / away] : DIRS[p.face], push = big ? 0.5 : 2.2;
   const n = slay ? b.hp : damage(p.atk * (big || p.spin ? 1 : kindOf(b).shell), b.def) * times;
   b.hp = Math.max(0, b.hp - n); b.flash = 8;
   if (b.mode !== 'charge') { b.vx = dx * push; b.vy = dy * push; }
