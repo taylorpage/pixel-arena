@@ -24,7 +24,7 @@ export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as c
 export type Rarity = (typeof RARITIES)[number];
 // How strong bonuses are, in percent of the numbers in ITEMS. First guesses.
 export const POWER: Record<Rarity, number> = { common: 100, uncommon: 110, rare: 120, epic: 135, legendary: 150 };
-export type ItemKind = { name: string; type: ItemType; rarity: Rarity; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; chest?: false } & Partial<Perks>;
+export type ItemKind = { name: string; type: ItemType; rarity: Rarity; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; phase?: boolean; chest?: false } & Partial<Perks>;
 export type Item = { id: string; key: string; rarity: Rarity; slot: Slot | null }; // slot: where it is worn, null in the backpack
 export type RunItem = Item & { found?: boolean }; // found: picked up in the current dungeon, so not saved yet
 export type Gear = Partial<Record<Slot, string>>; // the item key worn in each slot
@@ -93,7 +93,7 @@ export const ITEMS: Record<string, ItemKind> = {
   'master-sword': { name: 'Zelda master sword', type: 'weapon', rarity: 'legendary', atk: 4, slay: 1, chest: false },
   // For the end of the game, and for testing until then. Chests never hold them, and they do nothing in the arena.
   'life-crystal': { name: 'Crystal of life', type: 'accessory', rarity: 'legendary', endless: true, chest: false },
-  'swift-feather': { name: 'Swift feather', type: 'accessory', rarity: 'legendary', speed: 2.5, chest: false },
+  'swift-feather': { name: 'Swift feather', type: 'accessory', rarity: 'legendary', speed: 2.5, phase: true, chest: false },
 };
 export const itemKind = (key: string): ItemKind | undefined => (Object.hasOwn(ITEMS, key) ? ITEMS[key] : undefined);
 
@@ -158,7 +158,7 @@ export function loadoutOf(c: Pick<Character, 'level' | 'items'>): Required<Loado
   const worn = c.items.filter(i => i.slot).flatMap(i => itemStats(i) ?? []);
   const sum = (stat: 'hp' | 'atk' | 'def') => worn.reduce((n, k) => n + (k[stat] ?? 0), 0);
   return { level: c.level, shield: worn.some(k => k.type === 'shield'), hp: sum('hp'), atk: sum('atk'), def: sum('def'),
-    speed: Math.max(1, ...worn.map(k => k.speed ?? 1)), endless: worn.some(k => k.endless) };
+    speed: Math.max(1, ...worn.map(k => k.speed ?? 1)), endless: worn.some(k => k.endless), phase: worn.some(k => k.phase) };
 }
 
 export function perksOf(items: Item[]): Perks {

@@ -91,7 +91,7 @@ test('each fight reports its result once, with who fought', () => {
 test('the crystal and the feather do nothing in the arena', () => {
   const items = ['life-crystal', 'swift-feather'].map((key, i) => ({ id: key, key, rarity: 'legendary' as const, slot: i ? 'accessory2' as const : 'accessory1' as const }));
   const f = new Fight(); f.join('a', loadoutOf({ level: 1, items }), 'A');
-  assert.deepEqual([f.slots[0]!.p.endless, f.slots[0]!.p.speed], [false, 1]);
+  assert.deepEqual([f.slots[0]!.p.endless, f.slots[0]!.p.speed, f.slots[0]!.p.phase], [false, 1, false]);
 });
 test('leaving a fight loses it', () => {
   const f = started(); f.leave('a'); assert.equal(f.phase, 'over'); assert.equal(f.winner, 1);

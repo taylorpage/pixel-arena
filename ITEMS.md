@@ -20,7 +20,7 @@ How items, their rarity and their bonuses work. [PROJECT.md](./PROJECT.md) cover
 - Whole numbers are rounded, but always grow by at least 1. So +4 attack becomes +5 on an epic copy, and +1 becomes +2 on any copy that is not common.
 - Shares, such as the chance of double damage, are rounded to whole percents.
 - These bonuses are added to the health, attack and defense that come from the level. [PROJECT.md](./PROJECT.md#next-session) explains how, and covers the stats feature that comes next.
-- These never change with rarity: penalties, speed, unlimited health, the second life and one-hit kills.
+- These never change with rarity: penalties, speed, walking through things, unlimited health, the second life and one-hit kills.
 - The bonuses count everywhere, including the arena. Effects still work in dungeons only.
 - Rarity makes bonuses better, and better bonuses mean less luck, so rarer copies are harder to find. See [Luck](#luck).
 
@@ -168,4 +168,4 @@ Bonuses include the item's rarity. Luck says how easily chests give the item: se
 | Phoenix feather | `phoenix-feather` | legendary | In dungeons: a second life, once per dungeon | 10 |
 | Zelda master sword | `master-sword` | legendary | +6 attack. In dungeons: every monster falls to one hit | never |
 | Crystal of life | `life-crystal` | legendary | In dungeons: unlimited health | never |
-| Swift feather | `swift-feather` | legendary | In dungeons: 2.5 times the speed | never |
+| Swift feather | `swift-feather` | legendary | In dungeons: 2.5 times the speed, you walk through trees, plants, walls and everything else | never |

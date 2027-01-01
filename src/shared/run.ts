@@ -4,7 +4,7 @@ import { Controls } from './controls.js';
 import { brush, makeCastle, makeDungeon, seeded, type Dungeon } from './dungeon.js';
 import type { Drop, FightEvent, Snapshot } from './fight.js';
 import { gearOf, gearRarity, loadoutOf, moveItem, newRarity, NO_PERKS, perksOf, pickLoot, type Item, type Perks, type Rarity, type RunItem, type Slot } from './items.js';
-import { RULES, T, TPS, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
+import { RULES, T, TPS, freeSpot, levelFor, reaches, spawn, stats, stepPlayer, swinging, type Player } from './rules.js';
 
 // A chest holds a piece of gear, or a heart: more health, and a higher limit, until the dungeon ends.
 // gear: the share that hold gear. Every dungeon has at least one. Distances are in pixels.
@@ -65,8 +65,9 @@ export class Run {
     const now = this.stats();
     p.max += now.hp - before.hp; // keeps what hearts have added
     p.hp = Math.min(p.hp, p.max); p.atk = now.atk; p.def = now.def;
-    const { shield, speed, endless } = this.loadout();
-    Object.assign(p, { shield, speed, endless }); p.blocking &&= shield;
+    const { shield, speed, endless, phase } = this.loadout();
+    if (p.phase && !phase) Object.assign(p, freeSpot(this.dungeon.map, p)); // not left inside a wall
+    Object.assign(p, { shield, speed, endless, phase }); p.blocking &&= shield;
     this.perks = perksOf(items);
   }
 

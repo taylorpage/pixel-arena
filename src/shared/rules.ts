@@ -47,14 +47,14 @@ export const RULES = {
 
 export type Face = 'up' | 'down' | 'left' | 'right';
 export type Input = { x: number; y: number; attack: boolean; block: boolean; spin?: boolean };
-export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean }; // hp, atk and def: added by gear. speed multiplies walking
+export type Loadout = { level: number; shield: boolean; hp?: number; atk?: number; def?: number; speed?: number; endless?: boolean; phase?: boolean }; // hp, atk and def: added by gear. speed multiplies walking
 export type Player = {
   x: number; y: number; vx: number; vy: number; face: Face;
   level: number; hp: number; max: number; atk: number; def: number; shield: boolean;
   swing: number; hit: boolean; held: boolean; safe: number;
   blocking: boolean; guard: number; wait: number; broken: boolean; stagger: number;
   mana: number; maxMana: number; spin: boolean; spinHeld: boolean; // spin: the current swing goes all around. Only dungeons give mana, so there is none of this in the arena
-  speed: number; endless: boolean; // from gear, in dungeons only. endless: hits land but take no health
+  speed: number; endless: boolean; phase: boolean; // from gear, in dungeons only. endless: hits land but take no health. phase: nothing on the map stops or slows you
 };
 
 export const IDLE: Input = { x: 0, y: 0, attack: false, block: false };
@@ -75,7 +75,7 @@ export const stats = (l: number, { hp = 0, atk = 0, def = 0 }: { hp?: number; at
   ({ hp: 40 + 12 * (l - 1) + hp, atk: 5 + 2 * (l - 1) + atk, def: 2 * (l - 1) + def, mana: 20 + 4 * (l - 1) });
 export const damage = (atk: number, def: number) => Math.max(1, Math.round((atk * 12) / (12 + def)));
 
-export function spawn(slot: number, { level, shield, speed = 1, endless = false, ...gear }: Loadout): Player {
+export function spawn(slot: number, { level, shield, speed = 1, endless = false, phase = false, ...gear }: Loadout): Player {
   const s = stats(level, gear);
   return {
     x: slot ? 184 : 56, y: 92, vx: 0, vy: 0, face: slot ? 'left' : 'right',
@@ -83,7 +83,7 @@ export function spawn(slot: number, { level, shield, speed = 1, endless = false,
     swing: 0, hit: false, held: false, safe: 0,
     blocking: false, guard: RULES.guard, wait: 0, broken: false, stagger: 0,
     mana: 0, maxMana: 0, spin: false, spinHeld: false,
-    speed, endless,
+    speed, endless, phase,
   };
 }
 
@@ -126,6 +126,21 @@ export function move(p: { x: number; y: number }, dx: number, dy: number, map: r
   if (dy) { if (stuck(map, p.x, p.y + dy, hw, hh)) { bump = true; slide(p, 0, dy, map, hw, hh); } else p.y += dy; }
   return bump;
 }
+// For a player that nothing stops, except the edge of the map.
+function glide(p: { x: number; y: number }, dx: number, dy: number, map: readonly string[]) {
+  p.x = Math.max(T, Math.min((map[0].length - 1) * T, p.x + dx));
+  p.y = Math.max(T, Math.min((map.length - 1) * T, p.y + dy));
+}
+// The middle of the nearest open tile, for a player who can no longer stay inside a wall. Returns the same place if it is free.
+export function freeSpot(map: readonly string[], { x, y }: { x: number; y: number }) {
+  if (!stuck(map, x, y, HW, HH)) return { x, y };
+  let best = { x, y }, far = Infinity;
+  map.forEach((row, j) => [...row].forEach((ch, i) => {
+    const at = { x: (i + 0.5) * T, y: (j + 0.5) * T }, d = Math.hypot(at.x - x, at.y - y);
+    if (ch === '.' && d < far) { best = at; far = d; }
+  }));
+  return best;
+}
 // Is there only floor on the straight line between two points?
 export function sees(map: readonly string[], a: { x: number; y: number }, b: { x: number; y: number }) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4) || 1;
@@ -141,10 +156,10 @@ export const swinging = (p: Player) => p.swing > RULES.windup && p.swing <= RULE
 // which is what lets the browser replay it safely. Returns true when a swing starts.
 // thick: whether bushes slow you down at a place. Only walking is slowed, not being knocked back.
 export function stepPlayer(p: Player, input: Input, live = true, map = MAP, thick: (x: number, y: number) => boolean = () => false): boolean {
-  const R = RULES;
+  const R = RULES, go = p.phase ? glide : move;
   if (p.safe) p.safe--;
   if (p.vx || p.vy) {
-    move(p, p.vx, p.vy, map);
+    go(p, p.vx, p.vy, map);
     p.vx *= 0.82; p.vy *= 0.82;
     if (Math.abs(p.vx) + Math.abs(p.vy) < 0.1) p.vx = p.vy = 0;
   }
@@ -173,8 +188,8 @@ export function stepPlayer(p: Player, input: Input, live = true, map = MAP, thic
         const diagonal = Math.abs(Math.abs(x) - Math.abs(y)) < 0.15;
         if (!diagonal || dx * x + dy * y <= 0) p.face = faceOf(x, y);
       }
-      const v = R.walk * p.speed * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1) * (thick(p.x, p.y) ? R.brushWalk : 1);
-      move(p, x * v, y * v, map);
+      const v = R.walk * p.speed * (p.blocking ? R.blockWalk : p.swing ? R.swingWalk : 1) * (!p.phase && thick(p.x, p.y) ? R.brushWalk : 1);
+      go(p, x * v, y * v, map);
     }
   }
 

@@ -193,7 +193,7 @@ test('gear changes stats at once, only in the menu, and never heals', () => {
   for (const [id, to] of [['steel', null], ['cap', 'feet'], ['nothing', 'head'], ['cap', 'pocket']] as const) run.equip(id, to as never);
   assert.equal(JSON.stringify(run.items), before);
 });
-test('the crystal and the feather work in dungeons: hits still land, and walls still stop you', () => {
+test('the crystal and the feather work in dungeons: hits still land, and speed alone does not take you through walls', () => {
   const relics: Item[] = [{ id: 'crystal', key: 'life-crystal', rarity: 'legendary', slot: null }, { id: 'feather', key: 'swift-feather', rarity: 'legendary', slot: null }];
   const run = new Run('a', 'Bot', [...STARTER, ...relics], 0, () => 3, () => 7, newId), { p } = run, b = run.monsters[0];
   run.pause(true); run.equip('crystal', 'accessory1'); run.equip('feather', 'accessory2'); run.pause(false);
@@ -279,6 +279,23 @@ test('a chest find has a rarity, which is kept by the stairs', () => {
   leave(run);
   assert.deepEqual(kept.map(i => [i.key, i.rarity]), [['dragon-armor', 'legendary']]);
   assert.ok(run.items.every(i => i.rarity), 'the next dungeon still knows it');
+});
+test('the swift feather takes you through everything but the edge of the map, and taking it off never leaves you in a wall', () => {
+  const run = new Run('a', 'Bot', [...STARTER, { id: 'f', key: 'swift-feather', rarity: 'legendary', slot: 'accessory1' }], 0, () => 3, () => 7, newId), { p } = run;
+  const { map } = run.dungeon, wide = map[0].length * T, high = map.length * T; let seq = 0, inWall = 0;
+  const walk = (x: number, y: number) => { run.input({ seq: ++seq, view: run.tick, ...IDLE, x, y }); run.step(); };
+  run.monsters = []; run.dungeon.chests = []; run.opened = [];
+  for (const [x, y] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) for (let t = 0; t < 900; t++) {
+    const before = { x: p.x, y: p.y }; walk(x, y);
+    const gone = Math.hypot(p.x - before.x, p.y - before.y), edge = p.x <= T || p.y <= T || p.x >= wide - T || p.y >= high - T;
+    assert.ok(edge || Math.abs(gone - RULES.walk * 2.5) < 0.01, `slowed to ${gone} at ${p.x}, ${p.y}`);
+    if (solid(map, p.x, p.y)) inWall++;
+  }
+  assert.ok(inWall > 500); assert.deepEqual([p.x, p.y], [wide - T, high - T]);
+  run.pause(true); run.equip('f', null);
+  assert.ok(!p.phase && [[-5, -5], [4, -5], [-5, 4], [4, 4]].every(([i, j]) => !solid(map, p.x + i, p.y + j)), 'left inside a wall');
+  const at = { x: p.x, y: p.y }; run.equip('f', 'accessory1'); run.equip('f', null);
+  assert.deepEqual({ x: p.x, y: p.y }, at, 'on open ground nothing moves you');
 });
 test('ITEMS.md lists every item as it is in the game', () => {
   const page = readFileSync(new URL('../ITEMS.md', import.meta.url), 'utf8');

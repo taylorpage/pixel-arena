@@ -24,10 +24,11 @@ function el(tag: string, className = '', ...children: (Node | string)[]) {
 function tint<T extends HTMLElement>(e: T, rarity: Rarity) { e.classList.add('tinted'); e.style.setProperty('--rarity', RARITY_COLORS[rarity]); return e; }
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
-type Effects = Partial<Perks> & { speed?: number; endless?: boolean };
+type Effects = Partial<Perks> & { speed?: number; endless?: boolean; phase?: boolean };
 const PERKS: [keyof Effects, (n: number) => string][] = [
   ['endless', () => 'unlimited health'],
   ['speed', n => `${n} times the speed`],
+  ['phase', () => 'you walk through trees, plants, walls and everything else'],
   ['leech', n => `${n} health back with each sword hit`],
   ['thorns', n => `${n} damage to monsters that hit you or your shield`],
   ['crit', n => `${percent(n)} chance of double damage`],
@@ -51,6 +52,7 @@ export const itemName = (key: string) => itemKind(key)?.name ?? 'Unknown item';
 const SHORT: [keyof Effects, (n: number) => string][] = [
   ['endless', () => 'Unlimited health'],
   ['speed', n => `${n}x speed`],
+  ['phase', () => 'Walk through everything'],
   ['leech', n => `+${n} health per hit`],
   ['thorns', n => `+${n} thorns`],
   ['crit', n => `+${percent(n)} double damage`],
